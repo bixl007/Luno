@@ -81,7 +81,6 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const [isContextPanelOpen, setIsContextPanelOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
-  const [isAtEnd, setIsAtEnd] = useState(true);
   const router = useRouter();
   const { isListening, speak, copyToClipboard, copyCodeToClipboard, exportAsPDF } = useMessageActions();
   const { signedInFetch, refreshSignIn } = useSignedInFetch();
@@ -591,13 +590,11 @@ export default function Chat({ models }: { models: ModelOption[] }) {
                 ref={scrollRef}
                 onScroll={(e) => {
                   const el = e.currentTarget;
-                  const left = el.scrollHeight - el.scrollTop - el.clientHeight;
-                  stickToBottom.current = left < 160;
-                  setIsAtEnd(left < 16);
+                  stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
                 }}
                 className="scrollbar-quiet flex-1 overflow-y-auto"
               >
-                <div className={cn("mx-auto w-full max-w-3xl space-y-8 px-4 pt-6", preferences.companion ? "pb-24" : "pb-8")}>
+                <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pt-6 pb-4">
                   {loading === "loading" ? (
                     <div className="space-y-8" aria-label="Loading conversation" role="status">
                       <div className="flex justify-end"><div className="h-10 w-2/5 animate-pulse rounded-2xl bg-muted" /></div>
@@ -639,7 +636,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
               <div className="shrink-0 bg-gradient-to-t from-background from-70% to-transparent px-4 pt-2 pb-4">
                 <div className="mx-auto w-full max-w-3xl">
                   {/* The first message of a chat is typed in another box, so the focus is carried over to this one. */}
-                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null || privacy === undefined} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} conversation={{ isAtEnd }} />
+                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null || privacy === undefined} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} overConversation />
                   <p className="mt-2 text-center text-xs text-subtle-foreground">
                     {isPrivate ? "Deleted 24 hours after its last message. " : ""}
                     {remaining !== null && remaining <= FEW_REPLIES ? `${remaining} ${remaining === 1 ? "reply" : "replies"} left today. ` : ""}

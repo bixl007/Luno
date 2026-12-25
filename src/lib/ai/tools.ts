@@ -56,7 +56,7 @@ const RUN_DECLARATIONS = [
   {
     name: "run_python",
     description:
-      "Run Python 3 in the user's browser and get what it prints. Use it for calculations, data analysis, simulations and charts. numpy, pandas and matplotlib are available; figures shown with matplotlib appear in the reply. No internet, no files, 20 seconds at most.",
+      "Run Python 3 in the user's browser and get what it prints. Use it for calculations, data analysis, simulations and charts. numpy, pandas and matplotlib are available; figures shown with matplotlib appear in the reply. No internet and no files: attachments and pictures cannot be opened from it. 20 seconds at most.",
     parameters: { type: "object", properties: { code: { type: "string", description: "A complete script. Print the results." } }, required: ["code"] },
   },
 ];

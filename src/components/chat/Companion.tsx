@@ -8,11 +8,11 @@ import { GREETING, WORKING, nextLine } from "./chopperLines";
 const ROTATE_MS = 12000;
 
 /**
- * Chopper sitting on the top edge of the message box, with a speech bubble beside him. `floating` puts him over the
- * conversation, which goes on behind him and needs room at its end; otherwise he takes up room in the layout.
- * `quiet` hides the bubble until he is pointed at, so that it does not cover text that is being read.
+ * Chopper sitting on the top edge of the message box, with a speech bubble beside him. Over the text of a conversation
+ * he floats, so that it goes on behind him down to the box, and his bubble shows only while he is pointed at. Elsewhere
+ * he takes up room in the layout.
  */
-export function Companion({ busy, floating, quiet }: { busy: boolean; floating: boolean; quiet: boolean }) {
+export function Companion({ busy, isOverText }: { busy: boolean; isOverText: boolean }) {
   // Starts with a fixed line: a random one would differ between the server render and the browser.
   const [line, setLine] = useState(GREETING);
   const [workingLine, setWorkingLine] = useState(0);
@@ -29,12 +29,12 @@ export function Companion({ busy, floating, quiet }: { busy: boolean; floating: 
   const said = busy ? WORKING[workingLine] : line;
 
   return (
-    <div className={cn("group pointer-events-none z-10 flex items-end justify-end gap-2 px-6", floating ? "absolute inset-x-0 bottom-full" : "relative")}>
+    <div className={cn("group pointer-events-none z-10 flex items-end justify-end gap-2 px-6", isOverText ? "absolute inset-x-0 bottom-full" : "relative")}>
       <p
         key={said}
         className={cn(
           "relative mb-9 min-w-0 max-w-[min(22rem,calc(100%-7rem))] animate-pop-in rounded-2xl border border-border-strong bg-popover px-3 py-1.5 text-xs leading-snug text-popover-foreground shadow-sm",
-          quiet && "invisible group-focus-within:visible group-hover:visible"
+          isOverText && "invisible group-focus-within:visible group-hover:visible"
         )}
       >
         {said}
