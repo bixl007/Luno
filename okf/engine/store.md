@@ -5,7 +5,7 @@ description: "Each change to a run as one SQL statement: creating, claiming, wri
 resource: ../../src/lib/engine/store.ts
 tags: [engine, runs, sql, concurrency]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:30:42Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:48:04Z }
 ---
 
 The functions take a `Db` (`query(sql, params)`), so the same code runs on Prisma and on PGlite. Every parameter is cast in the SQL, because the two type them differently. Time is always `engine_now()`.
@@ -41,7 +41,7 @@ A send can also answer an existing question again (`questionId`), put a question
 `{ kind: "created" | "existing", run, chat, remaining }`, or a refusal that changes nothing: `noUser`, `notFound`, `busy` (with the active `runId`), `limit` (with `which`), `storage`.
 
 * It never makes a row for the person: `noUser` leaves that to the caller. It does make the shared `luno-ai` row, without a username, which a person might already have.
-* The same `clientKey` finds the same run, before any other check. A repeat is not counted.
+* The same `clientKey` finds the same run, before any other check. A repeat is not counted. If the run was deleted with its chat, the [key](/data/send-key.md) is still known and the result is `notFound`.
 * `notFound`: the chat is missing, someone else's, or private and 24 hours past its last message.
 * The question follows the chat's leaf or, in a chat that has none, its last message.
 * `isPrivate` in the run's input comes from the chat; `preferences` is a copy of the person's row.

@@ -134,6 +134,23 @@ test("runs on a real Postgres", (t) =>
         assert.deepEqual([saved.Chat.length, saved.Message.length, saved.Run.length, (saved.Usage[0] as any).count], [1, 1, 1, 1]);
       });
 
+      await step("a send whose connection dropped and that lands after its retry and after the chat was deleted saves nothing", async () => {
+        const sent = send();
+        let retried: string | undefined;
+        const late = await overtake(
+          (tx) => tx.query(`LOCK TABLE "Chat" IN ACCESS EXCLUSIVE MODE`),
+          1,
+          () => createRun(db, sent),
+          async (tx) => {
+            retried = (await createRun(tx, { ...sent, runId: "retry" })).kind;
+            await tx.query(`DELETE FROM "Chat"`);
+          },
+        );
+        assert.deepEqual([retried, late], ["created", { kind: "notFound" }]);
+        const left = await everything(db);
+        assert.deepEqual([left.Chat, left.Message, left.Run, (left.Usage[0] as any).count], [[], [], [], 1]);
+      });
+
       await step("ten different sends in one chat make one question and one run", async () => {
         const { run, at } = await working(db);
         await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] });

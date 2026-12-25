@@ -83,6 +83,9 @@ WITH clock AS (
 ), existing AS (
   -- The run this send already made, if it is a repeat.
   SELECT ${RUN} FROM "Run" WHERE "userId" = $2::text AND "clientKey" = $3::text
+), handled AS (
+  -- The key of a send that was saved already, also when its run was deleted with its chat.
+  SELECT 1 FROM "SendKey" WHERE "userId" = $2::text AND "clientKey" = $3::text
 ), target AS (
   -- The chat to add to, if it is this person's and, when private, not past its day.
   SELECT c.id FROM "Chat" c, clock WHERE c.id = $4::int AND c."userId" = $2::text AND NOT (c."isPrivate" AND c."updatedAt" <= clock.utc - interval '24 hours')
@@ -111,6 +114,7 @@ WITH clock AS (
   SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM seen) THEN 'noUser'
     WHEN EXISTS (SELECT 1 FROM existing) THEN 'existing'
+    WHEN EXISTS (SELECT 1 FROM handled) THEN 'notFound'
     WHEN $4::int IS NOT NULL AND NOT EXISTS (SELECT 1 FROM target) THEN 'notFound'
     WHEN EXISTS (SELECT 1 FROM astray) THEN 'notFound'
     WHEN EXISTS (SELECT 1 FROM active) THEN 'busy'
@@ -139,6 +143,9 @@ WITH clock AS (
       'fileIds', ($5::jsonb->'input'->'fileIds') || COALESCE((SELECT jsonb_agg(id ORDER BY ord) FROM reused), '[]')), clock.now, clock.now + interval '8 seconds'
   FROM ids, seen, clock
   RETURNING ${RUN}
+), noted AS (
+  -- Its key, which outlives the chat: this statement can land once more after its connection dropped.
+  INSERT INTO "SendKey" ("userId", "clientKey", "createdAt") SELECT $2::text, $3::text, clock.now FROM created, clock
 ), copied AS (
   -- The steps it goes on after, if it was forked from another run.
   INSERT INTO "RunStep" ("runId", index, kind, name, input, output, epoch, "startedAt", "finishedAt")
