@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: Rewrote the readme around surviving a crash, added a [video script](/video-script.md), and extended the [go-live steps](/operations/go-live.md) to every migration of this version.
 * **Creation**: Added the challenge's rival (`challenge/rival/`), the first measured result and its explanation (`challenge/README.md`): under six failures the rival did as well as Luno. See [repository structure](/operations/repository-structure.md).
 * **Creation**: Added the challenge's comparison in `challenge/run/`: real servers of each system on a local Postgres, one model for all, and the same seeded failures. Nothing is measured yet.
 * **Creation**: Added `challenge/`: the three prompts, and `challenge/start/`, the small ordinary chatbot they are about. It is separate from the app and its tests run in CI's database job. See [repository structure](/operations/repository-structure.md).
