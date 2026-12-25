@@ -1,14 +1,17 @@
 // Luno's models as the engine calls them: one call writes one step of a reply, or continues a half-written one.
+import { isDeepStrictEqual } from "node:util";
 import { isVisionReadable, kindOf, type Attachment } from "@/lib/attachments";
 import type { Db, Model, ModelOutput, ModelRequest, RunRow, StepRow, ToolCall, ToolOutput } from "@/lib/engine/types";
 import { errorSummary } from "@/lib/errorSummary";
 import { readPreferences } from "@/lib/preferences";
 import { streamCompat, userContent, type CompatMessage, type CompatProvider, type CompatToolCall } from "./compat";
+import { numberSources } from "./citations";
 import { closeBody, FILE_PATIENCE, GEMINI_MODELS, streamWithFailover, textOf, type Content, type Part } from "./gemini";
 import { loadHistory, type Turn } from "./history";
 import { availableModels, fastFirstModel, pickModel, type ModelOption } from "./models";
 import { attachmentParts, buildSystemInstruction, withSearchNotes, type SearchNote } from "./prompt";
-import { MAX_CALLS_PER_ROUND, TOOL_DECLARATIONS } from "./tools";
+import { needsFreshData } from "./needsSearch";
+import { declarationsFor, LOOKUPS, MAX_CALLS_PER_ROUND, MAX_MEMORIES, remembers, resultFor } from "./tools";
 
 /** Groq's limit for its image model; more make the whole request fail. */
 const MAX_IMAGES = 3;
@@ -22,6 +25,10 @@ const CAREFUL_BYTES = 3;
 // The fast providers' free tiers allow few input tokens a minute, and every round sends the whole conversation again.
 const GEMINI_TOOL_ROUNDS = 2;
 const COMPAT_TOOL_ROUNDS = 1;
+/** With MAX_CALLS_PER_ROUND, 8 searches and pages at most. */
+const RESEARCH_TOOL_ROUNDS = 4;
+/** About how much of the memories fits in every request, the newest first. */
+const MAX_MEMORY_CHARS = 6000;
 
 const CONTINUE =
   "Your reply was cut off. Continue it from the exact point where it stopped: begin with the next character, do not repeat anything you already wrote, and do not mention the interruption.";
@@ -60,6 +67,7 @@ const lastModelOutput = (steps: StepRow[]) => steps.findLast((step) => step.kind
 /** How many model turns of a reply may ask for tools, counting the ones that already did. */
 export function maxToolRounds(run: RunRow, steps: StepRow[]): number {
   if (run.input.isPrivate) return 0;
+  if (run.input.mode === "research") return RESEARCH_TOOL_ROUNDS;
   const last = lastModelOutput(steps);
   return !last || pickModel(last.model)?.provider === "gemini" ? GEMINI_TOOL_ROUNDS : COMPAT_TOOL_ROUNDS;
 }
@@ -68,8 +76,17 @@ type Round = { output: ModelOutput; results: unknown[] };
 type Gathered = { notes: SearchNote[]; rounds: Round[] };
 
 function noteOf(result: unknown): SearchNote {
-  const { query, place, summary } = Object(result);
-  return { query: query ?? place, summary: summary ?? JSON.stringify(result) };
+  const { query, place, url, summary } = Object(result);
+  return { query: query ?? place ?? url ?? "a tool", summary: summary ?? JSON.stringify(result) };
+}
+
+/** Whether a tool turn can be given back as it came. A step copied into another run may have other calls than its model made. */
+function isAsItCame({ toolCalls, raw }: ModelOutput): boolean {
+  if (!Array.isArray(raw)) return false;
+  const made = (raw as (Part & Partial<CompatToolCall>)[]).flatMap(({ functionCall, name, arguments: json }) =>
+    functionCall ? { name: functionCall.name, args: functionCall.args ?? {} } : name ? { name, args: argumentsOf(json ?? "") } : []
+  );
+  return isDeepStrictEqual(made.slice(0, MAX_CALLS_PER_ROUND), toolCalls.map(({ name, args }) => ({ name, args })));
 }
 
 /** What the finished steps mean to `model`: its own tool turns with their results, and all other results as notes. */
@@ -77,14 +94,16 @@ function gather(steps: StepRow[], model?: string): Gathered {
   const notes: SearchNote[] = [];
   const rounds: Round[] = [];
   let own: Round | undefined;
-  for (const { kind, output } of steps) {
+  const numbered = numberSources(steps);
+  for (const { kind, name, output } of steps) {
     if (!output) continue;
     if (kind === "model") {
-      own = (output as ModelOutput).model === model ? { output: output as ModelOutput, results: [] } : undefined;
+      own = (output as ModelOutput).model === model && isAsItCame(output as ModelOutput) ? { output: output as ModelOutput, results: [] } : undefined;
       if (own) rounds.push(own);
       continue;
     }
-    const { result, failed } = output as ToolOutput;
+    const { failed } = output as ToolOutput;
+    const result = resultFor(name, output as ToolOutput, numbered);
     if (own) own.results.push(result);
     else if (!failed) notes.push(noteOf(result));
   }
@@ -168,10 +187,14 @@ function argumentsOf(json: string): Record<string, unknown> {
   }
 }
 
-async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...request }: ModelRequest, onText: (text: string) => void): Promise<ModelOutput> {
+async function answer(turns: Turn[], memories: string[] | undefined, { run, steps, toolsAllowed, signal, ...request }: ModelRequest, onText: (text: string) => void): Promise<ModelOutput> {
   const { isPrivate, model, preferences } = run.input;
+  const research = run.input.mode === "research";
   const soFar = request.soFar.trim() ? request.soFar : "";
-  const system = buildSystemInstruction({ preferences: readPreferences(preferences), isPrivate });
+  const system = buildSystemInstruction({ preferences: readPreferences(preferences), isPrivate, run: { research, memories } });
+  const declarations = declarationsFor(run);
+  // A question about fresh facts is looked up first, with words the model writes from the whole conversation.
+  const mustLookUp = !soFar && !steps.some(({ output }) => output) && (research || needsFreshData(turns.at(-1)!.text));
   let said = "";
   const say = (text: string) => {
     if (signal.aborted) return;
@@ -194,7 +217,8 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
       contents,
       {
         system,
-        tools: tools ? [{ functionDeclarations: TOOL_DECLARATIONS }] : undefined,
+        tools: tools ? [{ functionDeclarations: declarations }] : undefined,
+        mustCall: mustLookUp ? LOOKUPS : undefined,
         thinking: !minimal,
         signal,
         ...(turns.some((turn) => turn.files.length) ? FILE_PATIENCE : {}),
@@ -214,13 +238,15 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
     if (provider === "groq" && groqTokens(messages, LIKELY_BYTES) > GROQ_MAX_TOKENS) {
       throw Object.assign(new Error("Too large for Groq"), { code: "ERR_TOO_LARGE" });
     }
-    const declared = tools ? TOOL_DECLARATIONS.map((declaration) => ({ type: "function", function: declaration })) : undefined;
-    const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, signal);
+    const declared = tools ? declarations.filter(({ name }) => !mustLookUp || LOOKUPS.includes(name)).map((declaration) => ({ type: "function", function: declaration })) : undefined;
+    const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, signal, mustLookUp);
     const calls = tools ? toolCalls : [];
     return finish(id, calls.map((call) => ({ id: call.id, name: call.name, args: argumentsOf(call.arguments) })), toolCalls);
   };
 
-  const picked = pickModel(model);
+  const chosen = pickModel(model);
+  // Research takes more input than the fast providers' free plans allow.
+  const picked = research && !isPrivate && chosen?.provider !== "gemini" ? null : chosen;
   const attempts: (() => Promise<ModelOutput>)[] = [];
 
   if (isPrivate) {
@@ -262,7 +288,7 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
     attempts.push(() => (pinned.provider === "gemini" ? askGemini([pinned.id], own, toolsAllowed) : askCompat(pinned, own, toolsAllowed)));
   }
   const notes = gather(steps);
-  const first = picked ?? fastFirstModel();
+  const first = research ? null : (picked ?? fastFirstModel());
   if (first && first.provider !== "gemini" && first.id !== pinned?.id && turns.every((turn) => compatCanRead(turn.files))) {
     attempts.push(() => askCompat(first, notes, toolsAllowed && !pinned));
   }
@@ -292,8 +318,13 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
 
 export const createModel = ({ db }: { db: Db }): Model => ({
   stream: async (request, onText) => {
-    const turns = await loadHistory(db, request.run);
+    const { run } = request;
+    const [turns, memories] = await Promise.all([
+      loadHistory(db, run),
+      remembers(run) ? db.query<{ text: string }>(`SELECT text FROM "Memory" WHERE "userId" = $1::text ORDER BY id DESC LIMIT $2::int`, [run.userId, MAX_MEMORIES]) : undefined,
+    ]);
     request.signal.throwIfAborted();
-    return answer(turns, request, onText);
+    let room = MAX_MEMORY_CHARS;
+    return answer(turns, memories?.map(({ text }) => text).filter((text) => (room -= text.length) >= 0), request, onText);
   },
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -8,9 +8,14 @@ import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/pris
 import { HTMLAttributes } from "react";
 import { Check, Copy } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { Citation, Cited } from "./Citation";
+import { remarkCitations } from "./citations";
+import type { Source } from "./types";
 
 interface ChatMessageProps {
   message: string;
+  /** Those with a number can be cited in the text. */
+  sources?: Source[];
   onCopyCode?: (code: string, language?: string) => Promise<void>;
 }
 
@@ -60,13 +65,21 @@ function ImageLink({ src, alt }: React.ComponentProps<"img">) {
   return insideLink || typeof src !== "string" || !src ? label : <ExternalLink href={src}>{label}</ExternalLink>;
 }
 
-const ChatMessage: React.FC<ChatMessageProps> = ({ message, onCopyCode }) => {
+const NO_SOURCES: Source[] = [];
+
+const ChatMessage: React.FC<ChatMessageProps> = ({ message, sources = NO_SOURCES, onCopyCode }) => {
+  const cited = useMemo(() => ({ sources, content: message }), [sources, message]);
   const { resolvedTheme } = useTheme();
   return (
     <div className="max-w-none text-[15px] leading-7 text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+      <Cited.Provider value={cited}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, [remarkCitations, cited]]}
         components={{
+          cite: ({ children, ...props }) => {
+            const { "data-n": n, "data-at": at } = props as { "data-n"?: string; "data-at"?: string };
+            return n === undefined ? <cite>{children}</cite> : <Citation n={Number(n)} at={Number(at)} />;
+          },
           code({ className, children, inline, ...props }: CodeComponentProps) {
             const match = /language-(\w+)/.exec(className || "");
             const codeContent = String(children).replace(/\n$/, "");
@@ -162,6 +175,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, onCopyCode }) => {
       >
         {message}
       </ReactMarkdown>
+      </Cited.Provider>
     </div>
   );
 };

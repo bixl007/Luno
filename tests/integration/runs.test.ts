@@ -87,7 +87,8 @@ test("a reply goes on when the browser leaves, and is read on from where it left
   const opened = await open(chatId);
   assert.equal(opened.activeRun, null);
   assert.deepEqual(opened.messages.map((m: any) => [m.role, m.content]), [["user", "Tell me about tea"], ["assistant", message.content]]);
-  assert.deepEqual(await (await chats.GET(request("GET", "/api/chat"))).json(), [{ id: chatId, title: "Tea", isPrivate: false }]);
+  const [listed] = await (await chats.GET(request("GET", "/api/chat"))).json();
+  assert.deepEqual([listed.id, listed.title, listed.isPrivate], [chatId, "Tea", false]);
 });
 
 test("a follow-up is asked with the conversation before it", async () => {
@@ -126,7 +127,7 @@ test("Stop also ends a reply whose conversation the database never delivers", as
   const { query } = db;
   const unanswered = new Set<string>();
   db.query = ((sql: string, params?: unknown[]) => {
-    const what = /RECURSIVE line/.test(sql) ? "history" : /SELECT content FROM "Message"/.test(sql) ? "question" : null;
+    const what = /RECURSIVE line/.test(sql) ? "history" : null;
     if (!what) return query(sql, params);
     unanswered.add(what);
     return new Promise(() => {});
@@ -142,7 +143,7 @@ test("Stop also ends a reply whose conversation the database never delivers", as
       }
     };
     await pass(() => unanswered.has("history"));
-    assert.deepEqual([...unanswered], ["question", "history"], "the opening search gave up and the model was asked");
+    assert.deepEqual([...unanswered], ["history"], "the model was asked");
     await stops.POST(request("POST", `/api/runs/${runId}/stop`), withId(runId));
     await pass(() => done);
     assert.ok(done, "the worker is free again");

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, ChevronDown, FileText, ImageIcon, Lock, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ChevronDown, FileText, ImageIcon, Lock, Paperclip, Square, Telescope, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { kindOf, MAX_ATTACHMENTS, type Attachment } from "@/lib/attachments";
 import type { ModelOption } from "@/lib/ai/models";
@@ -10,6 +10,9 @@ import { FileNote } from "./FileNote";
 
 const ACCEPT =
   "image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf,text/*,.md,.csv,.json,.yml,.yaml,.xml,.py,.ts,.tsx,.js,.jsx,.go,.rs,.java,.sql,.sh";
+
+const toolStyle = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
+const toolOnStyle = "bg-brand-soft text-brand hover:bg-brand-soft hover:text-brand";
 
 /** Everything the message box needs besides the text itself: files, the model picker and Chopper. */
 export type ComposerExtras = {
@@ -29,6 +32,8 @@ export type ComposerExtras = {
   justEnded: boolean;
   /** Given where a new chat can be made private. */
   privacy?: { isPrivate: boolean; onChange: (isPrivate: boolean) => void };
+  /** Given where Luno may search: for this message it then searches longer and reads more pages. */
+  research?: { isOn: boolean; onChange: (isOn: boolean) => void };
 };
 
 type ComposerProps = {
@@ -47,7 +52,7 @@ type ComposerProps = {
 export function Composer({ value, onChange, onSubmit, disabled, placeholder, extras, autoFocus, className }: ComposerProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy, onStop, stopping, justEnded, privacy } = extras;
+  const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy, onStop, stopping, justEnded, privacy, research } = extras;
 
   useEffect(() => {
     const el = ref.current;
@@ -152,16 +157,26 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
               <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-subtle-foreground" aria-hidden />
             </div>
           )}
+          {research && (
+            <button
+              type="button"
+              aria-pressed={research.isOn}
+              aria-label="Research"
+              title="Research: takes longer, searches more and reads more pages"
+              onClick={() => research.onChange(!research.isOn)}
+              className={cn(toolStyle, research.isOn && toolOnStyle)}
+            >
+              <Telescope className="size-3.5" aria-hidden />
+              <span className="max-sm:hidden">Research</span>
+            </button>
+          )}
           {privacy && (
             <button
               type="button"
               role="switch"
               aria-checked={privacy.isPrivate}
               onClick={() => privacy.onChange(!privacy.isPrivate)}
-              className={cn(
-                "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-                privacy.isPrivate && "bg-brand-soft text-brand hover:bg-brand-soft hover:text-brand",
-              )}
+              className={cn(toolStyle, privacy.isPrivate && toolOnStyle)}
             >
               <Lock className="size-3.5" aria-hidden />
               Private

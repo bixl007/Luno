@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { NextConfig } from "next";
 
 /** Sent with every response. The policy is report-only: browsers list what it would stop in the console and stop nothing. */
@@ -15,7 +17,7 @@ function browserHeaders() {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://img.clerk.com",
     `connect-src 'self'${clerk} https://*.protect.clerk.com:*`,
-    "frame-src https://challenges.cloudflare.com https://*.protect.clerk.com",
+    "frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -30,8 +32,36 @@ function browserHeaders() {
   ];
 }
 
+/**
+ * For the page that runs Python written by a model. `sandbox` takes its origin away even when it is opened directly,
+ * and code in it can only fetch the Pyodide folder. After editing that page's script, restart the server: its hash is here.
+ */
+function sandboxHeaders() {
+  const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync("public/python-sandbox.html", "utf8"))![1];
+  const pyodide = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+  const policy = [
+    "default-src 'none'",
+    `script-src 'sha256-${createHash("sha256").update(script).digest("base64")}' 'wasm-unsafe-eval' ${pyodide}`,
+    `connect-src ${pyodide}`,
+    "worker-src blob:",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+    "sandbox allow-scripts",
+  ].join("; ");
+  return [
+    { key: "Content-Security-Policy", value: policy },
+    { key: "X-Frame-Options", value: "SAMEORIGIN" },
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "no-referrer" },
+  ];
+}
+
 const nextConfig: NextConfig = {
-  headers: async () => [{ source: "/(.*)", headers: browserHeaders() }],
+  headers: async () => [
+    { source: "/((?!python-sandbox\\.html$).*)", headers: browserHeaders() },
+    { source: "/python-sandbox.html", headers: sandboxHeaders() },
+  ],
   // Build checks (git hook, CI) write elsewhere so they cannot overwrite the files a running `next dev` is serving.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   images: {

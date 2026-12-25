@@ -58,7 +58,7 @@ test("a search that fails everywhere logs status codes only", async () => {
 test("a failed run logs status codes only", async () => {
   process.env.GROQ_API_KEY = "test";
   const run = runFor("ann", 1, 1);
-  const db = { query: async <T>() => [{ role: "user", content: MARKER, attachments: null, fileIds: [] }] as T[] };
+  const db = { query: async <T>(sql: string) => (sql.includes(`"Memory"`) ? [{ text: MARKER }] : [{ role: "user", content: MARKER, attachments: null, fileIds: [] }]) as T[] };
   for (const isPrivate of [false, true]) {
     stubGemini({ compatReplies: [echo(429)], replies: outage().map(() => echo(400)) });
     const request = { run: { ...run, input: { ...run.input, isPrivate } }, steps: [], soFar: "", toolsAllowed: true, signal: new AbortController().signal };

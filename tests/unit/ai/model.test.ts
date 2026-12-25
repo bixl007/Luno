@@ -173,7 +173,7 @@ test("an OpenAI-compatible model gets its tool turn back in its own format", asy
 test("another model gets the results as notes, never the first model's turns", async () => {
   process.env.GROQ_API_KEY = "k";
   const api = stubGemini({ replies: [...[failure(503)], stream([{ text: "From notes." }])], compatReplies: [failure(503)] });
-  const output = { text: "", toolCalls: [{ id: "x", name: "web_search", args: {} }], model: GEMINI_MODELS[1], raw: [{ ...searchCall("a"), thoughtSignature: "SIG" }] };
+  const output = { text: "", toolCalls: [{ id: "x", name: "web_search", args: { query: "a" } }], model: GEMINI_MODELS[1], raw: [{ ...searchCall("a"), thoughtSignature: "SIG" }] };
 
   const { output: answer } = await ask({ steps: [modelStep(0, output), toolStep(1, found("a"))] });
 
@@ -187,6 +187,18 @@ test("another model gets the results as notes, never the first model's turns", a
   assert.equal(other.body.tools, undefined);
   assert.match(JSON.stringify(api.compatCalls()[0].body.messages), /Facts about a\./);
   assert.equal(api.compatCalls()[0].body.tools, undefined);
+});
+
+test("a copied tool turn without its original, or with another search, is given as notes", async () => {
+  const calls = [{ id: "x", name: "web_search", args: { query: "b" } }];
+  const api = stubGemini({ replies: [stream([{ text: "1" }]), stream([{ text: "2" }])] });
+
+  for (const raw of [undefined, [{ ...searchCall("a"), thoughtSignature: "SIG" }]]) await ask({ steps: [modelStep(0, { text: "", toolCalls: calls, model: GEMINI_MODELS[0], raw }), toolStep(1, found("b"))] });
+
+  for (const { body } of api.chatCalls()) {
+    assert.match(body.contents.at(-1)!.parts[0].text, /Facts about b\./);
+    assert.doesNotMatch(JSON.stringify(body.contents), /SIG|functionCall/);
+  }
 });
 
 test("a tool call made when no tools were offered is not passed on", async () => {
@@ -216,6 +228,56 @@ test("Gemini may ask for tools twice, the other providers once, a private run ne
   assert.equal(after(GEMINI_MODELS[0]), 2);
   assert.equal(after(GROQ), 1);
   assert.equal(maxToolRounds(runFor("ann", 1, 1, { isPrivate: true }), []), 0);
+});
+
+test("a question about fresh facts has to be looked up first, in the model's own words", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [failure(503), failure(503), failure(503)], replies: [stream([searchCall("tides Paris")]), stream([{ text: "High." }]), stream([{ text: "Hi." }])] });
+  const said: Said[] = [{ text: "Tell me about tides in Paris" }, { role: "assistant", text: "Sure." }];
+
+  const { output } = await ask({ said, question: { text: "And the latest news?" } });
+  await ask({ question: { text: "And the latest news?" }, steps: [toolStep(0, found("tides"))] });
+  await ask({ question: { text: "Thanks!" } });
+
+  assert.deepEqual(output.toolCalls[0].args, { query: "tides Paris" });
+  const configs = api.chatCalls().map(({ body }) => (body as any).toolConfig?.functionCallingConfig);
+  assert.deepEqual(configs, [{ mode: "ANY", allowedFunctionNames: ["web_search", "open_page", "place_conditions"] }, undefined, undefined]);
+  assert.deepEqual(api.compatCalls().map(({ body }) => (body as any).tool_choice), ["required", "auto", "auto"]);
+});
+
+test("research runs on Gemini only, with four rounds of tools, and never in a private chat", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ replies: [stream([searchCall("a")])] });
+
+  await ask({ input: { mode: "research", model: GROQ } });
+
+  assert.equal(api.compatCalls().length, 0);
+  assert.match(api.chatCalls()[0].body.systemInstruction.parts[0].text, /Research mode/);
+  assert.equal(maxToolRounds(runFor("ann", 1, 1, { mode: "research" }), []), 4);
+  assert.equal(maxToolRounds(runFor("ann", 1, 1, { mode: "research", isPrivate: true }), []), 0);
+});
+
+test("what the person asked to remember is in the prompt, unless it is turned off or the chat is private", async () => {
+  process.env.GROQ_API_KEY = "k";
+  await db.query(`INSERT INTO "User" (id, email) VALUES ('bob', 'bob@example.com')`);
+  await db.query(`INSERT INTO "Memory" ("userId", text) VALUES ('ann', 'Likes tea'), ('bob', 'Likes rum')`);
+  const api = stubGemini({ compatReplies: [compatStream("1"), compatStream("2"), compatStream("3")] });
+
+  for (const input of [{}, { preferences: { memory: false } }, { isPrivate: true }]) await ask({ input });
+
+  assert.deepEqual(api.compatCalls().map(({ body }) => /Likes tea/.test(JSON.stringify(body))), [true, false, false]);
+  assert.ok(!JSON.stringify(api.compatCalls()).includes("rum"));
+});
+
+test("the citations of an earlier answer are not sent again", async () => {
+  const ids = await addMessages(db, "ann", chat, [{ text: "How high?" }, { role: "assistant", text: "It is 50 m high [1]. See `a[1]` and [2026]." }]);
+  await db.query(`UPDATE "Message" SET sources = '[{"n":1,"title":"A","url":"https://a.example/"}]' WHERE id = $1::int`, [ids[1]]);
+  const api = stubGemini({ replies: [stream([{ text: "Ok." }])] });
+
+  const [question] = await addMessages(db, "ann", chat, [{ text: "Sure?" }], ids[1]);
+  await createModel({ db }).stream({ run: runFor("ann", chat, question), steps: [], soFar: "", toolsAllowed: true, signal: new AbortController().signal }, () => {});
+
+  assert.equal(api.chatCalls()[0].body.contents[1].parts[0].text, "It is 50 m high. See `a[1]` and [2026].");
 });
 
 // Continuing

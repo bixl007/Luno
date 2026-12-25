@@ -1,7 +1,7 @@
 // The engine put together with this app's database, models and tools.
 import { setTimeout as wait } from "node:timers/promises";
 import { describeFailure, createModel, maxToolRounds } from "@/lib/ai/model";
-import { createOpening, tools } from "@/lib/ai/tools";
+import { createOpening, createTools, finish } from "@/lib/ai/tools";
 import { db } from "@/lib/db/sql";
 import { execute } from "@/lib/engine/execute";
 import { followRun } from "@/lib/engine/reader";
@@ -17,10 +17,12 @@ const deps: EngineDeps = {
   db,
   clock,
   model: createModel({ db: limited }),
-  tools,
+  tools: createTools({ db: limited }),
   opening: createOpening({ db: limited }),
   maxToolRounds,
   describeFailure,
+  log: (what, error) => console.error(what, errorSummary(error)),
+  finish,
 };
 
 /** Works on a run until it ends or this server's time is up, unless another worker has it. `startedAt` is when this request came in. Never rejects. */

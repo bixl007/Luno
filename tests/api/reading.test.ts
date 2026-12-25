@@ -23,7 +23,7 @@ beforeEach(async () => {
 });
 after(() => db.close());
 
-const list = async () => (await chats.GET(request("GET", "/api/chat"))).json();
+const list = async () => (await (await chats.GET(request("GET", "/api/chat"))).json()).map(({ id, title, isPrivate }: any) => ({ id, title, isPrivate }));
 const open = (chatId: number) => messages.GET(request("GET", `/api/message?chatId=${chatId}`));
 const age = (chatId: number, time: string) => db.query(`UPDATE "Chat" SET "updatedAt" = engine_now() AT TIME ZONE 'UTC' - $2::text::interval WHERE id = $1`, [chatId, time]);
 const reply = async (content: string, chatId?: number) => {
@@ -46,7 +46,7 @@ test("an opened chat holds its messages and no active run", async () => {
 
   assert.equal(body.activeRun, null);
   assert.deepEqual(body.messages[1], {
-    id: message.id, role: "assistant", content: "Re: Hi", createdAt: body.messages[1].createdAt, parentId: run.questionId, runId: run.id, sources: [{ title: "A", url: "https://a.com" }], attachments: null,
+    id: message.id, role: "assistant", content: "Re: Hi", createdAt: body.messages[1].createdAt, parentId: run.questionId, runId: run.id, sources: [{ title: "A", url: "https://a.com" }], attachments: null, siblings: [message.id],
   });
   assert.equal(Date.parse(body.messages[1].createdAt), Date.parse(message.createdAt));
   assert.equal(body.messages[0].role, "user");
