@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: The [crash simulator](/engine/simulator.md) also has a test with real processes on a real Postgres, killed and frozen while they work (`npm run sim:real`, `tests/db/crash.test.ts`).
 * **Creation**: Added the [crash simulator](/engine/simulator.md) (`sim/`, `npm run sim`, `npm run sim:replay`), which runs the engine through random failures decided by a seed, checks six rules, and has to find deliberate bugs. A CI job runs 10,000 seeds.
 * **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
 * **Update**: The [Crash Lab](/api/lab.md) says only what is true when just the worker is stopped or the crash comes in the last moment, explains why it shows a recording, and shows a simulator run only when it counts. Its [steps for Vercel and Neon](/operations/crash-lab.md) put the address in front of every Prisma command.

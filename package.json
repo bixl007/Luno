@@ -20,7 +20,8 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run okf:check",
     "sim": "tsx sim/cli.ts",
     "sim:replay": "tsx sim/cli.ts replay",
-    "sim:bugs": "tsx sim/cli.ts bugs"
+    "sim:bugs": "tsx sim/cli.ts bugs",
+    "sim:real": "tsx sim/real/cli.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.22.0",

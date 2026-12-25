@@ -186,7 +186,7 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
     const worker = { name, clock: scheduler.clockOf(process), db: dbOf(process, name) };
     working.add(me);
     void engine
-      .execute(runId, depsOf(worker, { seed, random, faults, calls, note: (what) => note(`${name}: ${what}`) }, memoryApart), { startedAt: process.startedAt })
+      .execute(runId, depsOf(worker, { seed, random, faults, record: (call) => (calls.push(call), call), note: (what) => note(`${name}: ${what}`) }, memoryApart), { startedAt: process.startedAt })
       .catch((error: Error) => note(`${name} gives up: ${error.message}`))
       .then(() => working.delete(me));
   }

@@ -268,6 +268,7 @@ npm run lint
 - npm test: unit, api and integration tests (offline, no API key needed)
 - npm run test:db: database tests; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
 - npm run sim -- --seeds 10000 --jobs 3: crash simulator, random failures decided by a seed (offline, no API key needed)
+- npm run sim:real: the same rules with real processes that are killed and frozen; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
 - npm run sim:replay -- 42: one seed of it, with everything that happened
 - npm run test:live: opt-in tests against the real Gemini API (uses a little free-tier quota)
 - npm run move-messages: count the messages from before runs, or move them with `-- --yes`; only for going live, see okf/operations/go-live.md
