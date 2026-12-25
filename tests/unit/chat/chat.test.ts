@@ -776,9 +776,19 @@ test("Python a reply waits for runs once in the page and its result goes back", 
   await type("Add them up");
   await click("Send message");
   await emit({ type: "step", data: { step: 3, kind: "tool", name: "run_python", label: "Running Python", state: "waiting", input: { code: "1+1" } } });
-  await later(100);
-  const posts = calls.filter((c) => c.url === "/api/runs/run-1/steps/3");
+  await later(400);
+  const posted = () => calls.filter((c) => c.url === "/api/runs/run-1/steps/3");
+  const posts = posted();
   assert.equal(posts.length, 1);
   assert.deepEqual(posts[0].body, { ok: true, stdout: "ran 1+1", stderr: "", images: ["AQID"] });
   assert.match(talk(), /ran 1\+1/);
+
+  // Read again from the start, as after a refresh: the step waited once and has finished since.
+  server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 70, role: "user", content: "Add them up" }], activeRun: { id: "run-2", questionId: 70 }, isPrivate: false } });
+  server["POST /api/runs/run-2/steps/3"] = () => ({ status: 200, body: {} });
+  await click("First");
+  await emit({ type: "step", data: { step: 3, kind: "tool", name: "run_python", label: "Running Python", state: "waiting", input: { code: "2+2" } } });
+  await emit({ type: "step", data: { step: 3, kind: "tool", name: "run_python", label: "Running Python", state: "finished" } });
+  await later(400);
+  assert.equal(calls.filter((c) => c.url === "/api/runs/run-2/steps/3").length, 0);
 });
