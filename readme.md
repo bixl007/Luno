@@ -5,7 +5,9 @@ It provides:
 
 - User authentication (sign in / sign up)
 - Persistent chat history per user, deleted together with the account from Settings
-- Streaming AI responses via Gemini, with automatic live web search for questions about today's or recent facts
+- Replies that survive a refresh, a lost connection or a server crash, with a Stop button
+- Private chats: answered by Groq only, without web search, deleted 24 hours after the last message
+- AI replies via Gemini and optional free Groq and OpenRouter models, with automatic live web search for questions about today's or recent facts
 - Automatic failover to other free Gemini models when the main one is overloaded
 - A calm, minimal chat UI with light, dark and system themes
 - Clerk webhook sync to keep user records in your database
@@ -22,7 +24,7 @@ It provides:
 
 - src/app: routes only (App Router pages and API routes)
 - src/components: chat/ (dashboard UI), landing/ (home page), auth/, theme/, brand/ and ui/ (shared pieces)
-- src/lib: ai/ (Gemini transport, prompt, reply loop, titles, web search), db/ (Prisma client), http/ (streaming format)
+- src/lib: ai/ (models, prompt, history, tools, titles, web search), engine/ and runs/ (replies as runs in the database), db/ (Prisma client), http/ (route wrapper, event reader)
 - tests: unit/, api/, integration/, db/ and live/ tests, plus shared helpers
 - prisma: Prisma schema and migrations
 - okf: knowledge bundle (see below)
@@ -146,6 +148,12 @@ In Clerk Dashboard:
 
 Set up a Clerk webhook for user.created and user.deleted and point it to:
 
+- /api/lab/runs (only on a Crash Lab server; elsewhere 404)
+	- POST: start one of the fixed questions
+	- GET /api/lab/runs/:id/events: its log as Server-Sent Events
+	- POST /api/lab/runs/:id/crash: crash the server process that writes it
+	- GET /api/lab/recording: the log of an earlier run that was crashed and finished
+
 - /api/webhooks/clerk
 
 Then copy the webhook signing secret to CLERK_WEBHOOK_SECRET.
@@ -198,6 +206,16 @@ npm run build
 npm run start
 ```
 
+### Crash Lab
+
+A public page where a visitor ends the server in the middle of an answer and watches another process finish it. It runs on its own server, never on the site. On your machine, with an empty local Postgres database:
+
+```bash
+LAB_DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/luno_lab" npm run lab
+```
+
+Then open http://localhost:4000/lab. Without an AI key it shows prepared text and says so; the crash and the recovery are real. Settings (`LAB_*`) and the steps for a Vercel project of its own: okf/operations/crash-lab.md.
+
 ### Lint
 
 ```bash
@@ -226,6 +244,9 @@ npm run lint
 - /api/account
 	- DELETE: delete the authenticated user's data and Clerk account
 
+- /api/account/export
+	- GET: download the authenticated user's chats, messages, files and settings as one JSON file
+
 ## Common Issues
 
 1. Prisma Client errors after install
@@ -252,11 +273,13 @@ npm run lint
 - npm run build: generate Prisma client and build app (do not run while `npm run dev` is running; it overwrites the dev server's files)
 - npm run build:check: the same build into .next-check, safe while the dev server runs
 - npm run start: start production server
+- npm run lab: run the Crash Lab on this machine (needs LAB_DATABASE_URL)
 - npm run lint: run ESLint over src and tests
 - npm run typecheck: run the TypeScript compiler without emitting
 - npm test: unit, api and integration tests (offline, no API key needed)
 - npm run test:db: database tests; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
 - npm run test:live: opt-in tests against the real Gemini API (uses a little free-tier quota)
+- npm run move-messages: count the messages from before runs, or move them with `-- --yes`; only for going live, see okf/operations/go-live.md
 - npm run okf:check: validate the okf/ knowledge bundle
 - npm run check: lint, typecheck, tests and okf check in one go
 

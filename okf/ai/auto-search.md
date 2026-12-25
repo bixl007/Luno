@@ -8,7 +8,7 @@ status: stable
 generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:32:56Z }
 ---
 
-`needsFreshData(prompt)` in `src/lib/ai/needsSearch.ts` decides, with regular expressions and no model call, whether a prompt needs live data. If so, [the reply loop](/ai/reply-loop.md) runs [web search](/ai/web-search.md) with the user's prompt as the query and hands the results to the model in the same request.
+`needsFreshData(prompt)` in `src/lib/ai/needsSearch.ts` decides, with regular expressions and no model call, whether a prompt needs live data. If so, the run opens with a [web search](/ai/web-search.md) for the user's prompt, and the results go to the model with the question ([models in a run](/ai/run-model.md)). A private chat searches nothing.
 
 A [run](/ai/run-model.md) uses the same rule differently: the model must call a lookup tool first and writes the search itself.
 

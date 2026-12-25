@@ -5,7 +5,7 @@ description: A new chat is titled by a small free Gemini model from the first me
 resource: ../../src/lib/ai/title.ts
 tags: [title, gemini, chat]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T16:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -16,9 +16,9 @@ Like ChatGPT, a new chat gets a short topic title (2 to 5 words, in the user's l
 
 # Flow
 
-1. [POST /api/chat](/api/chat.md) with a `firstMessage` creates the chat with a **provisional title**: `fallbackTitle(message)`, the first 30 characters cut at a word with an ellipsis (or `New chat` for an empty message).
-2. As the stream starts, `generateChatTitle(firstMessage)` runs **alongside** the reply, so it adds no waiting.
-3. After the reply is saved, the route stores the generated title. The `done` event carries the chat with that title, and the sidebar shows it ([chat interface](/ui/chat-ui.md)).
+1. [POST /api/runs](/api/runs.md) without a `chatId` creates the chat with a **provisional title**: `fallbackTitle(message)`, the first 30 characters cut at a word with an ellipsis (or the name of the first file).
+2. After the answer is sent, `generateChatTitle` runs **alongside** the reply (`nameChat` in `src/lib/runs/cleanup.ts`), so it adds no waiting. A private chat keeps its provisional title, because titles come from Gemini.
+3. The title is stored only if the chat still has the provisional one. The page reads its list again when the reply ends, so a title made by then is shown ([chat interface](/ui/chat-ui.md)).
 4. Follow-up messages never change the title, and existing chats keep the titles they have.
 
 # The model call
@@ -39,6 +39,6 @@ A small separate model keeps titles off the chat model's quota and avoids slowin
 
 # Tests
 
-`tests/unit/ai/title.test.ts` covers cleaning, the fallback and the model call. `tests/api/chat.test.ts` and the [integration test](/operations/testing.md) check that the generated title is saved and shown. `tests/live/gemini.live.test.ts` checks the real model.
+`tests/unit/ai/title.test.ts` covers cleaning, the fallback and the model call. `tests/api/runs.test.ts` checks when it is saved and when none is asked for. `tests/live/gemini.live.test.ts` checks the real model.
 
 [^gemini-pricing]: Gemini API pricing page; both lite models are free of charge on the free tier.

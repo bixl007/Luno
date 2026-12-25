@@ -364,6 +364,18 @@ test("a provider that fails before its first word is replaced; one that fails af
   assert.equal(api.chatCalls().length, 2);
 });
 
+test("Auto asks the fast provider first when it has a key, unless Gemini is preferred", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [compatStream("Quick.")], replies: [stream([{ text: "Gemini first." }])] });
+
+  assert.equal((await ask()).output.text, "Quick.");
+  assert.equal(api.chatCalls().length, 0);
+
+  process.env.AUTO_PREFER_GEMINI = "1";
+  assert.equal((await ask()).output.text, "Gemini first.");
+  assert.equal(api.compatCalls().length, 1);
+});
+
 test("a Gemini reply that stops without a finish reason is a failure, not an answer", async () => {
   stubGemini({ replies: [raw(sseEvent([{ text: "Half" }]))] });
 

@@ -4,10 +4,8 @@ import { inspect } from "node:util";
 import axios from "axios";
 import { placeConditions } from "@/lib/ai/conditions";
 import { createModel, describeFailure } from "@/lib/ai/model";
-import { generateGeminiResponse } from "@/lib/ai/reply";
 import { generateChatTitle } from "@/lib/ai/title";
 import { webSearch } from "@/lib/ai/webSearch";
-import { ndjsonResponse } from "@/lib/http/ndjson";
 import { failure, outage, stubGemini } from "../../helpers/gemini";
 import { runFor } from "../../helpers/runs";
 
@@ -57,17 +55,6 @@ test("a search that fails everywhere logs status codes only", async () => {
   assert.ok(lines.some((line) => line.includes("403")));
 });
 
-test("failed model calls log status codes only", async () => {
-  process.env.GROQ_API_KEY = "test";
-  for (const status of [400, 429, 503]) {
-    stubGemini({ compatReplies: [echo(status)], replies: [...outage().map(() => echo(status)), echo(status)] });
-    await generateGeminiResponse(`Tell me about ${MARKER}`, `User: ${MARKER}`, () => {}, { attachments: [{ name: `${MARKER}.txt`, mimeType: "text/plain", data: btoa(MARKER) }] });
-  }
-
-  assertClean();
-  for (const status of ["400", "429", "503"]) assert.ok(lines.some((line) => line.includes(status)), status);
-});
-
 test("a failed run logs status codes only", async () => {
   process.env.GROQ_API_KEY = "test";
   const run = runFor("ann", 1, 1);
@@ -88,14 +75,4 @@ test("a failed title logs the status code only", async () => {
   await generateChatTitle(MARKER);
 
   assertClean();
-});
-
-test("a stream that fails logs the error's name and code only", async () => {
-  const response = ndjsonResponse(async () => {
-    throw Object.assign(new Error(`Invalid create({ content: "${MARKER}" })`), { name: "PrismaClientKnownRequestError", code: "P2003" });
-  });
-  await response.text();
-
-  assertClean();
-  assert.ok(lines.some((line) => line.includes("P2003")));
 });

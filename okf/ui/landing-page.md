@@ -5,7 +5,7 @@ description: Public home page made of a header, an aurora hero with an animated 
 resource: ../../src/components/landing/Landing.tsx
 tags: [ui, marketing, react]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T14:58:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:09:28Z }
 ---
 
 `src/app/page.tsx` is a server component. It reads the Clerk session with `auth()` and redirects a signed-in user to `/dashboard` ([chat interface](/ui/chat-ui.md), [auth](/auth.md)); everyone else gets the page. Visual rules are in the [design system](/ui/design-system.md).
@@ -20,7 +20,7 @@ All in `src/components/landing/`, composed by `Landing.tsx` in this order:
 * `Features`: a bento grid (`id="features"`) of eight tiles: web search with sources, Chopper, files and photos, model choice, read aloud (animated bars), personalisation, and everyday features (streaming, saved chats, copy and PDF export). Each tile has an `<h3>` and a small decorative visual.
 * `HowItWorks` (`id="how-it-works"`): three numbered steps in an ordered list.
 * `ClosingCta`: a rounded panel with the aurora and grid, Chopper and a call to action to `/signup`.
-* `SiteFooter`: logo and tagline, Product and Account link lists, credit link to https://xyrix.fun/, theme toggle.
+* `SiteFooter`: logo and tagline, Product (with the [privacy page](/ui/privacy-page.md)) and Account link lists, credit link to https://xyrix.fun/, theme toggle.
 * `Chopper` (in `src/components/brand/`): the reindeer mascot, shown from `public/chopper.png` ([personalisation](/ui/personalisation.md)). `Reveal`: a client wrapper using `motion` (`whileInView`, once) for scroll reveal; with `prefers-reduced-motion` it renders without animation.
 
 The tile and preview copy about files and photos, model choice, personalisation and Chopper matches what the dashboard ships, see [models and files](/ai/models-and-files.md) and [personalisation](/ui/personalisation.md). Only `ThemeToggle`, `ProductPreview` and `Reveal` are client code; the other sections are server components.

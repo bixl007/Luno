@@ -27,6 +27,7 @@ function greeting() {
 }
 
 export function EmptyState({ name, input, onInputChange, onSubmit, disabled, extras }: EmptyStateProps) {
+  const isPrivate = extras.privacy?.isPrivate;
   return (
     <div className="mx-auto flex h-full w-full max-w-2xl flex-col justify-center px-4 pb-16">
       <h1 className="font-display animate-fade-up text-center text-4xl leading-tight text-foreground sm:text-5xl" suppressHydrationWarning>
@@ -44,9 +45,14 @@ export function EmptyState({ name, input, onInputChange, onSubmit, disabled, ext
           onSubmit={onSubmit}
           disabled={disabled}
           extras={extras}
-          placeholder="Ask anything. Luno searches the web when it needs to."
+          placeholder={isPrivate ? "Ask anything." : "Ask anything. Luno searches the web when it needs to."}
           autoFocus
         />
+        {isPrivate && (
+          <p className="mt-3 text-center text-xs text-muted-foreground" role="status">
+            Private chat: answered by Groq only, without web search, and deleted 24 hours after its last message.
+          </p>
+        )}
       </div>
 
       <ul className="mt-5 flex animate-fade-up flex-wrap justify-center gap-2 [animation-delay:240ms]">

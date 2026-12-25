@@ -5,12 +5,12 @@ description: "Full-stack AI chat app: Next.js, Clerk auth, Prisma/PostgreSQL and
 resource: https://github.com/bixl007/Luno
 tags: [overview, nextjs, gemini, chatbot]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T14:40:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 ---
 
 # What it is
 
-Luno is a signed-in chat assistant. Users create chats, send messages and get Markdown replies from Gemini. Replies to time-sensitive questions use live web search and end with a source list. Chat history is stored per user.
+Luno is a signed-in chat assistant. Users create chats, send messages and get Markdown replies from Gemini. Replies to time-sensitive questions use live web search and list their sources. Chat history is stored per user.
 
 # Stack
 
@@ -26,10 +26,11 @@ Luno is a signed-in chat assistant. Users create chats, send messages and get Ma
 
 | Path | Holds |
 |------|-------|
-| `src/app/` | Routes only: pages and the three endpoints, see [API](/api/index.md) |
+| `src/app/` | Routes only: pages and the endpoints, see [API](/api/index.md) |
 | `src/components/{chat,landing,auth,theme,brand,ui}/` | Dashboard chat UI, landing page, auth frame, theming and reusable pieces, see [UI](/ui/index.md) |
-| `src/lib/ai/` | Everything about Gemini: transport and failover (`gemini.ts`), prompt (`prompt.ts`), reply loop (`reply.ts`), [titles](/ai/chat-title.md) (`title.ts`), [web search](/ai/web-search.md), [auto search](/ai/auto-search.md) |
-| `src/lib/http/ndjson.ts` | The [streaming](/ai/streaming.md) wire format, server and client |
+| `src/lib/ai/` | Everything about Gemini: transport and failover (`gemini.ts`), prompt (`prompt.ts`), [models in a run](/ai/run-model.md) (`model.ts`, `history.ts`, `tools.ts`), [titles](/ai/chat-title.md) (`title.ts`), [web search](/ai/web-search.md), [auto search](/ai/auto-search.md) |
+| `src/lib/engine/`, `src/lib/runs/` | Replies as runs that survive a crash ([engine](/engine/index.md)), and what the API does around them |
+| `src/lib/http/runFollower.ts` | Reads a reply's [events](/ai/streaming.md) in the browser |
 | `src/lib/db/prisma.ts` | Prisma client singleton (generated client lives in `src/generated/prisma`, git-ignored) |
 | `src/middleware.ts` | Clerk route protection |
 | `tests/` | Unit, api, integration and live tests, see [testing](/operations/testing.md) |

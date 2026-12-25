@@ -1,7 +1,7 @@
 // Transport for the OpenAI-compatible chat APIs of the free vision providers (Groq, OpenRouter): one request
 // shape, one streaming format, two base URLs. Gemini has its own transport in gemini.ts.
 import axios from "axios";
-import { assertComplete, readEvents, type CallOptions } from "./gemini";
+import { assertComplete, readEvents } from "./gemini";
 
 export type CompatProvider = "groq" | "openrouter";
 
@@ -55,8 +55,8 @@ export const userContent = (text: string, images: CompatImage[]) =>
 
 /**
  * Streams one reply, passing text to `onText` as it arrives. Returns the text and any tool calls the model made
- * (their arguments arrive in pieces and are put back together here). Throws on HTTP errors, and with
- * `complete` also when the stream ends before the reply does.
+ * (their arguments arrive in pieces and are put back together here). Throws on HTTP errors, and when the stream ends
+ * before the reply does.
  */
 export async function streamCompat(
   provider: CompatProvider,
@@ -64,7 +64,8 @@ export async function streamCompat(
   messages: CompatMessage[],
   tools: unknown[] | undefined,
   onText: (text: string) => void,
-  { signal, complete, mustCall }: Pick<CallOptions, "signal" | "complete"> & { mustCall?: boolean } = {}
+  signal?: AbortSignal,
+  mustCall?: boolean
 ): Promise<{ text: string; toolCalls: CompatToolCall[] }> {
   const config = COMPAT_PROVIDERS[provider];
   const response = await axios.post(
@@ -104,6 +105,6 @@ export async function streamCompat(
     finishReason = choice?.finish_reason || finishReason;
   }, () => finishReason !== undefined);
   signal?.throwIfAborted();
-  if (complete) assertComplete(finishReason, failure);
+  assertComplete(finishReason, failure);
   return { text: text.trim(), toolCalls: calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || `call_${i}` })) };
 }
