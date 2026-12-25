@@ -1,4 +1,5 @@
 // The engine as the Crash Lab runs it: the same worker as everywhere, given a database that can tell it to crash.
+import { randomBytes } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { createModel, describeFailure } from "@/lib/ai/model";
 import { db } from "@/lib/db/sql";
@@ -67,13 +68,14 @@ const crashable = (db: Db, name: string, crash: () => void): Db => ({
   },
 });
 
-/** Numbers of processes repeat between machines; the time this one started tells them apart. */
-const PROCESS = `${process.pid}-${(Math.round(performance.timeOrigin) % 36 ** 3).toString(36)}`;
+/** A name this process gives itself. Process numbers mean nothing on a host with many machines. */
+const names = globalThis as { labProcess?: string };
+names.labProcess ??= randomBytes(3).toString("hex");
 
 const here = {
   db,
   clock: { now: Date.now, sleep: (ms, signal) => wait(ms, undefined, { signal }).catch(() => {}) } as Clock,
-  name: PROCESS,
+  name: names.labProcess,
   end: (): void => process.exit(1),
 };
 

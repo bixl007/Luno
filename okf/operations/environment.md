@@ -5,7 +5,7 @@ description: Every environment variable Luno reads, with defaults and what depen
 resource: ../../.env.example
 tags: [config, env, setup]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:37:09Z }
 ---
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
@@ -31,7 +31,12 @@ Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 | `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | yes | `/signin` | Sign-in page |
 | `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | yes | `/signup` | Sign-up page |
 | `CLERK_WEBHOOK_SECRET` | for webhook | none | Verifies [Clerk webhook](/api/clerk-webhook.md) calls |
-| `NEXT_DIST_DIR` | no | `.next` | Build output folder. `npm run build:check` sets it to `.next-check` so a check build never overwrites a running dev server's files |
+| `LAB_ENABLED` | no | unset | `1` makes the server the [Crash Lab](/api/lab.md) and nothing else. Never set it on the site |
+| `LAB_SECRET` | for the Lab | none | Signs the Lab's visitor cookies; at least 32 random characters, or the server does not start |
+| `LAB_CRASH` | for the Lab | none | What a crash does: `exit` ends the server process, `halt` only stops the worker, without cleaning up |
+| `LAB_DAILY_RUNS` | no | `20` | Live runs a UTC day for all visitors of the Lab together |
+| `LAB_DATABASE_URL`, `LAB_PORT` | for `npm run lab` | none, `4000` | The local database and the port of the [Lab on a laptop](/operations/crash-lab.md) |
+| `NEXT_DIST_DIR` | no | `.next` | Build output folder. `npm run build:check` sets it to `.next-check` so a check build never overwrites a running dev server's files; `npm run lab` sets it to `.next-lab` |
 | `NODE_ENV` | no | set by Next.js | Caches the Prisma client across reloads outside production |
 
 `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_TITLE_MODEL`, `GEMINI_SEARCH_MODEL` and the provider key and model variables are read once at startup; restart the server after changing them.

@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
 * **Creation**: Added [/api/runs](/api/runs.md): send a message as a run, follow its events, stop it, with daily limits, stored files and a clean-up beside each send. The page does not send through it yet.
 * **Update**: `GET /api/message` returns `{ messages, activeRun }` with the messages of the branch on screen, and `GET /api/chat` adds `isPrivate`. Both leave out private chats 24 hours past their last message. See [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.

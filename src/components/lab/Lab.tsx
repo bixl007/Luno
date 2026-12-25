@@ -197,7 +197,7 @@ function Explanation({ crashMode }: { crashMode: CrashMode }) {
         <ul className="mt-5 list-disc space-y-3 pl-5 text-base leading-relaxed text-muted-foreground">
           {crashMode === "exit" ? (
             <li>
-              <strong className="font-semibold text-foreground">The crash.</strong> The button ends the server process itself. Instead of its next write the process notes the time and exits. It hands nothing over and warns nobody.
+              <strong className="font-semibold text-foreground">The crash.</strong> The button ends the server process itself. Instead of its next write the process notes the time and exits. It hands nothing over and warns nobody. If your page was connected to that process, the connection breaks as well and the page connects again.
             </li>
           ) : (
             <li>
@@ -208,7 +208,7 @@ function Explanation({ crashMode }: { crashMode: CrashMode }) {
           <li><strong className="font-semibold text-foreground">The speed is not.</strong> Text is slowed down to reading speed, so that there is time to press the button. The recovery is not slowed down.</li>
           <li>
             {crashMode === "exit"
-              ? "You can only crash your own answer. If the same process was writing another visitor's answer, that one stops too and recovers the same way, and theirs can stop yours."
+              ? "You can only crash your own answer. One process can serve several visitors: if it was also writing someone else's answer, that one stops too and recovers the same way. In the same way their crash can stop yours."
               : "You can only crash your own answer."}
           </li>
           <li>When an AI writes the answer, it is asked to go on from the exact point. It usually reads well, but it can repeat a phrase.</li>

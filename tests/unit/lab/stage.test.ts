@@ -52,12 +52,12 @@ test("the button can be used only while a worker writes, and only once", () => {
 });
 
 test("the page says who is gone, who took over, and how long it took by the log", () => {
-  assert.match(show({ run: crashed }).status, /process 100-abc is gone/);
+  assert.match(show({ run: crashed }).status, /Nothing has come from process 100-abc since it was told to crash/);
   assert.match(show({ run: crashed, events: log.slice(0, 2) }).status, /Process 200-abc took over/);
   const { page, status } = show({ run: crashed, events: log });
   assert.match(status, /finished, by process 200-abc/);
   assert.match(page, /Written by process100-abc → 200-abc/);
-  assert.match(page, /\d\d:\d\d:02\.000 Crash: process 100-abc ended/);
+  assert.match(page, /\d\d:\d\d:02\.000 Process 100-abc: told to crash, ending now/);
   assert.match(page, /From the crash to the next words8\.4 s/);
   assert.match(page, /Identical, 8 characters/);
   assert.match(show({ run: crashed, events: [...log.slice(0, 3), event(4, 11, 2, { type: "end", data: { status: "done", message: { content: "Sun" } } })] }).page, /Different/);
@@ -66,9 +66,9 @@ test("the page says who is gone, who took over, and how long it took by the log"
 test("a worker that is only stopped is never called an ended server", () => {
   const halted = { ...crashed, crashMode: "halt" as const };
   const { page, button } = show({ run: halted });
-  assert.match(page, /stopped for good/);
+  assert.match(page, /Worker in process 100-abc: told to crash, stopping now/);
   assert.match(button.text(), /Stop the worker/);
-  assert.doesNotMatch(page, /Crash the server|ended/);
+  assert.doesNotMatch(page, /Crash the server|ending|ended/);
   const whole = (crashMode: "exit" | "halt") => renderToStaticMarkup(createElement(Page, { crashMode }));
   assert.match(whole("halt"), /the server process keeps running/);
   assert.doesNotMatch(whole("halt"), /Crash the server|ends the server process/);

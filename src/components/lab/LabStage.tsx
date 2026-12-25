@@ -29,7 +29,8 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
   const writers = events.filter((event, i) => event.epoch !== events[i - 1]?.epoch).map((event) => event.worker);
   const writer = last && `process ${last.worker}`;
   const waiting = run.crashedAt !== null && recoveryMs === null && last?.type !== "end";
-  const worker = run.crashMode === "exit" ? "process" : "worker in process";
+  // Its own last note is all the log knows of a crash.
+  const crashNote = run.crashMode === "exit" ? `Process ${crashed}: told to crash, ending now` : `Worker in process ${crashed}: told to crash, stopping now`;
 
   const status = (() => {
     if (last?.type === "end") {
@@ -37,11 +38,11 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
       return recoveryMs === null ? "The answer is finished. Nobody crashed it." : `The answer is finished, by ${writer}.`;
     }
     if (waiting && last?.type === "takeover") return `${capital(writer!)} took over. It has read what was saved and is writing on.`;
-    if (waiting) return `The ${worker} ${crashed} is gone. Nobody is writing. Its claim runs out 8 seconds after its last sign of life, then another worker can take over.`;
+    if (waiting) return `Nothing has come from process ${crashed} since it was told to crash. Its claim runs out 8 seconds after its last sign of life. Then another worker can take over.`;
     if (crashing && run.crashedAt === null) return "The crash is ordered. It happens instead of the next write.";
     if (!connected) return "The connection broke. Connecting to a server again…";
     if (!last) return "Waiting for a worker to begin…";
-    if (last.type === "takeover") return `${capital(writer!)} took over an answer whose worker was gone.`;
+    if (last.type === "takeover") return `${capital(writer!)} took over: the worker before it had not renewed its claim.`;
     if (recoveryMs !== null) return `${capital(writer!)} is writing the rest.`;
     return `${capital(writer!)} is writing.`;
   })();
@@ -106,7 +107,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
               {rows.map((row) =>
                 row === "crash" ? (
                   <li key="crash" className="border-y border-destructive bg-destructive-soft px-4 py-2 font-semibold text-destructive">
-                    {timeOf(run.crashedAt!)} Crash: {worker} {crashed} {run.crashMode === "exit" ? "ended" : "stopped for good"}
+                    {timeOf(run.crashedAt!)} {crashNote}
                   </li>
                 ) : (
                   <li key={row.seq} className={cn("flex gap-x-3 border-l-4 px-3 py-0.5", row.epoch > 1 ? "border-brand" : "border-border-strong", row.type === "takeover" && "bg-brand-soft py-2 font-semibold text-brand")}>
@@ -122,7 +123,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
         </Panel>
       </div>
       <p className="text-sm text-muted-foreground">
-        Log columns: number, database time, epoch (e1 is the first worker, e2 the one after a takeover), event. A process is named by its number and a code for its start time.
+        Log columns: number, database time, epoch (e1 is the first worker, e2 the one after a takeover), event. Each server process gives itself a random name when it starts.
       </p>
     </section>
   );

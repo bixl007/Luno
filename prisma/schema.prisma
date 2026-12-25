@@ -197,6 +197,6 @@ model LabRun {
   crashEpoch Int?
   // Written by that worker as its last act
   crashedAt  DateTime? @db.Timestamptz(3)
-  // Epoch to the process that had it, as { "1": "48213-k3x" }
+  // Epoch to the process that had it, as { "1": "a1b2c3" }
   workers    Json      @default("{}")
 }
