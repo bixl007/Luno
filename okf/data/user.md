@@ -5,7 +5,7 @@ description: "A person (Clerk user id as primary key) or the synthetic assistant
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, auth]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:21:40Z }
 ---
 
 # Schema
@@ -15,7 +15,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
 | `id` | String, primary key | The Clerk user id, no generated default |
 | `username` | String?, unique | |
 | `email` | String, unique | Placeholder `<id>@noemail.local` if created before the webhook |
-| `preferences` | Json? | Profile and personalisation settings (nickname, occupation, bio, style, instructions, accent colour, Chopper on or off). Validated by `src/lib/preferences.ts`; invalid stored values fall back to the defaults. See [/api/preferences](/api/preferences.md) |
+| `preferences` | Json? | Profile and personalisation settings (nickname, occupation, bio, style, instructions, accent colour, Chopper on or off, memory on or off). Validated by `src/lib/preferences.ts`; invalid stored values fall back to the defaults. See [/api/preferences](/api/preferences.md) |
 | `chats` | [Chat](/data/chat.md)[] | |
 | `messages` | [Message](/data/message.md)[] | |
 | `runs`, `files`, `memories`, `usage` | | See [Run](/data/run.md), [File](/data/file.md), [Memory](/data/memory.md) and [Usage](/data/usage.md) |

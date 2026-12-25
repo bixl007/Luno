@@ -1,9 +1,11 @@
 # Luno Update Log
 
 ## 2026-12-25
-* **Update**: The sidebar has search, rename, pin and the parts Today, Yesterday and Earlier, there are keyboard shortcuts, and the suggestions on the first screen are sent when tapped. See the [chat interface](/ui/chat-ui.md).
-* **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
-* **Update**: The [Crash Lab](/api/lab.md) says only what is true when just the worker is stopped or the crash comes in the last moment, explains why it shows a recording, and shows a simulator run only when it counts. Its [steps for Vercel and Neon](/operations/crash-lab.md) put the address in front of every Prisma command.
+* **Creation**: Memories can be listed, deleted and turned off in the settings dialog, through [/api/memories](/api/memories.md) and the `memory` preference.
+* **Creation**: Added the [privacy page](/ui/privacy-page.md) and "Download my data" in Settings ([/api/account/export](/api/account-export.md)), with notes in the settings dialog and under the file button.
+* **Update**: `prisma/roles.sql` refuses a `luno_app` that already has rights it should not have, and a query waits up to 20 seconds for a Neon database to wake. See [environment](/operations/environment.md).
+* **Deletion**: Removed the previous way of answering: the `POST` methods of [/api/chat](/api/chat.md) and [/api/message](/api/message.md), `src/lib/ai/reply.ts` (its concept, the reply loop, is now [models in a run](/ai/run-model.md)) and `src/lib/http/ndjson.ts`. Every reply is a [run](/request-flow.md). Model streams that end early are now always refused ([failover](/ai/failover.md)).
+* **Update**: The [chat interface](/ui/chat-ui.md) sends with `POST /api/runs` and follows the reply's events (`src/lib/http/runFollower.ts`): it survives a refresh, a lost connection and an expired sign-in, can be stopped, keeps one draft per chat, and can start a private chat.
 * **Creation**: Added [/api/runs](/api/runs.md): send a message as a run, follow its events, stop it, with daily limits, stored files and a clean-up beside each send. The page does not send through it yet.
 * **Update**: `GET /api/message` returns `{ messages, activeRun, isPrivate }` with the messages of the branch on screen, and `GET /api/chat` adds `isPrivate`. Both leave out private chats 24 hours past their last message. See [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.

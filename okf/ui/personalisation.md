@@ -5,7 +5,7 @@ description: The settings dialog (profile, response style, custom instructions, 
 resource: ../../src/components/chat/SettingsDialog.tsx
 tags: [ui, preferences, voice, companion]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T16:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:22:07Z }
 ---
 
 # Settings
@@ -18,6 +18,7 @@ The sidebar's **Personalise** button opens `SettingsDialog.tsx` (a native `<dial
 | Occupation, About you, Custom instructions | Sent in the "About the user" section of every prompt; capped at 80, 600 and 800 characters |
 | Response style | Default, Friendly, Professional, Concise, Playful or Candid, each a one-line instruction |
 | Accent colour | Sets `--accent-hue` on the page; `--brand`, `--brand-soft` and `--ring` are built from it ([design system](/ui/design-system.md)). Applies in the dashboard only |
+| Remember what I ask | Whether Luno saves facts when asked and uses the saved ones; below it each saved one can be deleted, which takes effect at once ([/api/memories](/api/memories.md)) |
 | Show Chopper | Turns the companion on or off |
 | Read-aloud voice | Stored in `localStorage` (`luno.voice`) because voices differ per device; includes a preview button |
 
