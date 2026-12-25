@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: [Going live](/operations/go-live.md) covers all three new migrations, with a repair that was rehearsed for a cancelled and an interrupted one, the optional search keys, and a check that a reply is finished after the tab was closed.
 * **Creation**: Added [SendKey](/data/send-key.md) (migration `20261225200000_add_send_keys`): a send that lands after its chat was deleted saves nothing. The migration has to be applied before this version is deployed.
 * **Update**: The [engine](/engine/index.md) can save memories, wait for code that the page runs, take checked sources, answer a question again, place an edited question beside the old one and go on from copied steps. Nothing uses these yet.
 * **Update**: The [worker](/engine/worker.md) pauses 1 and then 2 seconds before it asks a failed model again, hands errors to an optional `log`, and marks every unfinished step when a run fails.
