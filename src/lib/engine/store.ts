@@ -1,4 +1,4 @@
-import type { Db, ModelOutput, RunEvent, RunEventBody, RunInput, RunRow, RunStatus, SavedMessage, Source, StepRow, ToolOutput } from "./types";
+import type { Db, ModelOutput, RunEvent, RunEventBody, RunInput, RunRow, RunStatus, SavedMessage, StepRow, ToolOutput } from "./types";
 
 // Every change to a run. Each function here is one SQL statement, so it happens completely or not at all, and each
 // decides by the database's clock, engine_now(). Statements lock rows in the order person, chat, run, as deletes do.
@@ -66,7 +66,8 @@ export type CreateResult =
   | { kind: "limit"; which: "replies" | "research" | "researchForEveryone" }
   | { kind: "storage" | "notFound" | "noUser" };
 
-// $1 run id, $2 person, $3 client key, $4 chat id or null, $5 the send, $6 allowances, $7 bytes a person can keep.
+// $1 run id, $2 person, $3 client key, $4 chat id or null, $5 the send, $6 allowances, $7 bytes a person can keep,
+// $8 question to answer again or null, $9 whether $10 is the message to come after, $11 and $12 run and step forked from.
 //
 // `verdict` decides from what the statement saw when it began. That can be out of date once the person's row is locked,
 // so `person` only locks the version of the row that was seen, and every accepted send makes a new version: two sends of
@@ -85,6 +86,15 @@ WITH clock AS (
 ), target AS (
   -- The chat to add to, if it is this person's and, when private, not past its day.
   SELECT c.id FROM "Chat" c, clock WHERE c.id = $4::int AND c."userId" = $2::text AND NOT (c."isPrivate" AND c."updatedAt" <= clock.utc - interval '24 hours')
+), astray AS (
+  -- A question, a message or a run that was named and is not in that chat.
+  SELECT 1 WHERE ($8::int IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Message" m, target WHERE m.id = $8::int AND m."chatId" = target.id AND m.role = 'user'))
+    OR ($10::int IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Message" m, target WHERE m.id = $10::int AND m."chatId" = target.id))
+    OR ($11::text IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Run" r, target WHERE r.id = $11::text AND r."chatId" = target.id AND r."userId" = $2::text))
+), reused AS (
+  -- Stored files to use again. Those of another chat or person are left out.
+  SELECT f.id, f.name, f."mimeType", w.ord FROM jsonb_array_elements_text($5::jsonb->'fileIds') WITH ORDINALITY AS w(id, ord)
+  JOIN "File" f ON f.id = w.id JOIN target ON f."chatId" = target.id WHERE f."userId" = $2::text
 ), active AS (
   -- A reply that is still being made in that chat.
   SELECT r.id FROM "Run" r, target WHERE r."chatId" = target.id AND r.status IN ('queued', 'running', 'waiting')
@@ -102,6 +112,7 @@ WITH clock AS (
     WHEN NOT EXISTS (SELECT 1 FROM seen) THEN 'noUser'
     WHEN EXISTS (SELECT 1 FROM existing) THEN 'existing'
     WHEN $4::int IS NOT NULL AND NOT EXISTS (SELECT 1 FROM target) THEN 'notFound'
+    WHEN EXISTS (SELECT 1 FROM astray) THEN 'notFound'
     WHEN EXISTS (SELECT 1 FROM active) THEN 'busy'
     WHEN EXISTS (SELECT 1 FROM allowance WHERE used >= "limit") THEN 'limit'
     WHEN EXISTS (SELECT 1 FROM files) AND (SELECT sum(octet_length(data)) FROM files) + (SELECT COALESCE(sum(size), 0) FROM "File" WHERE "userId" = $2::text) > $7::int THEN 'storage'
@@ -117,16 +128,29 @@ WITH clock AS (
   SELECT c.id, COALESCE(c."leafId", (SELECT max(id) FROM "Message" WHERE "chatId" = c.id)) AS "leafId", c."isPrivate" FROM person, "Chat" c WHERE c.id = $4::int AND c."userId" = person.id FOR UPDATE OF c
 ), ids AS MATERIALIZED (
   -- Ids for the new rows, which point to each other. Everything below is inserted from here.
-  SELECT COALESCE(chat.id, nextval(pg_get_serial_sequence('"Chat"', 'id'))::int) AS chat, nextval(pg_get_serial_sequence('"Message"', 'id'))::int AS question,
-    chat."leafId" AS parent, COALESCE(chat."isPrivate", ($5::jsonb->>'isPrivate')::boolean) AS private
+  SELECT COALESCE(chat.id, nextval(pg_get_serial_sequence('"Chat"', 'id'))::int) AS chat,
+    COALESCE($8::int, nextval(pg_get_serial_sequence('"Message"', 'id'))::int) AS question, CASE WHEN $9::boolean THEN $10::int ELSE chat."leafId" END AS parent, COALESCE(chat."isPrivate", ($5::jsonb->>'isPrivate')::boolean) AS private
   FROM person LEFT JOIN chat ON true WHERE $4::int IS NULL OR chat.id IS NOT NULL
 ), created AS (
   -- The run. Until its lease ends it is left to the worker that is about to take it.
-  INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", input, "createdAt", "leaseUntil")
-  SELECT $1::text, ids.chat, $2::text, ids.question, $3::text,
-    $5::jsonb->'input' || jsonb_build_object('preferences', seen.preferences, 'isPrivate', ids.private), clock.now, clock.now + interval '8 seconds'
+  INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", "forkOf", "forkStep", seq, input, "createdAt", "leaseUntil")
+  SELECT $1::text, ids.chat, $2::text, ids.question, $3::text, $11::text, $12::int, jsonb_array_length($5::jsonb->'events'),
+    $5::jsonb->'input' || jsonb_build_object('preferences', seen.preferences, 'isPrivate', ids.private,
+      'fileIds', ($5::jsonb->'input'->'fileIds') || COALESCE((SELECT jsonb_agg(id ORDER BY ord) FROM reused), '[]')), clock.now, clock.now + interval '8 seconds'
   FROM ids, seen, clock
   RETURNING ${RUN}
+), copied AS (
+  -- The steps it goes on after, if it was forked from another run.
+  INSERT INTO "RunStep" ("runId", index, kind, name, input, output, epoch, "startedAt", "finishedAt")
+  SELECT created.id, (s->>'index')::int, s->>'kind', s->>'name', s->'input', s->'output', 0, clock.now, clock.now
+  FROM created, clock, jsonb_array_elements($5::jsonb->'steps') s
+), told AS (
+  -- And their events, with the labels they had.
+  INSERT INTO "RunEvent" ("runId", seq, epoch, type, data)
+  SELECT created.id, e.ord::int, 0, e.item->>'type', e.item->'data' || CASE e.item->>'type' WHEN 'step' THEN COALESCE((
+      SELECT jsonb_build_object('label', o.data->'label') FROM "RunEvent" o
+      WHERE o."runId" = $11::text AND o.type = 'step' AND o.data->'step' = e.item->'data'->'step' ORDER BY o.seq LIMIT 1), '{}') ELSE '{}' END
+  FROM created, jsonb_array_elements($5::jsonb->'events') WITH ORDINALITY AS e(item, ord)
 ), assistant AS (
   -- The author of all answers.
   -- Without a username: a person may already have the one it would get, and then no answer could be saved.
@@ -139,11 +163,13 @@ WITH clock AS (
   -- Or the chat there is, whose branch now ends at the question.
   UPDATE "Chat" c SET "leafId" = ids.question, "updatedAt" = clock.utc FROM ids, clock WHERE c.id = ids.chat
 ), question AS (
-  -- The question.
+  -- The question, if it is a new one.
   INSERT INTO "Message" (id, content, "chatId", "userId", role, "parentId", attachments, "createdAt")
   SELECT ids.question, $5::jsonb->>'content', ids.chat, $2::text, 'user', ids.parent,
-    (SELECT jsonb_agg(jsonb_build_object('name', f->>'name', 'mimeType', f->>'mimeType') ORDER BY ord) FROM jsonb_array_elements($5::jsonb->'files') WITH ORDINALITY AS e(f, ord)), clock.utc
-  FROM ids, clock
+    (SELECT jsonb_agg(jsonb_build_object('name', name, 'mimeType', "mimeType") ORDER BY old, ord) FROM (
+      SELECT 0 AS old, ord, f->>'name' AS name, f->>'mimeType' AS "mimeType" FROM jsonb_array_elements($5::jsonb->'files') WITH ORDINALITY AS e(f, ord)
+      UNION ALL SELECT 1, ord, name, "mimeType" FROM reused) all_files), clock.utc
+  FROM ids, clock WHERE $8::int IS NULL
 ), stored AS (
   -- Its files.
   INSERT INTO "File" (id, "userId", "chatId", name, "mimeType", size, data)
@@ -163,19 +189,32 @@ FROM verdict LEFT JOIN (SELECT * FROM created UNION ALL SELECT * FROM existing) 
 
 type CreateRow = { kind: CreateResult["kind"]; active: string; which: "replies" | "research" | "researchForEveryone"; remaining: number; run: RunRow | null; title: string | null };
 
+/** What the log says about a finished step. */
+function eventsOf({ index, kind, name, output }: StepRow): Progress[] {
+  const step = { step: index, kind, name, label: kind === "model" ? "Thinking" : name };
+  const text = kind === "model" ? (output as ModelOutput).text : "";
+  return [
+    { type: "step", data: { ...step, state: "started" } },
+    ...(text ? [{ type: "text" as const, data: { step: index, text } }] : []),
+    { type: "step", data: { ...step, state: (output as ToolOutput).failed ? "failed" : "finished" } },
+  ];
+}
+
 /**
  * Saves a send: the question and its run, with the chat if it is new, the files and the raised counts. It never makes a
  * row for the person, so that a session that outlives a deleted account cannot bring the account back.
  */
 export async function createRun(db: Db, send: Send): Promise<CreateResult> {
-  const { runId, clientKey, userId, chatId, content, title, isPrivate, model, mode, files, limits } = send;
+  const { runId, clientKey, userId, chatId, content, title, isPrivate, model, mode, limits, questionId, parentId, fileIds = [], steps = [], forkOf, forkStep } = send;
+  const files = questionId === undefined ? send.files : [];
+  if (steps.some((step, i) => step.index !== i || !step.output)) throw new Error("Only finished steps from the first on can be copied");
   const allowances: { which: string; key: string; userId?: string; limit: number }[] = [{ which: "replies", key: `replies:${userId}`, userId, limit: limits.replies }];
   if (mode === "research") {
     allowances.push({ which: "research", key: `research:${userId}`, userId, limit: limits.research });
     allowances.push({ which: "researchForEveryone", key: "research", limit: limits.researchForEveryone });
   }
-  const body = json({ content, title, isPrivate, files, input: { model, mode, fileIds: files.map((file) => file.id) } });
-  const params = [runId, userId, clientKey, chatId ?? null, body, json(allowances), limits.storageBytes];
+  const body = json({ content, title, isPrivate, files, fileIds, steps, events: steps.flatMap(eventsOf), input: { model, mode, fileIds: files.map((file) => file.id) } });
+  const params = [runId, userId, clientKey, chatId ?? null, body, json(allowances), limits.storageBytes, questionId ?? null, parentId !== undefined, parentId ?? null, forkOf ?? null, forkStep ?? null];
 
   let failures = 0;
   // A round without a result means that the person's row or the chat was changed in the meantime: by another send, new
@@ -212,13 +251,13 @@ export async function claim(db: Db, runId: string): Promise<RunRow | null> {
  * Null when nothing was written: another worker has the run, it ended, or this batch was already saved. A worker that
  * does not know which reads the run with `loadRun`.
  */
-async function write(db: Db, at: Position, events: Progress[], step?: { when: string; also: string; params: unknown[] }): Promise<Written | null> {
+async function write(db: Db, at: Position, events: Progress[], step?: { when: string; also: string; params: unknown[]; first?: string; more?: string; set?: string }): Promise<Written | null> {
   const [written] = await db.query<Written>(
-    `WITH mine AS (
-       UPDATE "Run" SET seq = seq + jsonb_array_length($4::jsonb), "leaseUntil" = ${LEASE}
+    `WITH ${step?.first ?? ""} mine AS (
+       UPDATE "Run" SET seq = seq + jsonb_array_length($4::jsonb), ${step?.set ?? `"leaseUntil" = ${LEASE}`}
        WHERE id = $1::text AND epoch = $2::int AND status = 'running' AND seq = $3::int ${step ? `AND ${step.when}` : ""}
        RETURNING id, epoch, seq, "stopRequested"
-     ), ${step ? `step AS (${step.also}),` : ""} added AS (
+     ), ${step ? `step AS (${step.also}), ${step.more ?? ""}` : ""} added AS (
        INSERT INTO "RunEvent" ("runId", seq, epoch, type, data)
        SELECT mine.id, $3::int + e.ord::int, mine.epoch, e.item->>'type', e.item->'data' FROM mine, jsonb_array_elements($4::jsonb) WITH ORDINALITY AS e(item, ord)
      )
@@ -232,20 +271,28 @@ async function write(db: Db, at: Position, events: Progress[], step?: { when: st
 export const append = (db: Db, at: Position, events: Progress[]) => write(db, at, events);
 
 /** Starts a step, or starts one again that an earlier worker did not finish. A finished step is refused. */
-export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: WithEvent) =>
+export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: WithEvent, set?: string) =>
   write(db, at, events, {
+    set,
     when: `NOT EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND output IS NOT NULL)`,
     also: `INSERT INTO "RunStep" ("runId", index, kind, name, input, epoch) SELECT id, $5::int, $6::text, $7::text, $8::jsonb, epoch FROM mine
        ON CONFLICT ("runId", index) DO UPDATE SET kind = excluded.kind, name = excluded.name, input = excluded.input, epoch = excluded.epoch, "startedAt" = excluded."startedAt"`,
     params: [step.index, step.kind, step.name, json(step.input ?? null)],
   });
 
-/** Saves a step's result together with its last events. Only the worker that started the step can finish it, once. */
+/** Starts a step that the page has to run. The run waits 2 minutes for `finishWaiting` and has no worker until then. */
+export const startWaiting = (db: Db, at: Position, step: Omit<StepRow, "output">, events: WithEvent) =>
+  startStep(db, at, step, events, `status = 'waiting', "leaseUntil" = engine_now() + interval '2 minutes'`);
+
+/** Saves a step's result together with its last events, and the memory it asks to keep. Only the worker that started the step can finish it, once. */
 export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: WithEvent) =>
   write(db, at, events, {
-    when: `EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND epoch = $2::int AND output IS NULL)`,
+    when: `EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND epoch = $2::int AND output IS NULL) AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM owner))`,
+    // The person's row is locked before the run, as deletes do.
+    first: `owner AS MATERIALIZED (SELECT id FROM "User" WHERE $7::text IS NOT NULL AND id = (SELECT "userId" FROM "Run" WHERE id = $1::text) FOR KEY SHARE),`,
+    more: `memory AS (INSERT INTO "Memory" ("userId", text, "createdAt") SELECT owner.id, $7::text, engine_now() FROM mine, owner),`,
     also: `UPDATE "RunStep" s SET output = $6::jsonb, "finishedAt" = engine_now() FROM mine WHERE s."runId" = mine.id AND s.index = $5::int`,
-    params: [step.index, json(step.output)],
+    params: [step.index, json(step.output), ("memory" in step.output && clean(step.output.memory ?? "").trim()) || null],
   });
 
 /**
@@ -255,13 +302,13 @@ export const finishStep = (db: Db, at: Position, step: { index: number; output: 
 export async function finishRun(
   db: Db,
   at: Position,
-  end: { status: "done" | "failed" | "stopped"; content: string; sources: Source[]; events: Progress[] },
+  end: { status: "done" | "failed" | "stopped"; content: string; sources: NonNullable<SavedMessage["sources"]>; events: Progress[] },
 ): Promise<{ seq: number; message: SavedMessage } | null> {
   const [finished] = await db.query<{ seq: number; message: SavedMessage }>(
     `WITH chat AS MATERIALIZED (
        SELECT id FROM "Chat" WHERE id = (SELECT "chatId" FROM "Run" WHERE id = $1::text) FOR UPDATE
      ), mine AS (
-       UPDATE "Run" r SET seq = r.seq + jsonb_array_length($4::jsonb) + 1, status = $5::text, "endedAt" = engine_now(), "leaseUntil" = NULL
+       UPDATE "Run" r SET seq = r.seq + jsonb_array_length($4::jsonb) + 1, status = $5::text, "endedAt" = engine_now(), "leaseUntil" = NULL, input = r.input - 'preferences'
        FROM chat WHERE r.id = $1::text AND r."chatId" = chat.id AND r.epoch = $2::int AND r.status = 'running' AND r.seq = $3::int
        RETURNING r.id, r.epoch, r.seq, r."chatId", r."questionId", r."endedAt"
      ), answer AS (
@@ -318,7 +365,25 @@ export async function requestStop(db: Db, runId: string, userId: string): Promis
  * is not this person's, does not wait for this step, or already has its result.
  */
 export async function finishWaiting(db: Db, given: { runId: string; userId: string; index: number; output: ToolOutput }): Promise<boolean> {
-  throw new Error("not written yet");
+  const { runId, userId, index, output } = given;
+  const rows = await db.query(
+    `WITH mine AS (
+       UPDATE "Run" r SET seq = r.seq + 1, status = 'queued', "leaseUntil" = engine_now()
+       WHERE r.id = $1::text AND r."userId" = $2::text AND r.status = 'waiting'
+         AND EXISTS (SELECT 1 FROM "RunStep" s WHERE s."runId" = r.id AND s.index = $3::int AND s.epoch = r.epoch AND s.output IS NULL)
+       RETURNING r.id, r.epoch, r.seq
+     ), step AS (
+       UPDATE "RunStep" s SET output = $4::jsonb, "finishedAt" = engine_now() FROM mine WHERE s."runId" = mine.id AND s.index = $3::int
+     ), added AS (
+       INSERT INTO "RunEvent" ("runId", seq, epoch, type, data)
+       SELECT mine.id, mine.seq, mine.epoch, 'step', (
+         SELECT e.data - 'input' FROM "RunEvent" e WHERE e."runId" = $1::text AND e.type = 'step' AND (e.data->>'step')::int = $3::int ORDER BY e.seq DESC LIMIT 1
+       ) || jsonb_build_object('state', $5::text) FROM mine
+     )
+     SELECT id FROM mine`,
+    [runId, userId, index, json(output), output.failed ? "failed" : "finished"],
+  );
+  return rows.length > 0;
 }
 
 export async function loadRun(db: Db, runId: string): Promise<RunRow | null> {

@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: The [engine](/engine/index.md) can save memories, wait for code that the page runs, take checked sources, answer a question again, place an edited question beside the old one and go on from copied steps. Nothing uses these yet.
 * **Update**: The [worker](/engine/worker.md) pauses 1 and then 2 seconds before it asks a failed model again, hands errors to an optional `log`, and marks every unfinished step when a run fails.
 * **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
 * **Update**: When the server closed its connections, `src/lib/db/sql.ts` replaces the Prisma client for the whole process and does not wait for the old one. Prisma went on using closed connections for 15 seconds (measured).
