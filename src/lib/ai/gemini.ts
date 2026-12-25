@@ -39,9 +39,8 @@ export type CallOptions = {
 };
 
 export const geminiEndpoint = (model: string, stream = false) =>
-  stream
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${process.env.BOT_API}`
-    : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.BOT_API}`;
+  `https://generativelanguage.googleapis.com/v1beta/models/${model}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
+const keyHeader = () => ({ "x-goog-api-key": process.env.BOT_API });
 
 /** Only Gemini 3 models take `thinkingLevel`; older ones reject it. */
 export const thinkingConfigFor = (model: string) =>
@@ -63,7 +62,7 @@ export async function generateContent(models: string | string[], body: object, t
   let lastError: unknown;
   for (const model of orderByHealth(Array.isArray(models) ? models : [models])) {
     try {
-      const data = (await axios.post(geminiEndpoint(model), body, { timeout: timeoutMs })).data;
+      const data = (await axios.post(geminiEndpoint(model), body, { headers: keyHeader(), timeout: timeoutMs })).data;
       markHealthy(model);
       return data;
     } catch (error) {
@@ -118,7 +117,7 @@ async function streamCall(model: string, contents: Content[], options: CallOptio
       ...(options.tools ? { tools: options.tools } : {}),
       ...(generationConfig ? { generationConfig } : {}),
     },
-    { responseType: "stream", timeout: options.timeoutMs ?? GEMINI_TIMEOUT_MS, signal: hooks.signal }
+    { headers: keyHeader(), responseType: "stream", timeout: options.timeoutMs ?? GEMINI_TIMEOUT_MS, signal: hooks.signal }
   );
 
   const parts: Part[] = [];

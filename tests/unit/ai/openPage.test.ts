@@ -49,13 +49,13 @@ test("returns the page's text, headers and final address", async () => {
   assert.equal(page.url, at("other.test", "/page"));
 });
 
-test("a name is opened only if every address it resolves to is allowed", async () => {
+test("names resolve to allowed addresses", async () => {
   await assert.rejects(open(at("closed.test")), { code: "ERR_ADDRESS_NOT_ALLOWED" });
   await assert.rejects(open(at("mixed.test")), { code: "ERR_ADDRESS_NOT_ALLOWED" });
   assert.deepEqual(requests, []);
 });
 
-test("each redirect follows the same rules as the first address", async () => {
+test("redirects lead to allowed addresses", async () => {
   for (const target of [at("closed.test"), "http://10.0.0.1/", "http://[::1]/", `http://[::ffff:7f00:1]:${port}/`, "http://167772161/", "ftp://open.test/x", "file:///etc/hosts"]) {
     requests = [];
     await assert.rejects(open(via(target)), refused, target);
@@ -63,7 +63,7 @@ test("each redirect follows the same rules as the first address", async () => {
   }
 });
 
-test("without a test resolver or address rule, this machine is not opened", async () => {
+test("the default settings open public addresses", async () => {
   const { resolve: _, ...plain } = limits;
   for (const host of ["localhost", "localhost.", "127.0.0.1", "127.1", "2130706433", "0x7f000001", "0177.0.0.1", "0.0.0.0", "127.0.0.1.", "[::1]", "[::ffff:127.0.0.1]"]) {
     await assert.rejects(fetchPublicPage(at(host), plain), { code: "ERR_ADDRESS_NOT_ALLOWED" }, host);

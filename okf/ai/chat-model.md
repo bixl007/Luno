@@ -5,7 +5,7 @@ description: "gemini-3.8-flash streams replies over streamGenerateContent, fails
 resource: ../../src/lib/ai/gemini.ts
 tags: [gemini, model, config, failover]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:52:19Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -22,7 +22,7 @@ sources:
 | Idle timeout | 15 seconds without data per attempt | not configurable |
 | Hedge delay | 2.5 seconds of silence before the next model starts alongside, see [failover](/ai/failover.md) | `GEMINI_HEDGE_MS` |
 
-Requests go to `streamGenerateContent` (server-sent events) through `geminiEndpoint(model, true)` in `src/lib/ai/gemini.ts`, authenticated with `BOT_API` as a query parameter. The system prompt is sent in the `systemInstruction` field, see [system prompt](/ai/system-prompt.md). Why this model: [decision](/decisions/gemini-model-and-search.md). How text reaches the browser: [streaming](/ai/streaming.md).
+Requests go to `streamGenerateContent` (server-sent events) through `geminiEndpoint(model, true)` in `src/lib/ai/gemini.ts`, authenticated with `BOT_API` in the `x-goog-api-key` header. The system prompt is sent in the `systemInstruction` field, see [system prompt](/ai/system-prompt.md). Why this model: [decision](/decisions/gemini-model-and-search.md). How text reaches the browser: [streaming](/ai/streaming.md).
 
 # Failover
 
