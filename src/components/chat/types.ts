@@ -3,7 +3,7 @@ import type { SavedSource } from "@/lib/engine/types";
 import type { Activity } from "@/lib/http/runFollower";
 
 /** `isPrivate` is missing until the server has said it. */
-export type Chat = { id: number; title: string | null; isPrivate?: boolean };
+export type Chat = { id: number; title: string | null; isPrivate?: boolean; pinned?: boolean; updatedAt?: string };
 
 /** A page an answer used. Answers saved before citations have only a title and an address. */
 export type Source = Partial<SavedSource> & { title: string; url: string };

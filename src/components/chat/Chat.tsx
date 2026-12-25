@@ -441,7 +441,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
     delete failedSends.current[key];
     if (typeof body.remaining === "number") setRemaining(body.remaining);
-    const sentTo: ChatType = chat ?? { id: body.chatId, title: body.title, isPrivate: sent.isPrivate };
+    const sentTo: ChatType = chat ?? { id: body.chatId, title: body.title, isPrivate: sent.isPrivate, updatedAt: new Date().toISOString() };
     if (!chat) setChats((prev) => [sentTo, ...prev.filter((c) => c.id !== sentTo.id)]);
     if (isOnScreen) {
       mine.chatId = sentTo.id;
@@ -513,6 +513,12 @@ export default function Chat({ models }: { models: ModelOption[] }) {
           closeDrawerOnMobile();
         }}
         onDelete={setPendingDelete}
+        onChanged={(id, change) => setChats((prev) => prev.map((c) => (c.id === id ? { ...c, ...change } : c)))}
+        onOpen={() => {
+          setIsSidebarOpen(true);
+          setIsSidebarCollapsed(false);
+        }}
+        onStop={stopReply}
         onClose={() => setIsSidebarOpen(false)}
         onCollapse={() => setIsSidebarCollapsed(true)}
         onOpenSettings={() => {

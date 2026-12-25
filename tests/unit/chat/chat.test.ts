@@ -134,6 +134,20 @@ test("a first message starts a chat, and its reply is followed until it ends", a
   assert.ok(button("Send message"));
 });
 
+test("a suggestion on the first screen is sent when it is tapped, with its file", async () => {
+  Object.assign(globalThis, { File: window.File, FileReader: window.FileReader });
+  await open();
+  await click("Read a sample budget file");
+  await later(50);
+  const [{ body }] = sends();
+  assert.match(body.content, /two months/);
+  assert.deepEqual(body.attachments.map((a: any) => [a.name, a.mimeType]), [["sample-budget.csv", "text/csv"]]);
+  assert.match(atob(body.attachments[0].data), /^month,rent/);
+  await click("New chat");
+  await click("Work out a loan");
+  assert.equal(sends().length, 2);
+});
+
 test("a double click sends once and does not stop the reply it started", async () => {
   await open();
   await type("Hello");

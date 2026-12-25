@@ -2,6 +2,7 @@
 
 ## 2026-12-25
 * **Update**: The [chat interface](/ui/chat-ui.md) shows what Luno did for an answer, citations with the lines it read, versions of questions and answers, restarting from a step, Research, and Python that runs in the page.
+* **Update**: The sidebar has search, rename, pin and the parts Today, Yesterday and Earlier, there are keyboard shortcuts, and the suggestions on the first screen are sent when tapped. See the [chat interface](/ui/chat-ui.md).
 * **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
 * **Update**: The [Crash Lab](/api/lab.md) says only what is true when just the worker is stopped or the crash comes in the last moment, explains why it shows a recording, and shows a simulator run only when it counts. Its [steps for Vercel and Neon](/operations/crash-lab.md) put the address in front of every Prisma command.
 * **Creation**: Added the [Python sandbox](/ui/python-sandbox.md): `runPython()` and `public/python-sandbox.html` with its own headers, and `npm run test:browser`. The chat does not use it yet.
