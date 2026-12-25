@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added a [script for a one-minute video](/video-script.md) of the Crash Lab. The readme and the [overview](/overview.md) now start with how a reply survives a crash.
 * **Creation**: Memories can be listed, deleted and turned off in the settings dialog, through [/api/memories](/api/memories.md) and the `memory` preference.
 * **Creation**: Added the [privacy page](/ui/privacy-page.md) and "Download my data" in Settings ([/api/account/export](/api/account-export.md)), with notes in the settings dialog and under the file button.
 * **Update**: `prisma/roles.sql` refuses a `luno_app` that already has rights it should not have, and a query waits up to 20 seconds for a Neon database to wake. See [environment](/operations/environment.md).
