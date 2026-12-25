@@ -76,3 +76,23 @@ jobs:
         env:
           DATABASE_URL: postgresql://luno:luno@127.0.0.1:5432/luno
         run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+
+  simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The branch itself, so that the result names a commit that everyone can find.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run sim -- --seeds 10000 --out sim-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-results
+          path: sim-results.json

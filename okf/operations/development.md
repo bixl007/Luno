@@ -5,7 +5,7 @@ description: Install, run, check and commit in Luno locally, including the Node 
 resource: ../../package.json
 tags: [dev, setup, quality, husky]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:37:09Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:50Z }
 ---
 
 # Setup
@@ -26,10 +26,11 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:37:09Z }
 | `npm run build` | `prisma generate` then `next build` into `.next`. **Do not run it while `npm run dev` is running**: it overwrites the dev server's files and the page loses its CSS and scripts (404s on `/_next/static/...`) until you restart |
 | `npm run build:check` | The same build into `.next-check`, safe while the dev server runs. Used by the pre-push hook |
 | `npm run start` | Production server |
+| `npm run lint` | ESLint over `src`, `tests` and `sim` |
 | `npm run lab` | The [Crash Lab](/operations/crash-lab.md) on this machine, with a local database |
-| `npm run lint` | ESLint over `src` and `tests` |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit, api and integration tests, see [testing](/operations/testing.md) |
+| `npm run sim`, `npm run sim:replay` | The [crash simulator](/engine/simulator.md) |
 | `npm run test:live` | Opt-in tests against the real Gemini API |
 | `npm run move-messages` | Counts the messages from before runs; with `-- --yes` it moves them. Only for [going live](/operations/go-live.md): it works on the database in `DATABASE_URL` |
 | `npm run okf:check` | Validates this `okf/` bundle: frontmatter, links and `resource` paths |

@@ -145,6 +145,7 @@ Open http://localhost:3000. While you change the schema, use `npx prisma migrate
 | `npm run check` | Lint, types, tests and the check of `okf/`; the parts are `npm run lint`, `typecheck`, `test` and `okf:check` |
 | `npm test` | Unit, API and integration tests, offline and without keys |
 | `npm run test:db` | Database tests; needs `TEST_DATABASE_URL`, a Postgres on `localhost` or `127.0.0.1` |
+| `npm run sim`, `npm run sim:replay -- 42`, `npm run sim:bugs` | The [crash simulator](okf/engine/simulator.md): many seeds (`-- --seeds 10000 --jobs 3`), one seed with everything that happened in it, and the deliberate bugs |
 | `npm run test:live` | Tests against the real Gemini API; they use up free quota |
 | `npm run lab` | The Crash Lab on this machine; needs `LAB_DATABASE_URL` |
 | `npm run move-messages` | Only for [going live](okf/operations/go-live.md): counts the messages from before runs, and moves them with `-- --yes` |

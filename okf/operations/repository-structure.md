@@ -44,6 +44,7 @@ tests/
   browser/             In a real Chrome (`npm run test:browser`)
   live/                Opt-in, hits the real Gemini API
   helpers/             Shared stubs and fakes
+sim/                   The crash simulator (`npm run sim`)
 scripts/               okf-check.mjs, lab.mjs (runs the Crash Lab on a laptop)
 challenge/             The three-prompt challenge
   prompts.md           The three prompts, word for word

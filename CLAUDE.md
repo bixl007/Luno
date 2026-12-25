@@ -39,6 +39,7 @@ If the code and the docs disagree, the code wins. Fix the docs in the same chang
 | `npm run lint`, `npm run typecheck` | ESLint and `tsc --noEmit` |
 | `npm run okf:check` | Validate the `okf/` bundle |
 | `npm run test:db` | Database tests; needs `TEST_DATABASE_URL` on a local Postgres |
+| `npm run sim`, `npm run sim:replay -- <seed>` | Crash simulator for `src/lib/engine/`, see [okf/engine/simulator.md](okf/engine/simulator.md) |
 | `npm run test:live` | Real Gemini API tests; only when asked, they spend quota |
 
 ## Key files

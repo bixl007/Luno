@@ -17,6 +17,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/unit/ai/` | One module at a time: [models in a run](/ai/run-model.md), [failover](/ai/failover.md), prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
 | `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, and an upgrade of a database that has rows | PGlite, a Postgres that runs inside the test process |
 | `tests/unit/engine/` | The [run store](/engine/store.md), the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [transcript](/engine/transcript.md), and a reply broken at every database call | PGlite, a clock the test sets, a scripted model |
+| `tests/unit/sim/` | The [crash simulator](/engine/simulator.md): its rules on made-up evidence, and 50 seeds of the real engine | PGlite, a simulated clock, network, model and browser |
 | `tests/unit/lab/` | The [Crash Lab](/api/lab.md): both kinds of crash through the real engine with a clock the test sets, visitor cookies, what the page says | PGlite |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | `RunFollower`: reading a reply across lost connections, resets and expired sign-ins | a fake `EventSource` and mocked timers |
@@ -30,8 +31,9 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 | Command | Runs |
 |---------|------|
-| `npm test` | unit, api and integration (offline, about a second) |
+| `npm test` | unit, api and integration (offline, under a minute; the simulator takes most of it) |
 | `npm run test:db` | the database tests, one file at a time; needs `TEST_DATABASE_URL` on `localhost` or `127.0.0.1` and a user that may create databases |
+| `npm run sim` | the [crash simulator](/engine/simulator.md) over many seeds, for example `-- --seeds 10000 --jobs 3` |
 | `npm run test:browser` | the browser tests, after `npm run build:check`; about a minute. `CHROME_PATH` names another Chrome. Chrome can reach only this machine and jsDelivr. Not run by CI |
 | `npm run test:live` | the live tests; they skip themselves without `BOT_API` and read `.env` if present |
 | `npm run check` | lint, typecheck, `npm test` and `npm run okf:check` |
@@ -40,7 +42,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # Continuous integration
 
-`.github/workflows/check.yml` runs on every pull request and on pushes to `main` and `luno-next`, as three parallel jobs: `check` (`npm run check`), `build` (`npm run build:check`, with made-up Clerk values) and `database` (`npm run test:db` against Postgres 17, then the tests of `challenge/start`, which has its own dependencies). It uses no secrets and can only read the repository. A new push to a pull request cancels its older run.
+`.github/workflows/check.yml` runs on every pull request and on pushes to `main` and `luno-next`, as four parallel jobs: `simulator` (10,000 seeds of the [crash simulator](/engine/simulator.md); its result file is kept as an artifact), `check` (`npm run check`), `build` (`npm run build:check`, with made-up Clerk values) and `database` (`npm run test:db` against Postgres 17, then the tests of `challenge/start`, which has its own dependencies). It uses no secrets and can only read the repository. A new push to a pull request cancels its older run.
 
 # Helpers (`tests/helpers/`)
 

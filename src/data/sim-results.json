@@ -1,0 +1,173 @@
+{
+  "kind": "simulated",
+  "date": "2026-12-25T15:31:34.461Z",
+  "commit": "f4727a6a9d24a303330660e4dba1e75e315a2b43",
+  "dirty": false,
+  "from": 1,
+  "seeds": 10000,
+  "runs": 12263,
+  "endings": {
+    "done": 9535,
+    "failed": 45,
+    "stopped": 1772
+  },
+  "statements": 1764728,
+  "resets": 576,
+  "takeovers": 5684,
+  "faults": {
+    "worker dies before a write": 1905,
+    "worker dies after a write succeeded": 1889,
+    "answer to a successful write is lost": 1807,
+    "write lands after its connection was lost": 1904,
+    "worker freezes past its lease, then writes": 1713,
+    "replaced worker writes before the new one's first write": 970,
+    "database refuses a call": 197719,
+    "query never answers": 2028,
+    "reader's query never answers": 308,
+    "worker runs out of time": 221,
+    "model fails": 1046,
+    "model goes silent": 812,
+    "model never answers, also not when told to stop": 792,
+    "model goes on after it was given up": 337,
+    "model stops halfway": 593,
+    "model repeats the end when continuing": 131,
+    "model starts over when continuing": 340,
+    "model has nothing to add when continuing": 219,
+    "tool fails": 370,
+    "tool goes silent": 378,
+    "tool never answers, also not when told to stop": 339,
+    "first tool calls never come": 1151,
+    "first tool calls differ when asked again": 1314,
+    "browser never returns a result": 1192,
+    "browser returns a result about when the wait ends": 530,
+    "reader disconnects": 7356,
+    "second tab": 4419,
+    "same send twice": 3813,
+    "stop": 2515,
+    "chat deleted": 874,
+    "send lands after its chat was deleted": 47
+  },
+  "replayed": 100,
+  "different": 0,
+  "violations": 0,
+  "rules": [
+    {
+      "rule": "Every accepted run ends, exactly once",
+      "checked": 104298,
+      "violations": 0
+    },
+    {
+      "rule": "Event numbers have no gaps or repeats, and the end is last",
+      "checked": 240498,
+      "violations": 0
+    },
+    {
+      "rule": "One worker at a time: nothing is written by a worker after another one took over",
+      "checked": 1143303,
+      "violations": 0
+    },
+    {
+      "rule": "A finished step never runs again",
+      "checked": 237013,
+      "violations": 0
+    },
+    {
+      "rule": "Every reader ends with the text of the saved message, and that is the text the model wrote",
+      "checked": 128961,
+      "violations": 0
+    },
+    {
+      "rule": "A saved memory is saved once",
+      "checked": 14248,
+      "violations": 0
+    }
+  ],
+  "seconds": 398,
+  "bugs": [
+    {
+      "bug": "a run whose worker died is not taken over",
+      "rule": "Every accepted run ends, exactly once",
+      "found": true,
+      "seeds": 2
+    },
+    {
+      "bug": "steps are kept by their position, and code for the page leaves a gap",
+      "rule": "Every accepted run ends, exactly once",
+      "found": true,
+      "seeds": 9
+    },
+    {
+      "bug": "the end is not written to the log",
+      "rule": "Event numbers have no gaps or repeats, and the end is last",
+      "found": true,
+      "seeds": 1
+    },
+    {
+      "bug": "a write does not check the epoch",
+      "rule": "One worker at a time: nothing is written by a worker after another one took over",
+      "found": true,
+      "seeds": 4
+    },
+    {
+      "bug": "a claim does not raise the epoch",
+      "rule": "One worker at a time: nothing is written by a worker after another one took over",
+      "found": true,
+      "seeds": 1
+    },
+    {
+      "bug": "a claim does not look at the lease",
+      "rule": "One worker at a time: nothing is written by a worker after another one took over",
+      "found": true,
+      "seeds": 1
+    },
+    {
+      "bug": "the last text and the finished step are saved one after the other",
+      "rule": "A finished step never runs again",
+      "found": true,
+      "seeds": 106
+    },
+    {
+      "bug": "a write does not check the event number",
+      "rule": "Every reader ends with the text of the saved message, and that is the text the model wrote",
+      "found": true,
+      "seeds": 37
+    },
+    {
+      "bug": "a repetition is cut from a continuation however short it is",
+      "rule": "Every reader ends with the text of the saved message, and that is the text the model wrote",
+      "found": true,
+      "seeds": 75
+    },
+    {
+      "bug": "a send that lands after its chat was deleted is not recognised",
+      "rule": "Every accepted run ends, exactly once",
+      "found": true,
+      "seeds": 319
+    },
+    {
+      "bug": "a reader that comes back skips one event",
+      "rule": "Every reader ends with the text of the saved message, and that is the text the model wrote",
+      "found": true,
+      "seeds": 5
+    },
+    {
+      "bug": "the worker waits for ever for a model or tool that does not stop",
+      "rule": "Every accepted run ends, exactly once",
+      "found": true,
+      "seeds": 23
+    },
+    {
+      "bug": "a memory is saved before its step, not with it",
+      "rule": "A saved memory is saved once",
+      "found": true,
+      "seeds": 10
+    }
+  ],
+  "examples": [],
+  "problems": [],
+  "notes": [
+    "The real engine code, with a simulated clock, network, model, tools and browser.",
+    "The database is PGlite, which has one connection: statements are interleaved in many orders but never run at the same moment. This run says nothing about truly simultaneous writes.",
+    "A run that nobody watches waits until somebody opens its chat. The simulator opens every chat after the failures stop, and the chat of every send that is saved after that."
+  ]
+}

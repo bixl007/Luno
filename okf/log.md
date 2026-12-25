@@ -1,6 +1,8 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added `src/data/sim-results.json`, the result of 10,000 seeds of the [crash simulator](/engine/simulator.md) as CI wrote it. Earlier runs had found two mistakes in the engine and one gap in the simulator, and its rules are stricter since.
+* **Creation**: Added the [crash simulator](/engine/simulator.md) (`sim/`, `npm run sim`, `npm run sim:replay`), which runs the engine through random failures decided by a seed, checks six rules, and has to find deliberate bugs. A CI job runs 10,000 seeds.
 * **Update**: Rewrote the readme around surviving a crash, added a [video script](/video-script.md), and extended the [go-live steps](/operations/go-live.md) to every migration of this version.
 * **Creation**: Added the challenge's rival (`challenge/rival/`), the first measured result and its explanation (`challenge/README.md`): under six failures the rival did as well as Luno. See [repository structure](/operations/repository-structure.md).
 * **Creation**: Added the challenge's comparison in `challenge/run/`: real servers of each system on a local Postgres, one model for all, and the same seeded failures. Nothing is measured yet.
