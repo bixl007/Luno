@@ -5,14 +5,14 @@ description: The place_conditions tool, which returns the exact local time and l
 resource: ../../src/lib/ai/conditions.ts
 tags: [tools, weather, time, open-meteo]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-04T01:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 sources:
   - id: open-meteo
     resource: https://open-meteo.com/en/docs
     title: Open-Meteo forecast and geocoding API
 ---
 
-Asked "what is the current time and weather in Bengaluru", a web search returned dictionary pages for the word "current" and generic articles about India, because the answer is not a page that exists. `placeConditions(place)` in `src/lib/ai/conditions.ts` answers it from data instead. Both chat paths (Gemini and the Groq/OpenRouter loop) offer it as the tool `place_conditions`, next to `web_search`, through the shared `runTool` in `src/lib/ai/reply.ts`.
+Asked "what is the current time and weather in Bengaluru", a web search returned dictionary pages for the word "current" and generic articles about India, because the answer is not a page that exists. `placeConditions(place)` in `src/lib/ai/conditions.ts` answers it from data instead. Gemini and the Groq and OpenRouter models are all offered it as the tool `place_conditions`, next to `web_search`, defined in `src/lib/ai/tools.ts`.
 
 # How it works
 

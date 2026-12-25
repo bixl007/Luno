@@ -11,6 +11,8 @@
 * **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
 * **Creation**: [/api/runs](/api/runs.md) also makes another answer, an edited question and a restart from a step, shows how an answer was made, and takes the result of code the browser ran.
 * **Update**: [/api/chat](/api/chat.md) searches, renames, pins and moves between branches; [/api/message](/api/message.md) names the alternatives of each message.
+* **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
+* **Update**: The [Crash Lab](/api/lab.md) says only what is true when just the worker is stopped or the crash comes in the last moment, explains why it shows a recording, and shows a simulator run only when it counts. Its [steps for Vercel and Neon](/operations/crash-lab.md) put the address in front of every Prisma command.
 * **Creation**: Added [/api/runs](/api/runs.md): send a message as a run, follow its events, stop it, with daily limits, stored files and a clean-up beside each send. The page does not send through it yet.
 * **Update**: `GET /api/message` returns `{ messages, activeRun, isPrivate }` with the messages of the branch on screen, and `GET /api/chat` adds `isPrivate`. Both leave out private chats 24 hours past their last message. See [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.
@@ -32,6 +34,11 @@
 * **Update**: Images in replies are shown as links, in the [chat interface](/ui/chat-ui.md) and so in the PDF export.
 * **Creation**: Added [/api/account](/api/account.md) and "Delete my account" in the settings dialog. The [Clerk webhook](/api/clerk-webhook.md) now also handles `user.deleted`, which has to be subscribed in the Clerk dashboard.
 * **Update**: Log lines now hold ids, counts, timings, status codes and error codes, through one helper (`src/lib/errorSummary.ts`). See [chat model](/ai/chat-model.md) and [web search](/ai/web-search.md).
+* **Creation**: Added the [privacy page](/ui/privacy-page.md) and "Download my data" in Settings ([/api/account/export](/api/account-export.md)), with notes in the settings dialog and under the file button.
+* **Update**: `prisma/roles.sql` refuses a `luno_app` that already has rights it should not have, and a query waits up to 20 seconds for a Neon database to wake. See [environment](/operations/environment.md).
+* **Deletion**: Removed the previous way of answering: the `POST` methods of [/api/chat](/api/chat.md) and [/api/message](/api/message.md), `src/lib/ai/reply.ts` (its concept, the reply loop, is now [models in a run](/ai/run-model.md)) and `src/lib/http/ndjson.ts`. Every reply is a [run](/request-flow.md). Model streams that end early are now always refused ([failover](/ai/failover.md)).
+* **Update**: The [chat interface](/ui/chat-ui.md) sends with `POST /api/runs` and follows the reply's events (`src/lib/http/runFollower.ts`): it survives a refresh, a lost connection and an expired sign-in, can be stopped, keeps one draft per chat, and can start a private chat.
+* **Creation**: Added `npm run move-messages` (`scripts/move-old-messages.ts`), which gives messages from before runs their `parentId` and moves their source lists into `sources`, `prisma/sources-into-text.sql`, which puts the lists back, and the steps for [going live and going back](/operations/go-live.md).
 
 ## 2026-11-03
 * **Update**: Fixed "list the upcoming Indian cricket matches" failing with "I couldn't find dates": search now opens the best two result pages and adds their relevant lines (table rows, dated lines) to what the model reads, and the prompt says to list only events after today. See [web search](/ai/web-search.md).
@@ -69,7 +76,7 @@
 * **Creation**: Added `CLAUDE.md` (agent entry point), `GUIDELINES.md` (rules) and `AGENTS.md` at the repository root, pointing agents to this bundle.
 * **Creation**: Established this OKF v0.2 bundle covering the app, API, data, AI, UI and operations. Added `npm run okf:check` to validate it.
 * **Update**: Moved the chat model to `gemini-3.8-flash` and rewrote the [system prompt](/ai/system-prompt.md). See [Gemini model and search choice](/decisions/gemini-model-and-search.md).
-* **Creation**: Added [web search](/ai/web-search.md) through a tool-calling loop ([reply loop](/ai/reply-loop.md)), with a 2-search-per-round cap and a 60 second route limit.
+* **Creation**: Added [web search](/ai/web-search.md) through a tool-calling loop (reply loop), with a 2-search-per-round cap and a 60 second route limit.
 * **Creation**: Added unit tests for the reply loop (`npm test`), see [development](/operations/development.md).
 
 ## 2026-04-08

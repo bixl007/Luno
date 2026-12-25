@@ -8,13 +8,13 @@ status: stable
 generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:24:58Z }
 ---
 
-A reply is a [run](/data/run.md) that the [engine](/engine/index.md) works on. The page does not use these routes yet: it still sends through [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
+A reply is a [run](/data/run.md) that the [engine](/engine/index.md) works on. The [chat interface](/ui/chat-ui.md) uses these routes.
 
 All routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and set `maxDuration = 300`, because a run may be worked on in the same function after the answer was sent. A run that does not exist, belongs to someone else, or is in a private chat past its time is a `404`. Errors are JSON `{ error }` with a sentence for the person.
 
 # POST /api/runs
 
-`{ clientKey, chatId?, content, attachments?, model?, mode?, isPrivate? }`. `clientKey` is a UUID the browser makes for each send. Without `chatId` a new chat is made; `isPrivate` makes it a private one. With the `chatId` of a chat that is not private, `isPrivate: true` is a `400`, because the message would go to the normal providers. `model` is an id from the picker, anything else means Auto. `mode` is `normal` (default) or `research`. `attachments` are as in [/api/message](/api/message.md); the files are stored ([File](/data/file.md)).
+`{ clientKey, chatId?, content, attachments?, model?, mode?, isPrivate? }`. `clientKey` is a UUID the browser makes for each send. Without `chatId` a new chat is made; `isPrivate` makes it a private one. With the `chatId` of a chat that is not private, `isPrivate: true` is a `400`, because the message would go to the normal providers. `model` is an id from the picker, anything else means Auto. `mode` is `normal` (default) or `research`. `attachments` is up to four `{ name, mimeType, data }` files with base64 `data` ([models and files](/ai/models-and-files.md)); they are stored ([File](/data/file.md)).
 
 | Status | Body | When |
 |--------|------|------|
