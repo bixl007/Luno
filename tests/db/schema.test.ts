@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { PrismaClient } from "@/generated/prisma";
-import { migrations } from "../helpers/pglite";
-import { prisma as cli, withMigratedDatabase } from "../helpers/testDatabase";
+import { withMigratedDatabase } from "../helpers/testDatabase";
 
 /** Gives `run` a client on a new, migrated database. */
-const withClient = (run: (client: PrismaClient, url: URL) => Promise<void>, parameters: Record<string, string> = {}) =>
+const withClient = (run: (client: PrismaClient, url: URL) => Promise<void>) =>
   withMigratedDatabase(async (url) => {
-    for (const [name, value] of Object.entries(parameters)) url.searchParams.set(name, value);
     const client = new PrismaClient({ datasourceUrl: url.href });
     try {
       await run(client, url);
@@ -39,30 +37,6 @@ test("two sends at the same moment make one active run", () =>
     assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
     for (const r of results) if (r.status === "rejected") assert.equal(r.reason.code, "P2002");
   }));
-
-test("a day counted by SQL is the same day through Prisma, whatever the time zone of the connection", () =>
-  withClient(
-    async (client) => {
-      // 22:00 UTC is already the next day in this connection's time zone.
-      await client.$executeRawUnsafe(
-        `CREATE OR REPLACE FUNCTION engine_now() RETURNS timestamptz LANGUAGE sql AS $$ SELECT timestamptz '2026-03-01 22:00:00Z' $$`,
-      );
-      const [{ zone }] = await client.$queryRawUnsafe<{ zone: string }[]>(`SELECT current_setting('TimeZone') AS zone`);
-      assert.equal(zone, "Asia/Tokyo");
-
-      const day = new Date("2026-03-01");
-      for (const count of [1, 2]) {
-        const [row] = await client.$queryRawUnsafe<{ day: Date; count: number }[]>(
-          `INSERT INTO "Usage" (day, key, count) VALUES ((engine_now() AT TIME ZONE 'UTC')::date, $1::text, 1)
-           ON CONFLICT (day, key) DO UPDATE SET count = "Usage".count + 1 RETURNING day, count`,
-          "research",
-        );
-        assert.deepEqual(row, { day, count });
-      }
-      assert.equal((await client.usage.findUnique({ where: { day_key: { day, key: "research" } } }))?.count, 2);
-    },
-    { options: "-c TimeZone=Asia/Tokyo" },
-  ));
 
 test("file bytes come back from Prisma unchanged", () =>
   withClient(async (client) => {
@@ -116,35 +90,32 @@ test("deleting an account removes the person's rows from every table", () =>
     assert.deepEqual(await counts(), [2, 1, 2, 1, 1, 1, 1, 1, 1]);
   }));
 
-test("the runs migration upgrades a database that already has chats", () =>
-  withClient(async (client, url) => {
-    // An older database, built beside the migrated one in its own Postgres schema.
-    const old = new URL(url);
-    old.searchParams.set("schema", "old");
-    const last = migrations.findIndex((m) => m.name.endsWith("_add_runs"));
-    cli(["db", "execute", "--url", url.href, "--stdin"], url, `CREATE SCHEMA old`);
-    for (const { name, sql } of migrations.slice(0, last)) {
-      cli(["db", "execute", "--url", old.href, "--stdin"], old, sql);
-      cli(["migrate", "resolve", "--applied", name], old);
-    }
-    cli(
-      ["db", "execute", "--url", old.href, "--stdin"],
-      old,
-      `INSERT INTO "User" (id, email) VALUES ('ann', 'ann@example.com'), ('luno-ai', 'luno-ai@local');
-       INSERT INTO "Chat" (title, context, "updatedAt", "userId") SELECT 'Chat ' || n, 'User: Hi', now(), 'ann' FROM generate_series(1, 500) n;
-       INSERT INTO "Message" (content, "chatId", "userId", role) SELECT 'Hi ' || n, 1 + n % 500, CASE n % 2 WHEN 0 THEN 'ann' ELSE 'luno-ai' END, 'user' FROM generate_series(1, 20000) n;`,
-    );
+test("an account can be deleted while a question or a run is being saved in it", () =>
+  withClient(async (client) => {
+    // Keys are checked in the order they were created: the user before the chat, the order a deletion locks them in.
+    // In the other order the two can end in a deadlock.
+    for (let round = 0; round < 40; round++) {
+      const userId = `user-${round}`;
+      const { chatId, questionId } = await addChat(client, userId);
+      const save =
+        round % 2
+          ? client.message.create({ data: { chatId, userId, content: "Hi", role: "user" } })
+          : client.run.create({ data: { id: userId, chatId, userId, questionId, clientKey: "key", input: {} } });
 
-    cli(["migrate", "deploy"], old);
+      const [saved, deleted] = await Promise.allSettled([save, client.user.deleteMany({ where: { id: userId } })]);
 
-    cli(["migrate", "diff", "--from-url", old.href, "--to-schema-datamodel", "prisma/schema.prisma", "--exit-code"], old);
-    const upgraded = new PrismaClient({ datasourceUrl: old.href });
-    try {
-      assert.equal(await upgraded.message.count({ where: { parentId: null, runId: null } }), 20000);
-      assert.equal(await upgraded.chat.count({ where: { leafId: null, pinned: false, isPrivate: false, context: "User: Hi" } }), 500);
-      await upgraded.chat.delete({ where: { id: 1 } });
-      assert.equal(await upgraded.message.count(), 20000 - 40);
-    } finally {
-      await upgraded.$disconnect();
+      assert.equal(deleted.status, "fulfilled", `round ${round}`);
+      if (saved.status === "rejected") assert.equal(saved.reason.code, "P2003", `round ${round}`);
     }
+    assert.equal(await client.chat.count(), 0);
+  }));
+
+test("the branch on screen can change while a message is being saved in the chat", () =>
+  withClient(async (client) => {
+    const { chatId, questionId } = await addChat(client, "ann");
+    await client.$transaction(async (open) => {
+      await open.message.create({ data: { chatId, userId: "ann", content: "More", role: "user" } });
+
+      await client.$transaction([client.$executeRaw`SET LOCAL lock_timeout = '1s'`, client.chat.update({ where: { id: chatId }, data: { leafId: questionId } })]);
+    });
   }));

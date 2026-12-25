@@ -1,9 +1,10 @@
 import { clerkClient, getAuth } from '@clerk/nextjs/server';
-import { NextResponse, NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { deleteUserData } from '@/lib/db/deleteUser';
 import { errorSummary } from '@/lib/errorSummary';
+import { route } from '@/lib/http/route';
 
-export async function DELETE(req: NextRequest) {
+export const DELETE = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
@@ -24,4 +25,4 @@ export async function DELETE(req: NextRequest) {
     }
   }
   return NextResponse.json({ success: true });
-}
+});

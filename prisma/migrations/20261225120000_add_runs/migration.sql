@@ -123,7 +123,7 @@ CREATE INDEX "File_chatId_idx" ON "File"("chatId");
 CREATE INDEX "Memory_userId_idx" ON "Memory"("userId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Chat_leafId_key" ON "Chat"("leafId");
+CREATE INDEX "Chat_leafId_idx" ON "Chat"("leafId");
 
 -- CreateIndex
 CREATE INDEX "Chat_userId_updatedAt_idx" ON "Chat"("userId", "updatedAt");
@@ -143,11 +143,11 @@ ALTER TABLE "Chat" ADD CONSTRAINT "Chat_userId_fkey" FOREIGN KEY ("userId") REFE
 -- AddForeignKey
 ALTER TABLE "Chat" ADD CONSTRAINT "Chat_leafId_fkey" FOREIGN KEY ("leafId") REFERENCES "Message"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- AddForeignKey
-ALTER TABLE "Message" ADD CONSTRAINT "Message_chatId_fkey" FOREIGN KEY ("chatId") REFERENCES "Chat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- By hand: moved before the key on "chatId". Keys are checked in this order, and deleting an account locks the user first.
+ALTER TABLE "Message" ADD CONSTRAINT "Message_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Message" ADD CONSTRAINT "Message_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Message" ADD CONSTRAINT "Message_chatId_fkey" FOREIGN KEY ("chatId") REFERENCES "Chat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Message" ADD CONSTRAINT "Message_parentId_fkey" FOREIGN KEY ("parentId") REFERENCES "Message"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -155,11 +155,11 @@ ALTER TABLE "Message" ADD CONSTRAINT "Message_parentId_fkey" FOREIGN KEY ("paren
 -- AddForeignKey
 ALTER TABLE "Message" ADD CONSTRAINT "Message_runId_fkey" FOREIGN KEY ("runId") REFERENCES "Run"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
--- AddForeignKey
-ALTER TABLE "Run" ADD CONSTRAINT "Run_chatId_fkey" FOREIGN KEY ("chatId") REFERENCES "Chat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- By hand: moved before the key on "chatId". Keys are checked in this order, and deleting an account locks the user first.
+ALTER TABLE "Run" ADD CONSTRAINT "Run_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Run" ADD CONSTRAINT "Run_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "Run" ADD CONSTRAINT "Run_chatId_fkey" FOREIGN KEY ("chatId") REFERENCES "Chat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Run" ADD CONSTRAINT "Run_questionId_fkey" FOREIGN KEY ("questionId") REFERENCES "Message"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -185,6 +185,9 @@ ALTER TABLE "Usage" ADD CONSTRAINT "Usage_userId_fkey" FOREIGN KEY ("userId") RE
 -- By hand: a misspelled status would be neither active nor ended.
 ALTER TABLE "Run" ADD CONSTRAINT "Run_status_check" CHECK (status IN ('queued', 'running', 'waiting', 'done', 'failed', 'stopped'));
 
+-- By hand: without a lease no worker could ever take over the run, and it would block its chat.
+ALTER TABLE "Run" ADD CONSTRAINT "Run_lease_check" CHECK (status NOT IN ('running', 'waiting') OR "leaseUntil" IS NOT NULL);
+
 -- By hand: one active run per chat.
 CREATE UNIQUE INDEX "Run_active_chatId_key" ON "Run"("chatId") WHERE status IN ('queued', 'running', 'waiting');
 
@@ -196,3 +199,10 @@ CREATE INDEX "RunEvent_text_createdAt_idx" ON "RunEvent"("createdAt") WHERE type
 
 -- By hand: finds private chats that are past their time.
 CREATE INDEX "Chat_private_updatedAt_idx" ON "Chat"("updatedAt") WHERE "isPrivate";
+
+-- By hand: every answer in every chat belongs to the assistant user, and deleting a user deletes their messages.
+CREATE FUNCTION refuse_to_delete_assistant() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'The assistant user is shared by every chat' USING ERRCODE = 'foreign_key_violation';
+END $$;
+CREATE TRIGGER "User_keep_assistant" BEFORE DELETE ON "User" FOR EACH ROW WHEN (OLD.id = 'luno-ai') EXECUTE FUNCTION refuse_to_delete_assistant();
