@@ -6,6 +6,7 @@ import { kindOf } from "@/lib/attachments";
 import { LogoMark } from "@/components/brand/Logo";
 import { cn } from "@/lib/utils";
 import ChatMessage from "./ChatMessage";
+import { hostname, savedSources } from "./sources";
 import type { Message } from "./types";
 
 type MessageBubbleProps = {
@@ -37,7 +38,8 @@ function ActionButton({ label, onClick, active, children }: { label: string; onC
 
 function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, onSpeak, onExport }: MessageBubbleProps) {
   const isUser = message.role === "user";
-  const content = message.content || message.text || "";
+  const content = message.content;
+  const sources = savedSources(message);
 
   if (isUser) {
     return (
@@ -69,34 +71,48 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
         <LogoMark className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        {message.id === -1 ? (
-          <div className="flex items-center gap-2.5 py-1 text-sm text-muted-foreground" role="status" aria-live="polite">
+        {(content || !message.live) && (
+          <div data-message-index={index}>
+            {content ? <ChatMessage message={content} onCopyCode={onCopyCode} /> : <p className="py-1 text-sm text-muted-foreground">Stopped before an answer was written.</p>}
+            {sources.length > 0 && (
+              <section className="mt-5 border-t border-border pt-3 text-sm" aria-label="Sources">
+                <p className="mb-1.5 text-xs font-medium text-subtle-foreground">Sources</p>
+                <ul className="space-y-1">
+                  {sources.map((s) => (
+                    <li key={s.url} className="truncate">
+                      <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand underline decoration-brand/35 underline-offset-[3px] transition-colors hover:decoration-brand">
+                        {s.title || hostname(s.url)}
+                      </a>
+                      <span className="ml-2 text-xs text-subtle-foreground">{hostname(s.url)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+        {message.live && message.status && (
+          <div className={cn("flex items-center gap-2.5 py-1 text-sm text-muted-foreground", content && "mt-2")} role="status" aria-live="polite">
             <span className="flex items-center gap-1" aria-hidden>
               {[0, 1, 2].map((i) => (
                 <span key={i} className="size-1.5 animate-dot rounded-full bg-brand" style={{ animationDelay: `${i * 0.15}s` }} />
               ))}
             </span>
-            {message.status || "Luno is thinking…"}
+            {message.status}
           </div>
-        ) : (
-          <>
-            <div data-message-index={index}>
-              <ChatMessage message={content} onCopyCode={onCopyCode} />
-            </div>
-            {content && (
-              <div className="mt-2 -ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                <ActionButton label="Copy message" onClick={() => onCopy(content)}>
-                  <Copy className="size-3.5" aria-hidden />
-                </ActionButton>
-                <ActionButton label={isListening ? "Stop reading" : "Read aloud"} active={isListening} onClick={() => onSpeak(content, index)}>
-                  {isListening ? <Square className="size-3.5" aria-hidden /> : <Volume2 className="size-3.5" aria-hidden />}
-                </ActionButton>
-                <ActionButton label="Export as PDF" onClick={() => onExport(content, index)}>
-                  <Download className="size-3.5" aria-hidden />
-                </ActionButton>
-              </div>
-            )}
-          </>
+        )}
+        {content && !message.live && (
+          <div className="mt-2 -ml-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+            <ActionButton label="Copy message" onClick={() => onCopy(content)}>
+              <Copy className="size-3.5" aria-hidden />
+            </ActionButton>
+            <ActionButton label={isListening ? "Stop reading" : "Read aloud"} active={isListening} onClick={() => onSpeak(content, index)}>
+              {isListening ? <Square className="size-3.5" aria-hidden /> : <Volume2 className="size-3.5" aria-hidden />}
+            </ActionButton>
+            <ActionButton label="Export as PDF" onClick={() => onExport(content, index)}>
+              <Download className="size-3.5" aria-hidden />
+            </ActionButton>
+          </div>
         )}
       </div>
     </div>

@@ -9,13 +9,45 @@ import { localDatabaseUrl, prisma as cli, withMigratedDatabase } from "../helper
 const role = `luno_app_${randomUUID().slice(0, 8)}`;
 const script = readFileSync("prisma/roles.sql", "utf8").replaceAll("luno_app", role);
 
+test("a role that already exists with more rights is refused, and nothing is granted", async () => {
+  const server = localDatabaseUrl();
+  const group = `${role}_group`;
+  try {
+    await withMigratedDatabase(async (url) => {
+      const run = (sql: string) => cli(["db", "execute", "--url", url.href, "--stdin"], url, sql);
+      const owner = new PrismaClient({ datasourceUrl: url.href });
+      try {
+        for (const [give, take] of [
+          [`GRANT ${group} TO ${role}`, `REVOKE ${group} FROM ${role}`],
+          [`ALTER ROLE ${role} CREATEROLE`, `ALTER ROLE ${role} NOCREATEROLE`],
+          [`GRANT CREATE ON SCHEMA public TO ${role}`, `REVOKE CREATE ON SCHEMA public FROM ${role}`],
+          [`ALTER TABLE "Memory" OWNER TO ${role}`, `ALTER TABLE "Memory" OWNER TO CURRENT_USER`],
+        ]) {
+          run(`DROP ROLE IF EXISTS ${group}; CREATE ROLE ${group};
+            DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role}; END IF; END $$; ${give};`);
+          assert.throws(() => run(script), /already exists with rights/, give);
+          const [{ granted }] = await owner.$queryRawUnsafe<{ granted: boolean }[]>(`SELECT has_table_privilege('${role}', '"Chat"', 'SELECT') AS granted`);
+          assert.equal(granted, false, give);
+          run(take);
+        }
+        run(script);
+      } finally {
+        await owner.$disconnect();
+      }
+    });
+  } finally {
+    cli(["db", "execute", "--url", server.href, "--stdin"], server, `DROP ROLE IF EXISTS ${role}; DROP ROLE IF EXISTS ${group}`);
+  }
+});
+
 test("the app's role reads and writes rows, now and in later tables, and cannot change tables", async () => {
   const server = localDatabaseUrl();
   try {
     await withMigratedDatabase(async (url) => {
       const run = (sql: string) => cli(["db", "execute", "--url", url.href, "--stdin"], url, sql);
       run(script);
-      run(script); // can be repeated
+      run(`GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}`);
+      run(script); // can be repeated, and takes back what the role should not have
       run(`ALTER ROLE ${role} LOGIN PASSWORD 'test'; CREATE TABLE "Later" (id serial PRIMARY KEY, note text);`);
 
       const asApp = new URL(url);
@@ -44,6 +76,7 @@ test("the app's role reads and writes rows, now and in later tables, and cannot 
           `ALTER TABLE "Chat" ADD COLUMN extra int`,
           `DROP TABLE "Later"`,
           `TRUNCATE "Later"`,
+          `TRUNCATE "Usage"`,
           `CREATE INDEX extra ON "Chat" (title)`,
           `CREATE OR REPLACE FUNCTION engine_now() RETURNS timestamptz LANGUAGE sql AS 'SELECT now()'`,
           `CREATE ROLE extra`,

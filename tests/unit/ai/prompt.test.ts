@@ -1,27 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attachmentNote, attachmentParts, buildSystemInstruction, buildUserText, promptWithFiles, withSearchNotes } from "@/lib/ai/prompt";
+import { attachmentNote, attachmentParts, buildSystemInstruction, promptWithFiles, withSearchNotes } from "@/lib/ai/prompt";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
-
-test("without history the user text is just the prompt", () => {
-  assert.equal(buildUserText("hello", null), "hello");
-  assert.equal(buildUserText("hello", ""), "hello");
-});
-
-test("history is labelled and put before the new message", () => {
-  const text = buildUserText("and Python?", "User: closures?\nAI: They capture scope.");
-  assert.equal(text, "Conversation so far:\nUser: closures?\nAI: They capture scope.\n\nNew message from the user:\nand Python?");
-});
-
-test("only the tail of a very long history is kept", () => {
-  const history = `OLDEST ${"x".repeat(13000)} NEWEST`;
-
-  const text = buildUserText("next", history);
-
-  assert.ok(text.includes("NEWEST"));
-  assert.ok(!text.includes("OLDEST"));
-  assert.match(text, /^Conversation so far:\n…/);
-});
 
 test("search results are labelled as untrusted data and name their query", () => {
   const text = withSearchNotes("What is new?", [{ query: "tech news", summary: "Things happened." }]);
@@ -82,12 +62,9 @@ test("a very long text file is cut", () => {
   assert.match(part.text!, /file cut here/);
 });
 
-test("long history and long files are cut without leaving half an emoji", () => {
-  const history = buildUserText("next", `${"x".repeat(100)}${"\u{1F600}".repeat(6000)}y`);
+test("long files are cut without leaving half an emoji", () => {
   const [file] = attachmentParts([{ name: "a.txt", mimeType: "text/plain", data: Buffer.from(`x${"\u{1F600}".repeat(30_000)}`).toString("base64") }]);
 
-  assert.match(history, /^Conversation so far:\n…\u{1F600}/u);
-  assert.ok(history.isWellFormed());
   assert.match(file.text!, /\u{1F600}\n…\(file cut here\)$/u);
   assert.ok(file.text!.isWellFormed());
 });

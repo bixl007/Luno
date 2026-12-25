@@ -74,16 +74,6 @@ Luno was created by Bishal Baira, a web developer who builds modern, responsive,
 - For deeper questions (projects, GitHub, resume or CV, skills, experience), share what you know here and point to his website for the rest. Don't make up projects, employers or qualifications.${preferences ? aboutTheUser(preferences) : ""}`;
 }
 
-/** The new message, preceded by the tail of the stored history when there is one. */
-export function buildUserText(prompt: string, context?: string | null): string {
-  if (!context) return prompt;
-  const trimmed =
-    context.length > MAX_CONTEXT_CHARS
-      ? `…${context.slice(context.length - MAX_CONTEXT_CHARS).replace(/^[\uDC00-\uDFFF]/, "")}`
-      : context;
-  return `Conversation so far:\n${trimmed.trim()}\n\nNew message from the user:\n${prompt}`;
-}
-
 export type SearchNote = { query: string; summary: string };
 
 /** Appends live search results to the user's text, labelled as untrusted data. */
@@ -95,7 +85,7 @@ export function withSearchNotes(userText: string, notes: SearchNote[]): string {
 
 const NO_TEXT_PROMPT = "Please look at the attached file(s) and tell me what they contain.";
 
-/** The user's message as the model sees it: history first, then the message (or a default request when only files were sent). */
+/** The user's message as the model sees it: a default request when only files were sent. */
 export const promptWithFiles = (prompt: string, attachments: unknown[]) =>
   prompt.trim() || (attachments.length ? NO_TEXT_PROMPT : prompt);
 

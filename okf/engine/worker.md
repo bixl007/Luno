@@ -5,7 +5,7 @@ description: "How a server process takes a run, writes the reply step by step, a
 resource: ../../src/lib/engine/execute.ts
 tags: [engine, runs, streaming, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:17Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:13:08Z }
 ---
 
 `execute(runId, deps, { startedAt })` takes the run, if it needs a worker, and works until the run has ended, is handed over or is lost. The database, the clock, the model and the tools come in through `deps` (`EngineDeps` in `types.ts`).
@@ -26,7 +26,7 @@ A tool step's place follows from the model step that asked for it: the first cal
 # A model step
 
 * Text is passed on as it comes, without null characters and with emoji that were cut in two joined again. Blanks alone are not an answer.
-* A try fails when the model rejects, writes nothing, or gives no sign of life for 60 seconds. After 2 more tries the run ends as `failed`: the text stays, and the line from `describeFailure` follows as a paragraph of its own. An error with the code `ERR_BLOCKED` ends it at once.
+* A try fails when the model rejects, writes nothing, or gives no sign of life for 60 seconds. After 2 more tries, the first after 1 second and the second after 2, the run ends as `failed`: the text stays, and the line from `describeFailure` follows as a paragraph of its own. An error with the code `ERR_BLOCKED` ends it at once.
 * The next try, in this worker or another, gets the text written so far and continues it (`continuation.ts`). Its first 200 characters are held back. A repetition of the end of the saved text is cut, if it has at least 20 characters and three different words. If the model began again from the start, or wrote nothing, a `reset` event drops the step's text and it is written again. Text that is too short to be recognised that way is always written again.
 * The last text and the finished mark are saved in one statement, so a complete answer never looks half-written.
 
@@ -53,6 +53,7 @@ It never sends another write in its place, because the first one may still be ru
 * `clock.sleep` has to resolve early when its signal is aborted.
 * After `requestStop` returned `claimable`, call `execute` to end the run.
 * Tools with the effect `own-data` do not exist yet. Saving their change together with the step's result needs a statement of its own.
+* `log`, if it is given, gets the errors the reply goes on after: a failed opening, tool, model call or write (once for each write). They can hold private text, so log only what `errorSummary` says. The engine logs nothing by itself.
 
 # Tests
 
