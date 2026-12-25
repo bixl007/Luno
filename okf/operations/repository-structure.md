@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:37Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:51:51Z }
 ---
 
 ```
@@ -19,7 +19,7 @@ src/
     theme/             ThemeProvider, ThemeToggle, Providers, Clerk appearance
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
-    ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, needsSearch
+    ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
     db/                prisma.ts (client singleton), deleteUser.ts (removes everything a person owns)
     http/              ndjson.ts (streaming wire format, server and client)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
@@ -43,7 +43,7 @@ okf/                   This knowledge bundle
 
 * **`app/` holds routes only.** Pages and route handlers stay thin and import from `components/` and `lib/`. UI components do not live under `app/`.
 * **`lib/` is split by concern**, not by file type: `ai/` (model, prompt, search, titles), `db/`, `http/`. A new concern gets a new folder; do not add a catch-all `utils`.
-* **Dependency direction:** `app` → `components`, `lib`. `components` → `lib/http` and `components/ui`. Inside `lib/ai`: `reply` → `gemini`, `prompt`, `webSearch`, `needsSearch`; `title` and `webSearch` → `gemini`; `gemini` imports nothing from the other files. `lib/ai` may import types from `lib/http`. `lib` never imports from `components` or `app`.
+* **Dependency direction:** `app` → `components`, `lib`. `components` → `lib/http` and `components/ui`. Inside `lib/ai`: `reply` → `gemini`, `prompt`, `webSearch`, `needsSearch`; `title` and `webSearch` → `gemini`; `webSearch` → `openPage`; `gemini` imports nothing from the other files. `lib/ai` may import types from `lib/http`. `lib` never imports from `components` or `app`.
 * **Imports use the `@/` alias** (`@/lib/ai/reply`), never `../../`, except for a sibling in the same folder.
 * **Server-only code** (`lib/ai`, `lib/db`) is never imported by a client component. `lib/http/ndjson.ts`, `lib/attachments.ts`, `lib/errorSummary.ts` and `lib/preferences.ts` are shared modules that are pure, safe in both places. `lib/ai/models.ts` is server-only: the page passes the list to the client as props.
 * **Tests mirror the source tree** under `tests/`, see [testing](/operations/testing.md). Tests are not placed next to source files.

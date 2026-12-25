@@ -2,6 +2,7 @@ import axios from "axios";
 import * as cheerio from "cheerio";
 import { errorSummary } from "@/lib/errorSummary";
 import { generateContent } from "./gemini";
+import { canOpen, fetchPublicPage } from "./openPage";
 
 // Search asks four free sources at once (DuckDuckGo's results page, Bing's RSS feed, Google News' RSS feed and the
 // Wikipedia API; none needs a key), merges what they return, and only if all four come back empty falls back to Gemini's
@@ -163,11 +164,6 @@ function ddgHits(html: string): Hit[] {
     .get();
 }
 
-/** Only public web addresses are fetched, never the server's own network. */
-function isPublicHost(hostname: string): boolean {
-  return !/^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|.*\.(local|internal)$)/.test(hostname) && hostname.includes(".");
-}
-
 const DATE_WORDS = /\b(20\d\d|\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{1,2}:\d{2})/i;
 
 /**
@@ -207,18 +203,17 @@ export function excerptOf(html: string, query: string, budget = PAGE_CHARS): str
   return lines.filter((_, index) => picked.has(index)).map((l) => l.text).join("\n");
 }
 
-/** Whether a result is worth opening: a public site that serves readable HTML, not a feed, a document or the server's own network. */
+/** Whether a result is worth opening: a public site that serves readable HTML, not a feed or a document. */
 const canRead = (url: URL) =>
-  isPublicHost(url.hostname) && !UNREADABLE_HOSTS.test(url.hostname) && !/\.(pdf|docx?|xlsx?|zip)$/i.test(url.pathname);
+  canOpen(url) && !UNREADABLE_HOSTS.test(url.hostname) && !/\.(pdf|docx?|xlsx?|zip)$/i.test(url.pathname);
 
 /** Opens a result page and returns its relevant text, or "" if it cannot be read (blocked, not HTML, too large). */
 async function readPage(hit: Hit, query: string): Promise<string> {
   try {
     if (!canRead(new URL(hit.url))) return "";
-    const { data, headers } = await axios.get<string>(hit.url, {
+    const { data, headers } = await fetchPublicPage(hit.url, {
       headers: BROWSER_HEADERS,
       timeout: PAGE_TIMEOUT_MS,
-      responseType: "text",
       maxContentLength: MAX_PAGE_BYTES,
       maxRedirects: 3,
     });

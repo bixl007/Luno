@@ -5,7 +5,7 @@ description: Live search that asks DuckDuckGo, Bing, Google News and Wikipedia a
 resource: ../../src/lib/ai/webSearch.ts
 tags: [search, duckduckgo, bing, google-news, wikipedia, grounding, gemini]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:51:51Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -27,7 +27,7 @@ Each source's hits are filtered by `matchesQuery` (kept only if the title or sni
 
 # Reading the top pages
 
-Snippets rarely hold specifics: asked for "the list of upcoming Indian cricket team matches", the model had only links to schedule pages and answered that it could not give dates. So after merging, `webSearch` opens the best two `[web]` results, one per site (`readPage`, 5 second timeout, at most 1.5 MB, HTML only, three redirects) and `excerptOf` keeps the lines most likely to answer the query: headings, paragraphs, list items and table rows (cells joined with ` | `), after dropping menus, scripts and footers. Lines are scored by words shared with the query, plus a point for a date or time and one for a table row, and the best are kept in page order up to 2,200 characters per page. The text is added to the summary under a line that marks it as untrusted data to use for dates and numbers. Results that are news redirects, Wikipedia, social or video sites, documents, or private network addresses (`canRead`) are never opened, so the search cannot be turned on the server's own network. A page that cannot be read (blocked, not HTML) is skipped and the results stay as they were.
+Snippets rarely hold specifics: asked for "the list of upcoming Indian cricket team matches", the model had only links to schedule pages and answered that it could not give dates. So after merging, `webSearch` opens the best two `[web]` results, one per site (`readPage`, through the shared `fetchPublicPage` helper in `src/lib/ai/openPage.ts`; 5 second timeout, at most 1.5 MB, HTML only, three redirects) and `excerptOf` keeps the lines most likely to answer the query: headings, paragraphs, list items and table rows (cells joined with ` | `), after dropping menus, scripts and footers. Lines are scored by words shared with the query, plus a point for a date or time and one for a table row, and the best are kept in page order up to 2,200 characters per page. The text is added to the summary under a line that marks it as untrusted data to use for dates and numbers. Results that are news redirects, Wikipedia, social or video sites, or documents (`canRead`) are not opened. `fetchPublicPage` opens public `http` and `https` addresses only (`isPublicAddress`), directly and not through a proxy. A page that cannot be read (blocked, not HTML) is skipped and the results stay as they were.
 
 After this the same question produced a series-by-series list taken from the page text. Reading pages adds one to two fetches per search and roughly 600 tokens per page to every later turn, which matters on the fast providers' free input-token limits.
 
