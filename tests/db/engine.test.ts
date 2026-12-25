@@ -39,10 +39,9 @@ function writes(ms = 600) {
 test("the engine on a real Postgres", (t) =>
   withMigratedDatabase(async (url) => {
     url.searchParams.set("connection_limit", "12");
-    const client = new PrismaClient({ datasourceUrl: url.href });
     process.env.DATABASE_URL = url.href; // read by the app's client, which this loads
-    const { queriesOf } = await import("@/lib/db/sql");
-    const db = queriesOf(client);
+    const { db } = await import("@/lib/db/sql");
+    const app = await import("@/lib/db/prisma");
     const start = (runId: string, model: Model, on = db) => execute(runId, depsWith({ db: on, clock }, { model }), { startedAt: clock.now() });
 
     /** The run ended once with the whole answer, and the log says the same. */
@@ -58,7 +57,7 @@ test("the engine on a real Postgres", (t) =>
     };
     const step = (name: string, run: () => Promise<void>) =>
       t.test(name, async () => {
-        await client.$executeRawUnsafe('TRUNCATE "User" RESTART IDENTITY CASCADE');
+        await app.default.$executeRawUnsafe('TRUNCATE "User" RESTART IDENTITY CASCADE');
         await addPerson(db, "ann");
         await run();
       });
@@ -122,7 +121,7 @@ test("the engine on a real Postgres", (t) =>
         const { model } = writes();
         const work = start(id, model, impatient);
         await delay(250);
-        await client.$transaction(async (tx) => {
+        await app.default.$transaction(async (tx) => {
           await tx.$queryRawUnsafe(`SELECT 1 FROM "Run" WHERE id = $1 FOR UPDATE`, id);
           await delay(700);
         });
@@ -142,7 +141,7 @@ test("the engine on a real Postgres", (t) =>
             }),
         };
         const { model } = writes(200);
-        await client.$transaction(
+        await app.default.$transaction(
           async (tx) => {
             // As a delete that begins with the messages: it holds the question and then wants the chat.
             await tx.$queryRawUnsafe(`SELECT 1 FROM "Message" WHERE id = $1 FOR UPDATE`, questionId);
@@ -176,11 +175,11 @@ test("the engine on a real Postgres", (t) =>
           await work;
           const { Chat, Message, Run, RunStep, RunEvent } = await everything(db);
           assert.deepEqual([Chat, Message, Run, RunStep, RunEvent], [[], [], [], [], []], `round ${i}`);
-          await client.$executeRawUnsafe('TRUNCATE "User" RESTART IDENTITY CASCADE');
+          await app.default.$executeRawUnsafe('TRUNCATE "User" RESTART IDENTITY CASCADE');
           await addPerson(db, "ann");
         }
       });
     } finally {
-      await client.$disconnect();
+      await app.default.$disconnect();
     }
   }));

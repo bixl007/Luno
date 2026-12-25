@@ -8,18 +8,24 @@ const RETRY_MS = 250;
 /** How long a worker tries to reach the database. After that the run is left to another one. */
 const PATIENCE_MS = 20_000;
 
-/** Short enough to try again before the lease of 8 seconds, renewed every 2, runs out. */
-const ANSWER_MS = 5000;
+/**
+ * How long a query may take. When a write gets no answer but the database answers again, there is time to send it once
+ * more before the lease of 8 seconds runs out. When the next query gets none either, the run may be taken over.
+ */
+export const ANSWER_MS = 5000;
 
 /** The worker no longer has the run, or cannot know: it must stop at once and write nothing more. */
 class RunLost extends Error {}
 
-/** A database whose queries fail when no answer comes in time. What such a query did, or still does, is not known. */
-export const withTimeLimit = ({ db, clock }: Pick<EngineDeps, "db" | "clock">): Db => ({
+/**
+ * A database whose queries fail when no answer comes in time, or when `signal` is aborted. What such a query did, or
+ * still does, is not known.
+ */
+export const withTimeLimit = ({ db, clock }: Pick<EngineDeps, "db" | "clock">, signal?: AbortSignal): Db => ({
   query: async (sql, params) => {
     const answered = new AbortController();
     const timeOut = async () => {
-      await clock.sleep(ANSWER_MS, answered.signal);
+      await clock.sleep(ANSWER_MS, signal ? AbortSignal.any([answered.signal, signal]) : answered.signal);
       throw new Error("The database did not answer in time");
     };
     try {

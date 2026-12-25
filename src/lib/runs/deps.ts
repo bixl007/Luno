@@ -5,15 +5,20 @@ import { createOpening, tools } from "@/lib/ai/tools";
 import { db } from "@/lib/db/sql";
 import { execute } from "@/lib/engine/execute";
 import { followRun } from "@/lib/engine/reader";
-import type { EngineDeps } from "@/lib/engine/types";
+import type { Clock, EngineDeps } from "@/lib/engine/types";
+import { withTimeLimit } from "@/lib/engine/writer";
 import { errorSummary } from "@/lib/errorSummary";
+
+const clock: Clock = { now: Date.now, sleep: (ms, signal) => wait(ms, undefined, { signal }).catch(() => {}) };
+// The engine limits its own queries. These are not among them, and one without an answer would hold up Stop and the hand-over.
+const limited = withTimeLimit({ db, clock });
 
 const deps: EngineDeps = {
   db,
-  clock: { now: Date.now, sleep: (ms, signal) => wait(ms, undefined, { signal }).catch(() => {}) },
-  model: createModel({ db }),
+  clock,
+  model: createModel({ db: limited }),
   tools,
-  opening: createOpening({ db }),
+  opening: createOpening({ db: limited }),
   maxToolRounds,
   describeFailure,
 };

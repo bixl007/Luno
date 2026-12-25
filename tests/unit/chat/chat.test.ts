@@ -70,7 +70,7 @@ beforeEach(() => {
   server = {
     "GET /api/chat": () => ({ status: 200, body: [{ id: 1, title: "First", isPrivate: false }, { id: 2, title: "Second", isPrivate: false }] }),
     "GET /api/preferences": () => ({ status: 404 }),
-    "GET /api/message": () => ({ status: 200, body: { messages: [], activeRun: null } }),
+    "GET /api/message": () => ({ status: 200, body: { messages: [], activeRun: null, isPrivate: false } }),
     "POST /api/runs": ({ body }) => ({ status: 201, body: { runId: "run-1", chatId: body.chatId ?? 7, questionId: 70, title: "New one", remaining: 19 } }),
     "POST /api/runs/run-1/stop": () => ({ status: 200, body: {} }),
   };
@@ -551,22 +551,68 @@ test("the browser does not put old text, files or choices back into the box", as
   assert.equal(box().form!.getAttribute("autocomplete"), "off");
 });
 
-test("after a refresh a private chat is marked even when the list of chats cannot be loaded", async () => {
-  await open();
-  await click("Private");
-  await type("Just us");
-  await click("Send message");
-  await emit(end("Yes"));
-  const address = window.location.search;
-  await act(async () => root.unmount());
+const modelNames = () => [...document.querySelectorAll("select[aria-label=Model] option")].map((o) => o.textContent);
+const promises = () => /Private|Deleted 24 hours/.test(document.querySelector("header")!.textContent! + talk());
+const opened = (isPrivate: boolean): Answer => ({ status: 200, body: { messages: [{ id: 1, role: "user", content: "Hello" }], activeRun: null, isPrivate } });
 
+for (const list of ["fails", "never answers"]) {
+  test(`a chat is private or normal as the server says when the list of chats ${list}`, async () => {
+    server["GET /api/chat"] = () => (list === "fails" ? { status: 503 } : new Promise(() => {}));
+    server["GET /api/message"] = () => opened(true);
+    window.history.replaceState(null, "", "/dashboard?chat=1");
+    await open();
+    assert.ok(marked());
+    assert.match(talk(), /Deleted 24 hours/);
+    assert.deepEqual(modelNames(), ["Groq A", "Groq B"]);
+    await act(async () => root.unmount());
+
+    server["GET /api/message"] = () => opened(false);
+    window.history.replaceState(null, "", "/dashboard?chat=1&private=1");
+    root = createRoot(document.getElementById("root")!);
+    await open();
+    assert.ok(!promises());
+    assert.equal(modelNames().length, 4);
+    assert.equal(window.location.search, "?chat=1");
+  });
+}
+
+test("until the server has said whether a chat is private, nothing is promised, offered or sent", async () => {
+  let answer = (_: Answer) => {};
   server["GET /api/chat"] = () => ({ status: 503 });
-  root = createRoot(document.getElementById("root")!);
-  window.history.replaceState(null, "", `/dashboard${address}`);
+  server["GET /api/message"] = () => new Promise((resolve) => { answer = resolve; });
+  window.history.replaceState(null, "", "/dashboard?chat=1&private=1");
   await open();
+  assert.ok(!promises());
+  assert.deepEqual(modelNames(), []);
+  await type("Hello?");
+  await click("Send message");
+  assert.equal(sends().length, 0);
+  await act(async () => answer({ status: 503 }));
+  assert.ok(!promises());
+  await click("Send message");
+  assert.equal(sends().length, 0);
+  assert.equal(box().value, "Hello?");
+});
+
+test("what the server says when a chat is opened counts more than the list", async () => {
+  server["GET /api/message"] = () => opened(true);
+  await open();
+  await click("First"); // normal in the list
   assert.ok(marked());
-  assert.deepEqual([...document.querySelectorAll("select[aria-label=Model] option")].map((o) => o.textContent), ["Groq A", "Groq B"]);
-  assert.equal(window.location.search, address);
+  assert.deepEqual(modelNames(), ["Groq A", "Groq B"]);
+});
+
+test("the answer to a normal first message leaves the Private switch of the next chat alone", async () => {
+  const answer = holdSends();
+  await open();
+  await type("Nothing secret");
+  await click("Send message");
+  await click("New chat");
+  await click("Private");
+  await click("Second");
+  await answer();
+  await click("New chat");
+  assert.equal(isOn(), "true");
 });
 
 // Sending again, and the button that changes under the pointer.
@@ -604,10 +650,13 @@ test("a click on Stop that comes just after the end does not send the draft; Ent
   await click("Send message");
   await type("Half a thou");
   await act(async () => streams[0].send(end("Answer")));
+  const isOff = () => button("Send message").getAttribute("aria-disabled");
+  assert.equal(isOff(), "true");
   await click("Send message");
   assert.equal(sends().length, 1);
   assert.equal(box().value, "Half a thou");
   await later(650);
+  assert.equal(isOff(), "false");
   await click("Send message");
   assert.equal(sends().length, 2);
 

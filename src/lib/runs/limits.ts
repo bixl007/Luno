@@ -1,5 +1,8 @@
 import type { Limits } from "@/lib/engine/store";
 
+/** Longest message a person can send, in characters. Files have their own limits. */
+export const MAX_MESSAGE_CHARS = 100_000;
+
 /** A setting that is a number of zero or more; anything else, or nothing, gives the default. */
 function setting(name: string, fallback: number): number {
   const value = process.env[name]?.trim();
