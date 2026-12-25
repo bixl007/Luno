@@ -2,21 +2,22 @@
 // Run them with `npm run test:live`; they skip themselves when BOT_API is not set.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateGeminiResponse } from "@/lib/ai/reply";
+import { createModel } from "@/lib/ai/model";
 import { fallbackTitle, generateChatTitle } from "@/lib/ai/title";
 import { webSearch } from "@/lib/ai/webSearch";
-import type { StreamEvent } from "@/lib/http/ndjson";
+import { runFor } from "../helpers/runs";
 
 const skip = process.env.BOT_API ? false : "BOT_API is not set";
 
 test("the chat model streams an answer", { skip, timeout: 60000 }, async () => {
-  const events: StreamEvent[] = [];
+  const db = { query: async <T>() => [{ role: "user", content: "Reply with exactly one word: pong", attachments: null, fileIds: null }] as T[] };
+  const pieces: string[] = [];
 
-  const text = await generateGeminiResponse("Reply with exactly one word: pong", null, (event) => events.push(event));
+  const request = { run: runFor("ann", 1, 1), steps: [], soFar: "", toolsAllowed: true, signal: new AbortController().signal };
+  const { text } = await createModel({ db }).stream(request, (piece) => pieces.push(piece));
 
   assert.match(text, /pong/i);
-  assert.ok(events.some((event) => event.type === "delta"), "text arrived as deltas");
-  assert.doesNotMatch(text, /technical problem|overloaded|rate limit/, "this was a real answer, not a fallback message");
+  assert.equal(pieces.join(""), text, "text arrived in pieces");
 });
 
 test("the title model writes a short title that is not just the message", { skip, timeout: 30000 }, async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, PanelLeftClose, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ChevronRight, Lock, PanelLeftClose, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { cn } from "@/lib/utils";
@@ -94,6 +94,7 @@ export function Sidebar({ chats, loading, selectedId, open, collapsed, onNewChat
                           active ? "bg-sidebar-accent font-medium text-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/60",
                         )}
                       >
+                        {chat.isPrivate && <Lock className="mr-2 size-3.5 shrink-0 text-subtle-foreground" aria-label="Private" />}
                         <span className="truncate">{chat.title || "Untitled chat"}</span>
                       </button>
                       <button

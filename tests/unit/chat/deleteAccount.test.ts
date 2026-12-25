@@ -21,7 +21,7 @@ before(async () => {
   window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), localStorage: { getItem: () => null } });
   window.HTMLElement.prototype.scrollTo = () => {};
-  mock.module("@clerk/nextjs", { exports: { UserButton: () => null, useUser: () => ({ user: null }), useClerk: () => ({ signOut: async (options: unknown) => void signOuts.push(options) }) } });
+  mock.module("@clerk/nextjs", { exports: { UserButton: () => null, useUser: () => ({ user: null }), useAuth: () => ({ getToken: async () => null }), useClerk: () => ({ signOut: async (options: unknown) => void signOuts.push(options) }) } });
   mock.module("next/navigation", { exports: { useRouter: () => ({ refresh() {} }) } });
   ({ SettingsDialog } = await import("@/components/chat/SettingsDialog"));
   ({ default: Chat } = await import("@/components/chat/Chat"));

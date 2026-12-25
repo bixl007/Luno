@@ -5,7 +5,7 @@ description: "gemini-3.8-flash streams replies over streamGenerateContent, fails
 resource: ../../src/lib/ai/gemini.ts
 tags: [gemini, model, config, failover]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:52:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -28,24 +28,25 @@ Requests go to `streamGenerateContent` (server-sent events) through `geminiEndpo
 
 A busy model answers `503 UNAVAILABLE`, an exhausted one `429`, a retired one `404` (what `gemini-2.5-flash` does for new keys). The call then moves to the next model, a silent model is hedged after 2.5 seconds, and models that misbehave are skipped for a while. Details and numbers: [failover](/ai/failover.md).
 
-After a tool round the model is *pinned*: the echoed turn carries thought signatures that only that model accepts. If the pinned model then fails, the loop restarts from a plain prompt that contains the gathered search results (no tool turns) and tries the whole chain. See [reply loop](/ai/reply-loop.md).
+After a tool round the model that asked goes on first: its turn carries thought signatures that only that model accepts. If it fails, the others answer from the results as notes. See [models in a run](/ai/run-model.md).
 
 # Error handling
 
-`generateGeminiResponse` never throws to its callers. When every model fails it returns a fallback message:
+When no model can answer, `createModel` rejects and the reply ends with a friendly sentence from `describeFailure` (`src/lib/ai/model.ts`):
 
-| Gemini status | Fallback |
+| Status | Sentence |
 |---------------|----------|
 | `429` | Rate limit reached, try again in a minute |
 | `503` | Models overloaded, try again shortly |
-| `400` | One retry with a minimal request (no history, no tools, no thinking config), then the generic message |
-| anything else, or an empty reply | Generic "technical problem" message pointing to the creator's website |
-| stream broke after text had been sent | The text received so far plus a short "interrupted" note |
+| timeout | The models took too long, try again or pick another model |
+| `400` | One retry with only the question (no history, no tools, no thinking config), then the generic sentence |
+| anything else, or an empty reply | Generic "technical problem" sentence pointing to the creator's website |
+| stream broke after text had been sent | The text is kept, with a short "interrupted" note |
 
-If the user's prompt asks about the creator or developer, a short creator blurb is appended to the fallback. Failures are logged with `errorSummary` (`src/lib/errorSummary.ts`): error name, code and HTTP status. The body of a `429` is read to tell a daily quota from a per-minute one.
+Failures are logged with `errorSummary` (`src/lib/errorSummary.ts`): error name, code and HTTP status. The body of a `429` is read to tell a daily quota from a per-minute one.
 
 # Tests
 
-`tests/unit/ai/reply.test.ts` stubs the API and covers streaming, failover and the loop. See [testing](/operations/testing.md).
+`tests/unit/ai/failover.test.ts` and `model.test.ts` stub the API and cover streaming, failover and what the model is sent. See [testing](/operations/testing.md).
 
 [^gemini-pricing]: Gemini API pricing page; `gemini-4-argon` is newer but not on the free tier.

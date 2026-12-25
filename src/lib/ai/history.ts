@@ -7,7 +7,7 @@ import { attachmentNote, MAX_CONTEXT_CHARS, promptWithFiles } from "./prompt";
 const MAX_MESSAGES = 100;
 /** Files of this many turns that had any are sent again, so that follow-up questions about them work. */
 const FILE_TURNS = 3;
-export const SOURCES_MARKER = "\n\n---\n**Sources**\n";
+const SOURCES_MARKER = "\n\n---\n**Sources**\n";
 const LEFT_OUT = "(Earlier messages were left out.)";
 
 /** Drops the source list that used to be appended to answers, so the model does not read it back. */
