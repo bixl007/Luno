@@ -5,12 +5,12 @@ description: Send a message and get a run back at once, read the run's events as
 resource: ../../src/app/api/runs/route.ts
 tags: [api, runs, sse, limits]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:36Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:24:58Z }
 ---
 
 A reply is a [run](/data/run.md) that the [engine](/engine/index.md) works on. The [chat interface](/ui/chat-ui.md) uses these routes.
 
-All three routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and set `maxDuration = 300`, because a run may be worked on in the same function after the answer was sent. A run that does not exist, belongs to someone else, or is in a private chat past its time is a `404`. Errors are JSON `{ error }` with a sentence for the person.
+All routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and set `maxDuration = 300`, because a run may be worked on in the same function after the answer was sent. A run that does not exist, belongs to someone else, or is in a private chat past its time is a `404`. Errors are JSON `{ error }` with a sentence for the person.
 
 # POST /api/runs
 
@@ -36,6 +36,28 @@ The answer is sent before any model is asked. After it (Next.js `after()`), in `
 * One run that lost its worker is continued, whoever it belongs to, except in a private chat past its time.
 
 A failure in one of these is logged and does not affect the others.
+
+# Another answer, another question, another way
+
+Instead of a new message the body can name one of the person's own. The run stays in the chat of that message or run, whatever `chatId` says, and uses the files of the question without storing them again. `mode` and `model` are those of the question's last run unless the body names others. It counts as a reply. Code in `src/lib/runs/branches.ts`.
+
+| Body | Makes |
+|------|-------|
+| `{ retryOf: messageId }` | Another answer to the question that this message is or answers |
+| `{ editOf: messageId, content }` | Another question beside this one, and its answer |
+| `{ fork: { runId, step, change? } }` | The ended run again from step `step` on, with the finished steps before it copied (`forkOf`, `forkStep`) |
+
+`change` is one of `{ removeSource: n }` (nothing read from that page is left in the copied steps), `{ query }` (when `step` is a search the model asked for: other search words) and `{ question }` (another question beside the old one). A message or run that is not the person's is a `404`, a run that has not ended a `409`, and a change that does not fit the step a `400`. Nothing is deleted: the chat moves to the new branch, and `PATCH /api/chat/:id` moves it back.
+
+Research in a private chat is a `400`.
+
+# GET /api/runs/:id/steps
+
+How an answer was made: `{ status, seconds, takeovers, forkOf, steps }`. A step has `index`, `kind`, `name`, `label`, `state` (`started`, `waiting`, `finished` or `failed`) and `seconds`, and where it applies `query` (a search), `code` and `output` (`{ stdout, stderr, images, error? }`, Python) and `sources` (`[{ n, title, url }]`, numbered over the whole run).
+
+# POST /api/runs/:id/steps/:index
+
+What came out of code the browser ran for a run that waits for it: `{ ok, stdout, stderr, images, error? }`, with `images` as base64 PNG. It is untrusted: the shape is checked, `stdout`, `stderr` and `error` are cut at 20,000 characters, and the pictures are kept for the page and not given to the model. The first result counts and the run goes on in this function; a `409` means that nobody waits for it any more. More than 1 MB is a `413`.
 
 # GET /api/runs/:id/events
 

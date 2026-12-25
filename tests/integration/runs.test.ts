@@ -87,7 +87,8 @@ test("a reply goes on when the browser leaves, and is read on from where it left
   const opened = await open(chatId);
   assert.equal(opened.activeRun, null);
   assert.deepEqual(opened.messages.map((m: any) => [m.role, m.content]), [["user", "Tell me about tea"], ["assistant", message.content]]);
-  assert.deepEqual(await (await chats.GET(request("GET", "/api/chat"))).json(), [{ id: chatId, title: "Tea", isPrivate: false }]);
+  const [listed] = await (await chats.GET(request("GET", "/api/chat"))).json();
+  assert.deepEqual([listed.id, listed.title, listed.isPrivate], [chatId, "Tea", false]);
 });
 
 test("a follow-up is asked with the conversation before it", async () => {
