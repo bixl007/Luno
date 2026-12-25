@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-6, at: 2026-12-25T12:11:11Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:18:14Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -55,4 +55,4 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # What the tests do not cover
 
-The browser UI (`Chat.tsx` rendering and `readReply`) has no automated tests, and the live tests are not run automatically.
+The browser UI has few automated tests (deleting the account, and how messages render; `readReply` and sending have none), and the live tests are not run automatically.
