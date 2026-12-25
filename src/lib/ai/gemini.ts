@@ -272,6 +272,7 @@ export function streamWithFailover(
         (error) => {
           attempt.done = true;
           running--;
+          if (settled || error?.response?.status !== 429) closeBody(error); // a 429's body is read below
           if (settled) return; // cancelled
           if (winner === attempt) {
             markUnhealthy(attempt.model, troubleOf(error)); // it broke while answering; do not start the next reply with it
@@ -293,6 +294,9 @@ export function streamWithFailover(
     launch();
   });
 }
+
+/** Closes a failed streamed request whose body nobody will read. */
+export const closeBody = (error: any) => error?.response?.data?.destroy?.();
 
 /** Error bodies of streamed requests arrive as streams; read once, they are kept on the error. */
 export async function errorDetail(error: any): Promise<unknown> {

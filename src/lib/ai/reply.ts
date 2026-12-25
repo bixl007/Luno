@@ -3,6 +3,7 @@ import type { StreamEvent } from "@/lib/http/ndjson";
 import {
   FILE_PATIENCE,
   GEMINI_MODELS,
+  closeBody,
   shouldFailOver,
   streamWithFailover,
   textOf,
@@ -180,6 +181,7 @@ export async function generateGeminiResponse(
           console.warn(`${name} returned no text, switching to Gemini`);
         } catch (error) {
           console.error(`${name} error:`, errorSummary(error));
+          closeBody(error);
           if (streamed) throw error;
         }
         emit({ type: "status", text: `${name} is unavailable, switching to Gemini…` });

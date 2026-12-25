@@ -152,7 +152,7 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (e.target === ref.current) onClose(); // not when the confirmation inside is the one closing
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
@@ -268,11 +268,11 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
           )}
 
           <Section title="Your account">
+            {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="min-w-0 flex-1 text-sm text-muted-foreground">Deletes your account, chats and settings for good.</p>
               <Button type="button" variant="destructive" size="sm" disabled={deleting} onClick={() => setConfirmingDelete(true)}>Delete my account</Button>
             </div>
-            {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
           </Section>
         </div>
 

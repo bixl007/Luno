@@ -35,6 +35,7 @@ If the code and the docs disagree, the code wins. Fix the docs in the same chang
 | `npm test` | Unit, api and integration tests (offline, no key needed) |
 | `npm run lint`, `npm run typecheck` | ESLint and `tsc --noEmit` |
 | `npm run okf:check` | Validate the `okf/` bundle |
+| `npm run test:db` | Database tests; needs `TEST_DATABASE_URL` on a local Postgres |
 | `npm run test:live` | Real Gemini API tests; only when asked, they spend quota |
 
 ## Key files

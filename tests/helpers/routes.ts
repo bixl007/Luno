@@ -11,8 +11,14 @@ export function mockServerDeps() {
   const db = createFakeDb();
   const session = { userId: null as string | null };
   const deletedAccounts: string[] = [];
-  const clerk = { failWith: null as Error | null };
+  const clerk = { failWith: null as Error | null, lookups: 0 };
   const users = {
+    getUser: async (id: string) => {
+      clerk.lookups++;
+      if (clerk.failWith) throw clerk.failWith;
+      if (deletedAccounts.includes(id)) throw Object.assign(new Error("Not Found"), { status: 404 });
+      return { id };
+    },
     deleteUser: async (id: string) => {
       if (clerk.failWith) throw clerk.failWith;
       deletedAccounts.push(id);
@@ -24,7 +30,7 @@ export function mockServerDeps() {
     db,
     /** Clerk accounts deleted so far. */
     deletedAccounts,
-    /** Set `clerk.failWith` to make Clerk refuse to delete an account. */
+    /** Set `clerk.failWith` to make every Clerk call fail; `clerk.lookups` counts the accounts looked up. */
     clerk,
     /** Signs requests in as this user, or signs out with `null`. */
     signInAs: (userId: string | null) => {

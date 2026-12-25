@@ -1,11 +1,11 @@
 ---
 type: Reference
 title: Testing
-description: The four test layers, what each one proves, how to run them, the shared helpers, and the opt-in live tests.
+description: The test layers, what each one proves, how to run them, the shared helpers, the CI checks and the opt-in live tests.
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:27:21Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:36:25Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -20,6 +20,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
+| `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, saving during a deletion, file bytes and account deletion | a real Postgres on this machine |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
 # Running
@@ -27,10 +28,15 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | Command | Runs |
 |---------|------|
 | `npm test` | unit, api and integration (offline, about a second) |
+| `npm run test:db` | the database tests, one file at a time; needs `TEST_DATABASE_URL` on `localhost` or `127.0.0.1` and a user that may create databases |
 | `npm run test:live` | the live tests; they skip themselves without `BOT_API` and read `.env` if present |
 | `npm run check` | lint, typecheck, `npm test` and `npm run okf:check` |
 
 `npm test` needs Node's module mocking (`--experimental-test-module-mocks`), which is why the repo targets a recent Node ([development](/operations/development.md)).
+
+# Continuous integration
+
+`.github/workflows/check.yml` runs on every pull request and on pushes to `main` and `luno-next`, as three parallel jobs: `check` (`npm run check`), `build` (`npm run build:check`, with made-up Clerk values) and `database` (`npm run test:db` against Postgres 17). It uses no secrets and can only read the repository. A new push to a pull request cancels its older run.
 
 # Helpers (`tests/helpers/`)
 
@@ -38,11 +44,12 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 * `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
 * `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
 * `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
+* `testDatabase.ts`: `localDatabaseUrl()` refuses any `TEST_DATABASE_URL` that is not on this machine; `withMigratedDatabase(run)` creates a uniquely named database, applies the migrations, passes its URL to `run` and drops it.
 * `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route), plus `request()`, `readEvents()` and `deltasOf()`.
 
 # Writing tests here
 
-* No test touches the network, a real database or real Clerk. Anything that does belongs in `tests/live/`.
+* Tests in `npm test` never touch the network, a real database or real Clerk. A test that needs a real Postgres belongs in `tests/db/`; one that calls Gemini belongs in `tests/live/`.
 * Route tests load the route with a dynamic `import()` inside `before()`, after `mockServerDeps()`, because module mocks only affect modules loaded afterwards. Each test file runs in its own process, so mocks do not leak between files.
 * `tests/setup.ts` runs before every file: it silences the app's log lines (`TEST_VERBOSE=1` shows them) and sets `GEMINI_HEDGE_MS` to 40 ms so hedging tests are fast. Health memory is reset by `stubGemini()`, so tests do not affect each other.
 * New logic with a branch, a parser, a security check or a data write needs a test that fails when it breaks. Prove it by breaking the code once and watching the test fail.
@@ -51,4 +58,4 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # What the tests do not cover
 
-The browser UI (`Chat.tsx` rendering and `readReply`) has no automated tests, and the live tests are not run automatically.
+The browser UI has few automated tests (deleting the account, and how messages render; `readReply` and sending have none), and the live tests are not run automatically.
