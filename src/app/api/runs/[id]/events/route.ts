@@ -29,11 +29,19 @@ export const GET = route(async (req, { params }: { params: Promise<{ id: string 
 
   const encoder = new TextEncoder();
   const closing = new AbortController();
+  let controller: ReadableStreamDefaultController;
   let heartbeat: NodeJS.Timeout, limit: NodeJS.Timeout;
+  /** Closes the stream at once, without waiting for the reader, whose query may never be answered. */
   const stop = () => {
+    if (closing.signal.aborted) return;
     clearInterval(heartbeat);
     clearTimeout(limit);
     closing.abort();
+    try {
+      controller.close();
+    } catch {
+      // The browser closed it first.
+    }
   };
   let working = false;
   const onClaimable = () => {
@@ -44,7 +52,8 @@ export const GET = route(async (req, { params }: { params: Promise<{ id: string 
   };
 
   const stream = new ReadableStream({
-    async start(controller) {
+    async start(own) {
+      controller = own;
       const write = (text: string) => controller.enqueue(encoder.encode(text));
       write("retry: 1000\n\n");
       heartbeat = setInterval(() => write(": still here\n\n"), HEARTBEAT_MS);
@@ -58,11 +67,6 @@ export const GET = route(async (req, { params }: { params: Promise<{ id: string 
         if (!closing.signal.aborted) console.error(`Reading run ${id} failed:`, errorSummary(error));
       }
       stop();
-      try {
-        controller.close();
-      } catch {
-        // The browser closed it first.
-      }
     },
     cancel: stop,
   });

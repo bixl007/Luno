@@ -5,7 +5,7 @@ description: Send a message and get a run back at once, read the run's events as
 resource: ../../src/app/api/runs/route.ts
 tags: [api, runs, sse, limits]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:46:42Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:36Z }
 ---
 
 A reply is a [run](/data/run.md) that the [engine](/engine/index.md) works on. The [chat interface](/ui/chat-ui.md) uses these routes.
@@ -14,7 +14,7 @@ All three routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and s
 
 # POST /api/runs
 
-`{ clientKey, chatId?, content, attachments?, model?, mode?, isPrivate? }`. `clientKey` is a UUID the browser makes for each send. Without `chatId` a new chat is made; `isPrivate` counts only then. `model` is an id from the picker, anything else means Auto. `mode` is `normal` (default) or `research`. `attachments` is up to four `{ name, mimeType, data }` files with base64 `data` ([models and files](/ai/models-and-files.md)); they are stored ([File](/data/file.md)).
+`{ clientKey, chatId?, content, attachments?, model?, mode?, isPrivate? }`. `clientKey` is a UUID the browser makes for each send. Without `chatId` a new chat is made; `isPrivate` makes it a private one. With the `chatId` of a chat that is not private, `isPrivate: true` is a `400`, because the message would go to the normal providers. `model` is an id from the picker, anything else means Auto. `mode` is `normal` (default) or `research`. `attachments` is up to four `{ name, mimeType, data }` files with base64 `data` ([models and files](/ai/models-and-files.md)); they are stored ([File](/data/file.md)).
 
 | Status | Body | When |
 |--------|------|------|
@@ -23,7 +23,7 @@ All three routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and s
 | `400` | `{ error }` | The body is refused; nothing is saved |
 | `404` | `{ error }` | No such chat for this person, or a repeated `clientKey` whose private chat is past its time |
 | `409` | `{ error, runId }` | The chat has a reply in progress: `runId` |
-| `413` | `{ error }` | The person's file storage would be over its limit |
+| `413` | `{ error }` | The message is longer than 100,000 characters, or the person's file storage would be over its limit |
 | `429` | `{ error }` | A daily allowance is used up ([usage](/data/usage.md), UTC days) |
 | `401`, `503` | `{ error }` | From `ensureUser`, for a person without a row ([auth](/auth.md)) |
 
@@ -41,7 +41,7 @@ A failure in one of these is logged and does not affect the others.
 
 Server-Sent Events. Each has the event's number as `id` and `{ type, data }` as JSON in `data`; the types are in [run](/data/run.md). The stream starts after the number in the `Last-Event-ID` header, or else in `?after=`, or else from the beginning. A value that is not a whole number, or that the run has not reached, is a `400`. When an ended run has nothing more to send the answer is `204`, which keeps `EventSource` from connecting again.
 
-A comment every 15 seconds keeps the connection open. The stream ends after the `end` event, when the log can't be read, or 260 seconds after the request came in; that is before the function's limit, and before a worker in the same function hands over at 270 seconds. The browser then reconnects, after a second.
+A comment every 15 seconds keeps the connection open. The stream ends after the `end` event, when the log can't be read, or 260 seconds after the request came in, also if the database does not answer; that is before the function's limit, and before a worker in the same function hands over at 270 seconds. The browser then reconnects, after a second.
 
 If nobody works on the run, this function does, and goes on when the browser leaves.
 

@@ -8,10 +8,10 @@ import { ensureUser } from "@/lib/db/ensureUser";
 import { db } from "@/lib/db/sql";
 import { createRun, type Limits } from "@/lib/engine/store";
 import { readBody, readId, route } from "@/lib/http/route";
-import { findRun, isUuid } from "@/lib/runs/chats";
+import { findRun, isNormalChat, isUuid } from "@/lib/runs/chats";
 import { nameChat, resume, tidyUp } from "@/lib/runs/cleanup";
 import { work } from "@/lib/runs/deps";
-import { readLimits } from "@/lib/runs/limits";
+import { MAX_MESSAGE_CHARS, readLimits } from "@/lib/runs/limits";
 
 // The reply is written after the answer, in the same function.
 export const maxDuration = 300;
@@ -32,6 +32,7 @@ export const POST = route(async (req) => {
   const { clientKey, content = "", model, mode = "normal", isPrivate = false } = body;
   if (!isUuid(clientKey)) return refuse(400, "clientKey must be a UUID");
   if (typeof content !== "string") return refuse(400, "The message must be text");
+  if (content.length > MAX_MESSAGE_CHARS) return refuse(413, `A message can have at most ${MAX_MESSAGE_CHARS.toLocaleString("en")} characters. Shorten it or attach the text as a file.`);
   if (mode !== "normal" && mode !== "research") return refuse(400, "Unknown mode");
   if (typeof isPrivate !== "boolean") return refuse(400, "isPrivate must be true or false");
   const chatId = body.chatId == null ? undefined : readId(body.chatId);
@@ -40,6 +41,9 @@ export const POST = route(async (req) => {
   if ("error" in parsed) return refuse(400, parsed.error);
   const topic = content.trim() || parsed.attachments.map((file) => file.name).join(", ");
   if (!topic) return refuse(400, "Write a message or add a file");
+
+  // The chat decides, so the message would go to the normal providers although it was meant to be private.
+  if (isPrivate && chatId && (await isNormalChat(chatId, userId))) return refuse(400, "This is not a private chat. Start a private chat to send a private message.");
 
   const limits = readLimits();
   const send = {

@@ -5,7 +5,7 @@ description: Time limits, Gemini quotas and in-code caps that bound how Luno ans
 resource: ../../src/lib/runs/limits.ts
 tags: [limits, quotas, gemini, performance]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:36Z }
 stale_after: 2027-01-03T00:00:00Z
 sources:
   - id: gemini-pricing
@@ -24,6 +24,7 @@ The repo requires Node 26 (`engines.node` is `>=26`, `.nvmrc`). Vercel's documen
 | Limit | Value | Where |
 |-------|-------|-------|
 | Route time limit | 300 s (`maxDuration`) where a run is worked on. A worker hands its run over at 270 s; an event stream closes after 260 s and the browser reconnects | `src/app/api/runs/` |
+| Length of a message sent as a run | 100,000 characters | `MAX_MESSAGE_CHARS`, `src/lib/runs/limits.ts` |
 | Replies, research answers and file storage | per person and day, set by [environment variables](/operations/environment.md) | `src/lib/runs/limits.ts` |
 | Chat model idle timeout | 15 s without data (a streaming reply can run longer in total) | `GEMINI_TIMEOUT_MS`, `src/lib/ai/gemini.ts` |
 | Chat model idle timeout with files | 35 s without data, and a 10 s hedge delay (reading images and PDFs takes longer, and each hedge uploads the files again) | `FILE_PATIENCE`, `src/lib/ai/gemini.ts` |

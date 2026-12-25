@@ -113,7 +113,8 @@ test("a private chat is listed and opened for 24 hours after its last message", 
   await age(normal.chatId, "900 days");
   await age(secret.chatId, "23 hours 59 minutes");
   assert.deepEqual(await list(), [{ id: secret.chatId, title: "Secret", isPrivate: true }, { id: normal.chatId, title: "Normal", isPrivate: false }]);
-  assert.equal((await open(secret.chatId)).status, 200);
+  assert.equal((await (await open(secret.chatId)).json()).isPrivate, true);
+  assert.equal((await (await open(normal.chatId)).json()).isPrivate, false);
 
   await age(secret.chatId, "24 hours");
   assert.deepEqual(await list(), [{ id: normal.chatId, title: "Normal", isPrivate: false }]);

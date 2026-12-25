@@ -5,7 +5,7 @@ import { append, claim, loadRun, loadSteps, readEvents, requestStop } from "@/li
 import type { EngineDeps, Model, RunEvent, Tool } from "@/lib/engine/types";
 import { createTestDb } from "../../helpers/pglite";
 import { accepted, addPerson, everything } from "../../helpers/engine";
-import { createWorld, depsWith, faulty, scripted, slowTool, type Act } from "../../helpers/world";
+import { createWorld, depsWith, NOON, faulty, scripted, slowTool, type Act } from "../../helpers/world";
 
 let pg: Awaited<ReturnType<typeof createTestDb>>;
 let world: Awaited<ReturnType<typeof createWorld>>;
@@ -324,11 +324,86 @@ test("the worker waits for every tool to stop before it is done", async () => {
     },
   });
   const { model } = scripted(world.clock, [[{ calls: [["quick", {}], ["slow", {}]] }]]);
-  const work = start(run.id, depsWith(world, { model, tools: { quick: windingDown(0), slow: windingDown(5000) } }));
+  const work = start(run.id, depsWith(world, { model, tools: { quick: windingDown(0), slow: windingDown(500) } }));
   await world.pass(3000);
   await requestStop(world.db, run.id, "ann");
   await world.until(work);
   assert.equal(running, 0);
+});
+
+for (const what of ["opening", "model", "tool"] as const) {
+  test(`${what === "opening" ? "an" : "a"} ${what} that never settles does not keep the run after Stop or at a hand-over`, async () => {
+    const never = new Promise<never>(() => {});
+    const { model } = scripted(world.clock, [["Working on it", { calls: [["look", {}]] }]]);
+    const deps = (): EngineDeps =>
+      depsWith(world, {
+        opening: () => (what === "opening" ? never : Promise.resolve([])),
+        model: what === "tool" ? model : { stream: () => never },
+        tools: { look: { effect: "read", label: () => "Looking", run: () => never } },
+      });
+
+    const stopped = await accepted(world.db);
+    const work = start(stopped.id, deps());
+    await world.pass(3000);
+    await requestStop(world.db, stopped.id, "ann");
+    const pressed = world.clock.now();
+    await world.until(work);
+    assert.equal((await answerOf(stopped.id)).status, "stopped");
+    assert.ok(world.clock.now() - pressed <= 3500, String(world.clock.now() - pressed));
+
+    const handedOver = await accepted(world.db);
+    const from = world.clock.now();
+    const other = scripted(world.clock, [["Working on it", { calls: [["look", {}]] }]]);
+    await world.until(execute(handedOver.id, { ...deps(), ...(what === "tool" ? { model: other.model } : {}) }, { startedAt: from - 267_000 }));
+    assert.ok(world.clock.now() - from <= 4500, String(world.clock.now() - from));
+    assert.equal((await loadRun(world.db, handedOver.id))!.status, "queued");
+    assert.deepEqual(await world.busy(), { sleepers: 0, queries: 0 });
+  });
+}
+
+test("a reply goes on without an opening that gives no answer, and with a model after one that never settled", async () => {
+  const { run } = await reply([["Hi"]], { opening: () => new Promise(() => {}) });
+  assert.equal((await answerOf(run.id)).message.content, "Hi");
+  assert.ok(world.clock.now() - NOON < 10_000);
+
+  const next = await accepted(world.db);
+  const { model } = scripted(world.clock, [["A fresh answer."]]);
+  let calls = 0;
+  let late: ((text: string) => void) | undefined;
+  const stuck: Model = { stream: (request, onText) => (calls++ ? model.stream(request, onText) : ((late = onText), new Promise(() => {}))) };
+  const work = start(next.id, depsWith(world, { model: { stream: (request, onText) => (late?.("from the old call"), stuck.stream(request, onText)) } }));
+  await world.until(work);
+  assert.equal((await answerOf(next.id)).message.content, "A fresh answer.");
+});
+
+test("a tool that answers an abort with a failed result is run again by the next worker", async () => {
+  const run = await accepted(world.db);
+  let runs = 0;
+  const look: Tool = {
+    effect: "read",
+    label: () => "Looking",
+    run: async (_, { signal }) => {
+      runs++;
+      await world.clock.sleep(5000, signal);
+      return signal.aborted ? { result: { error: "cancelled" }, failed: true } : { result: "found" };
+    },
+  };
+  const { model } = scripted(world.clock, [[{ calls: [["look", {}]] }], ["Done"]]);
+  await world.until(execute(run.id, depsWith(world, { model, tools: { look } }), { startedAt: world.clock.now() - 268_000 }));
+  assert.equal((await loadSteps(world.db, run.id))[1].output, null);
+  await world.until(start(run.id, depsWith(world, { model, tools: { look } })));
+  assert.equal(runs, 2);
+  assert.deepEqual((await loadSteps(world.db, run.id))[1].output, { result: "found" });
+});
+
+test("a label that fails does not fail the reply", async () => {
+  const look = slowTool(world.clock, 1, async () => ({ result: "found" }));
+  look.tool.label = () => {
+    throw new Error("odd arguments");
+  };
+  const { run, requests } = await reply([[{ calls: [["look", {}]] }], ["Done"]], { tools: { look: look.tool } });
+  assert.deepEqual(requests[1].steps[1].output, { result: "found" });
+  assert.equal((await answerOf(run.id)).status, "done");
 });
 
 test("a worker does not end while one of its writes is still running", async () => {
@@ -520,6 +595,34 @@ test("a database that refuses for a few seconds loses nothing", async () => {
   await world.until(work);
   assert.equal((await answerOf(run.id)).message.content, "abcde");
   assert.equal((await loadRun(world.db, run.id))!.epoch, 1);
+});
+
+test("an opening that was begun is taken from the saved steps, whatever opening() says later", async () => {
+  // The first worker dies during its opening, or after it.
+  for (const calls of [4, 5, 6, 7]) {
+    for (const later of [async () => [], async () => Promise.reject(down), async () => [{ id: "x", name: "look", args: { q: "else" } }]]) {
+      const run = await accepted(world.db);
+      const look: Tool = {
+        effect: "read",
+        label: () => "Looking",
+        run: async ({ q }, { signal }) => {
+          await world.clock.sleep(q === "a" ? 300 : 100, signal);
+          return { result: q };
+        },
+      };
+      const opening = async () => ["a", "b"].map((q) => ({ id: q, name: "look", args: { q } }));
+      const worker = faulty(world, "dies after", calls); // claim, steps, events, start a, start b, finish b, finish a
+      void start(run.id, depsWith(worker, { model: scripted(world.clock, []).model, opening, tools: { look } }));
+      await world.pass(9000);
+      const from = world.clock.now();
+      const { model, requests } = scripted(world.clock, [["Done"]]);
+      await world.until(start(run.id, depsWith(world, { model, opening: later, tools: { look } })));
+      const { status } = await answerOf(run.id);
+      const used = requests[0].steps.map((s) => (s.output as any).result);
+      assert.deepEqual([status, used], ["done", calls === 4 ? ["a"] : ["a", "b"]], `died after call ${calls}`);
+      assert.ok(world.clock.now() - from < 2000);
+    }
+  }
 });
 
 test("an opening that fails does not fail the reply", async () => {
