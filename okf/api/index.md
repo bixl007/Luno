@@ -1,6 +1,6 @@
 # API
 
-All routes live under `src/app/api/` and set `maxDuration = 60` where they call the model.
+All routes live under `src/app/api/`, are wrapped in `route()` from `src/lib/http/route.ts` (anything thrown is logged by `errorSummary` and answered with a plain `500`), read JSON bodies with `readBody` (a body that is not an object is a `400`), and set `maxDuration = 60` where they call the model.
 
 * [/api/chat](chat.md) - List, create (optionally with a first message) and delete chats.
 * [/api/message](message.md) - List a chat's messages and send a new one.

@@ -1,8 +1,11 @@
-import { test, before, after, beforeEach } from "node:test";
+import { test, mock, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import dns from "node:dns";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import axios from "axios";
 import { fetchPublicPage, isPublicAddress } from "@/lib/ai/openPage";
+import { webSearch } from "@/lib/ai/webSearch";
 
 let server: Server;
 let port: number;
@@ -22,18 +25,22 @@ before(async () => {
 after(() => server.close());
 beforeEach(() => {
   requests = [];
+  mock.restoreAll();
+  mock.method(dns, "lookup", (name: string, _options: object, done: (error: Error | null, addresses?: { address: string; family: number }[]) => void) =>
+    NAMES[name] ? done(null, NAMES[name].map((address) => ({ address, family: 4 }))) : done(Object.assign(new Error("unknown name"), { code: "ENOTFOUND" }))
+  );
 });
 
 /** Names used here, all served by the loopback server or by nothing. `open.test` stands for a public site. */
 const NAMES: Record<string, string[]> = {
+  "localhost": ["127.0.0.1"],
+  "localhost.": ["127.0.0.1"],
   "open.test": ["127.0.0.1"],
   "other.test": ["127.0.0.1"],
   "closed.test": ["10.0.0.1"],
   "mixed.test": ["127.0.0.1", "10.0.0.1"],
 };
-const resolve = (name: string, _options: object, done: (error: Error | null, addresses: { address: string; family: number }[]) => void) =>
-  NAMES[name] ? done(null, NAMES[name].map((address) => ({ address, family: 4 }))) : done(Object.assign(new Error("unknown name"), { code: "ENOTFOUND" }), []);
-const limits = { timeout: 2000, maxContentLength: 1000, maxRedirects: 3, resolve };
+const limits = { timeout: 2000, maxContentLength: 1000, maxRedirects: 3 };
 /** A refused redirect arrives wrapped in the redirect library's own error. */
 const refused = (error: any): boolean => error?.code === "ERR_ADDRESS_NOT_ALLOWED" || (error?.cause ? refused(error.cause) : false);
 /** Counts only the loopback address the server listens on as public. */
@@ -64,11 +71,12 @@ test("redirects lead to allowed addresses", async () => {
 });
 
 test("the default settings open public addresses", async () => {
-  const { resolve: _, ...plain } = limits;
   for (const host of ["localhost", "localhost.", "127.0.0.1", "127.1", "2130706433", "0x7f000001", "0177.0.0.1", "0.0.0.0", "127.0.0.1.", "[::1]", "[::ffff:127.0.0.1]"]) {
-    await assert.rejects(fetchPublicPage(at(host), plain), { code: "ERR_ADDRESS_NOT_ALLOWED" }, host);
+    await assert.rejects(fetchPublicPage(at(host), limits), { code: "ERR_ADDRESS_NOT_ALLOWED" }, host);
   }
-  await assert.rejects(fetchPublicPage(at("open.test"), limits), { code: "ERR_ADDRESS_NOT_ALLOWED" });
+  for (const scheme of ["http", "https"]) {
+    await assert.rejects(fetchPublicPage(`${scheme}://open.test:${port}/`, limits), { code: "ERR_ADDRESS_NOT_ALLOWED" }, scheme);
+  }
   assert.deepEqual(requests, []);
 });
 
@@ -104,4 +112,22 @@ test("public addresses are told from all others, in every notation", () => {
   ]) {
     assert.equal(isPublicAddress(ip), false, ip);
   }
+});
+
+test("web search opens its result pages with the same helper", async () => {
+  const link = (url: string) => `<item><title>zebra facts</title><link>${url}</link></item>`;
+  const feed = `<rss><channel>${link(at("open.test", "/a"))}${link(at("other.test", "/b"))}</channel></rss>`;
+  const get = axios.get.bind(axios);
+  // Only the search sources are stubbed; result pages go through the real client to the loopback server.
+  mock.method(axios, "get", async (url: string, config: object) => {
+    if (url.includes(".test:")) return get(url, config);
+    if (url.includes("bing.com")) return { data: feed };
+    throw Object.assign(new Error("offline"), { code: "ENOTFOUND" });
+  });
+
+  const result = await webSearch("zebra facts");
+
+  assert.equal(result?.sources.length, 2);
+  assert.ok(!result!.summary.includes("Hello"));
+  assert.deepEqual(requests, []);
 });
