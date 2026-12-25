@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-6, at: 2026-12-25T11:57:42Z }
+generated: { by: claude-code/claude-sonnet-5-6, at: 2026-12-25T12:11:11Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -19,7 +19,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
-| `tests/db/` | The migrations build exactly the schema in `prisma/schema.prisma` on an empty database | a real Postgres on this machine |
+| `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those need their own tests | a real Postgres on this machine |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
 # Running

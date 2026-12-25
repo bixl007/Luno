@@ -16,8 +16,8 @@ test("only a database on this machine is accepted", () => {
   }
 });
 
-test("the migrations build the schema on an empty database", () =>
-  // --exit-code fails with 2 when the migrated database and the schema differ.
+test("the migrations apply to an empty database and migrate diff finds no difference", () =>
+  // --exit-code fails with 2 on a difference it can see (not partial indexes, functions or CHECKs).
   withMigratedDatabase((url) =>
     prisma(["migrate", "diff", "--from-url", url.href, "--to-schema-datamodel", "prisma/schema.prisma", "--exit-code"], url),
   ));
