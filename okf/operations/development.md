@@ -27,10 +27,12 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:50Z }
 | `npm run build:check` | The same build into `.next-check`, safe while the dev server runs. Used by the pre-push hook |
 | `npm run start` | Production server |
 | `npm run lint` | ESLint over `src`, `tests` and `sim` |
+| `npm run lab` | The [Crash Lab](/operations/crash-lab.md) on this machine, with a local database |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit, api and integration tests, see [testing](/operations/testing.md) |
 | `npm run sim`, `npm run sim:replay` | The [crash simulator](/engine/simulator.md) |
 | `npm run test:live` | Opt-in tests against the real Gemini API |
+| `npm run move-messages` | Counts the messages from before runs; with `-- --yes` it moves them. Only for [going live](/operations/go-live.md): it works on the database in `DATABASE_URL` |
 | `npm run okf:check` | Validates this `okf/` bundle: frontmatter, links and `resource` paths |
 | `npm run check` | Lint, typecheck, tests and the bundle check, in that order |
 

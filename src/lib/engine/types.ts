@@ -67,4 +67,6 @@ export type EngineDeps = {
   maxToolRounds(run: RunRow, steps: StepRow[]): number;
   /** Friendly text; never carries upstream detail. */
   describeFailure(error: unknown): string;
+  /** Errors the reply goes on after. They can hold private text, so log what `errorSummary` says about them. */
+  log?(what: string, error: unknown): void;
 };

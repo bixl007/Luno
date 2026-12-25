@@ -1,7 +1,6 @@
 import { mock } from "node:test";
 import { NextRequest } from "next/server";
 import { Webhook } from "svix";
-import { readNdjson, type StreamEvent } from "../../src/lib/http/ndjson";
 import { createFakeDb } from "./db";
 
 export const WEBHOOK_SECRET = `whsec_${Buffer.from("test-secret-key-0123456789").toString("base64")}`;
@@ -65,13 +64,3 @@ export function signedWebhook(event: object, headers: Record<string, string> = {
     ...headers,
   });
 }
-
-/** Reads every event of a streamed response. */
-export async function readEvents(res: Response): Promise<StreamEvent[]> {
-  const events: StreamEvent[] = [];
-  await readNdjson(res, (event) => events.push(event));
-  return events;
-}
-
-/** Text of every `delta` event, in order. */
-export const deltasOf = (events: StreamEvent[]) => events.flatMap((e) => (e.type === "delta" ? [e.text] : []));

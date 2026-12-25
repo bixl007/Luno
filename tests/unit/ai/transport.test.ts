@@ -5,18 +5,17 @@ import { Readable } from "node:stream";
 import { streamCompat } from "@/lib/ai/compat";
 import { GEMINI_MODELS, streamWithFailover, type CallOptions } from "@/lib/ai/gemini";
 import { orderByHealth, resetModelHealth } from "@/lib/ai/modelHealth";
-import { compatEvent, failure, hang, openEndedServer, raw, sseEvent, stream, stubGemini } from "../../helpers/gemini";
+import { compatEvent, compatStream, failure, hang, openEndedServer, raw, sseEvent, stream, stubGemini } from "../../helpers/gemini";
 
 afterEach(() => mock.restoreAll());
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Asks Gemini for a reply that has to be complete. */
 function gemini(options: Partial<CallOptions> = {}, onText: (text: string) => void = () => {}) {
-  return streamWithFailover(GEMINI_MODELS, [{ role: "user", parts: [{ text: "hi" }] }], { system: "s", thinking: false, complete: true, ...options }, onText);
+  return streamWithFailover(GEMINI_MODELS, [{ role: "user", parts: [{ text: "hi" }] }], { system: "s", thinking: false, ...options }, onText);
 }
-const groq = (options: Parameters<typeof streamCompat>[5] = {}, onText: (text: string) => void = () => {}) =>
-  streamCompat("groq", "m", [{ role: "user", content: "hi" }], undefined, onText, { complete: true, ...options });
+const groq = ({ signal }: { signal?: AbortSignal } = {}, onText: (text: string) => void = () => {}) =>
+  streamCompat("groq", "m", [{ role: "user", content: "hi" }], undefined, onText, signal);
 
 const words = (content: string, finish_reason: string | null = null) => compatEvent({ choices: [{ delta: { content }, finish_reason }] });
 const DONE = "data: [DONE]\n\n";
@@ -274,3 +273,17 @@ for (const [name, ask, first] of [
     assert.deepEqual(orderByHealth(GEMINI_MODELS), GEMINI_MODELS, "a cancelled model is not held to be unhealthy");
   });
 }
+
+test("OpenRouter requests go to its own API with its own key and title", async () => {
+  process.env.OPENROUTER_API_KEY = "ok";
+  const api = stubGemini({ compatReplies: [compatStream("Router says hi.")] });
+
+  const { text } = await streamCompat("openrouter", "openrouter/free", [], undefined, () => {});
+
+  delete process.env.OPENROUTER_API_KEY;
+  assert.equal(text, "Router says hi.");
+  const [call] = api.compatCalls();
+  assert.equal(call.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(call.headers!.Authorization, "Bearer ok");
+  assert.equal(call.headers!["X-Title"], "Luno");
+});

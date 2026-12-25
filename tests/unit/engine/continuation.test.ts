@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { joinContinuation } from "@/lib/engine/continuation";
+import { isRecognisable, joinContinuation } from "@/lib/engine/continuation";
 
 const append = (text: string) => ({ kind: "append", text });
 const restart = { kind: "restart" };
@@ -22,6 +22,13 @@ test("a long overlap is only cut when it holds three different words", () => {
   assert.deepEqual(joinContinuation("It went ha ha ha ha ha ha ha ha", "ha ha ha ha ha ha ha ha and so on"), append("ha ha ha ha ha ha ha ha and so on"));
   assert.deepEqual(joinContinuation("| a |\n|--------------------|", "|--------------------|\n| 1 |"), append("|--------------------|\n| 1 |"));
   assert.deepEqual(joinContinuation("Intro. The river is long and wide", "The river is long and wide, and cold."), append(", and cold."));
+});
+
+test("a text is recognisable from 20 characters and three different words", () => {
+  assert.equal(isRecognisable("one two three fours!"), true);
+  assert.equal(isRecognisable("one two three four!"), false); // 19 characters
+  assert.equal(isRecognisable("well then well then well then"), false); // two different words
+  assert.deepEqual(joinContinuation("Ah: well then well then well then", "well then well then well then, go"), append("well then well then well then, go"));
 });
 
 test("the longest overlap is cut, also after blanks the model put first", () => {

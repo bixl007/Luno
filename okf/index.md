@@ -14,7 +14,7 @@ An [Open Knowledge Format](https://github.com/GoogleCloudPlatform/knowledge-cata
 
 # Areas
 
-* [AI](ai/) - Gemini chat model, system prompt, tool-calling loop and web search.
+* [AI](ai/) - Models, system prompt, tools and web search.
 * [Engine](engine/) - Replies as runs in the database that any server process can continue.
 * [API](api/) - The HTTP endpoints.
 * [Data](data/) - Prisma models and how chat history is stored.
