@@ -195,7 +195,7 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
     working.add(me);
     workers.set(name, { process, claimHurt: false, wentOn: false, cutOff: false });
     void engine
-      .execute(runId, depsOf(worker, { seed, random, faults, calls, note: (what) => note(`${name}: ${what}`) }, memoryApart), { startedAt: process.startedAt })
+      .execute(runId, depsOf(worker, { seed, random, faults, record: (call) => (calls.push(call), call), note: (what) => note(`${name}: ${what}`) }, memoryApart), { startedAt: process.startedAt })
       .catch((error: Error) => {
         note(`${name} gives up: ${error.message}`);
         // A claim that fails in the database is the only reason to throw, and then the worker does nothing else.

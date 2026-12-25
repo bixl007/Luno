@@ -31,10 +31,11 @@ export function planOf(runId: string, seed: number): Plan {
 const never = new Promise<never>(() => {});
 
 type Worker = { name: string; clock: Clock; db: Db };
-type Scene = { seed: number; random: Random; faults: Faults; calls: Call[]; note(what: string): void };
+/** `record` keeps a call and gives back the object to note its end on. */
+type Scene = { seed: number; random: Random; faults: Faults; record(call: Call): Call; note(what: string): void };
 
 /** The model and the tools one worker uses. They obey the abort signal, and note what they were asked. */
-export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Scene, memoryApart = false): EngineDeps {
+export function depsOf(worker: Worker, { seed, random, faults, record, note }: Scene, memoryApart = false): EngineDeps {
   const { clock } = worker;
   const wait = async (ms: number, signal: AbortSignal) => {
     await clock.sleep(ms, signal);
@@ -49,8 +50,7 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
       const turn = steps.filter(({ kind }) => kind === "model").length;
       const round = toolsAllowed ? plan.rounds[turn] : undefined;
       const whole = round?.text ?? plan.answer;
-      const call: Call = { runId: run.id, worker: worker.name, at: clock.now(), step: `model ${turn}`, soFar, whole };
-      calls.push(call);
+      const call = record({ runId: run.id, worker: worker.name, at: clock.now(), step: `model ${turn}`, soFar, whole });
       let toolCalls = round?.calls ?? [];
       let rest = whole.startsWith(soFar) ? whole.slice(soFar.length) : whole;
       if (soFar && faults.chance(0.4)) {
@@ -105,7 +105,7 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
     label: () => "Working",
     async run(args, { run, signal }) {
       const id = (args.q ?? String(args.note).slice(run.id.length + 1)) as string;
-      calls.push({ runId: run.id, worker: worker.name, at: clock.now(), step: id });
+      record({ runId: run.id, worker: worker.name, at: clock.now(), step: id });
       const breaks = faults.flaky(0.5) ? random.pick(["fails", "goes silent", "never answers"] as const) : undefined;
       await wait(random.int(20, 1500), signal);
       if (breaks) faults.count(breaks === "never answers" ? "tool never answers, also not when told to stop" : `tool ${breaks}`), note(`the tool ${id} ${breaks}`);

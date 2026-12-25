@@ -1,0 +1,70 @@
+{
+  "kind": "real processes",
+  "date": "2026-12-25T15:32:30.506Z",
+  "commit": "dcbc1b5e6a0b33bcc5008594b581724367e52791",
+  "dirty": false,
+  "from": 1,
+  "seeds": 4,
+  "runs": 340,
+  "endings": {
+    "done": 174,
+    "failed": 0,
+    "stopped": 29
+  },
+  "statements": 15688,
+  "resets": 9,
+  "takeovers": 52,
+  "faults": {
+    "server process killed while it works (SIGKILL)": 19,
+    "server process frozen past the lease, then woken (SIGSTOP, SIGCONT)": 19,
+    "reader disconnects": 210,
+    "second tab": 132,
+    "same send twice": 116,
+    "stop": 66,
+    "chat deleted": 30
+  },
+  "replayed": 0,
+  "different": 0,
+  "violations": 0,
+  "rules": [
+    {
+      "rule": "Every accepted run ends, exactly once",
+      "checked": 2182,
+      "violations": 0
+    },
+    {
+      "rule": "Event numbers have no gaps or repeats, and the end is last",
+      "checked": 4722,
+      "violations": 0
+    },
+    {
+      "rule": "One worker at a time: nothing is written by a worker after another one took over",
+      "checked": 20489,
+      "violations": 0
+    },
+    {
+      "rule": "A finished step never runs again",
+      "checked": 4770,
+      "violations": 0
+    },
+    {
+      "rule": "Every reader ends with the text of the saved message, and that is the text the model wrote",
+      "checked": 2424,
+      "violations": 0
+    },
+    {
+      "rule": "A saved memory is saved once",
+      "checked": 419,
+      "violations": 0
+    }
+  ],
+  "seconds": 299,
+  "examples": [],
+  "problems": [],
+  "notes": [
+    "Real server processes, the real Prisma client and a real Postgres. Processes are stopped by the operating system.",
+    "The seed picks what breaks and when, but real processes do not run the same way twice: a round cannot be replayed.",
+    "Statements counts changed rows of runs, not queries.",
+    "The model and the tools are the simulator's, and the browser is a reader in the test's own process."
+  ]
+}

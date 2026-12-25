@@ -5,7 +5,7 @@ description: "Runs the real engine through random failures that a seed decides, 
 resource: ../../sim
 tags: [engine, runs, testing, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:33:22Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:35:39Z }
 ---
 
 The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
@@ -17,6 +17,7 @@ The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/re
 | `npm test` | 50 seeds, the rules on made-up evidence, and that the deliberate bugs still fit the code |
 | `npm run sim -- --seeds 10000 --from 1 --jobs 3` | A large run over several processes; then the deliberate bugs; writes `src/data/sim-results.json` (`--out` for another file). CI does this for every pull request and keeps the file |
 | `npm run sim:bugs` | Only the deliberate bugs |
+| `npm run sim:real -- 4 60` | 4 rounds with real processes, with 60 seconds of failures in each; writes `src/data/sim-real-results.json`; needs `TEST_DATABASE_URL` |
 | `npm run sim:replay -- 42` | One seed, with everything that happened in it |
 
 # How a seed runs
@@ -46,6 +47,12 @@ A run counts only if every kind of failure happened and every rule looked at som
 
 Each is a small change to a temporary copy of the engine, for example a write that does not check the epoch. The simulator has to report the rule that the bug breaks within 1,000 seeds. When the engine's code changes so that a bug no longer fits, the test says so.
 
+# Real processes (`sim/real/`)
+
+PGlite cannot run two statements at the same moment, so a smaller test does it for real. Three server processes with the real Prisma client take the runs of eight chats at once on a real Postgres. The test kills them with `SIGKILL` and freezes them with `SIGSTOP` for longer than the lease, with the real lease of 8 seconds, while people send twice, press Stop, open second tabs and delete chats. The same rules look at the same evidence: every claim has a database connection of its own name, and every call to the model is written to a file at once, so that a killed process leaves its notes.
+
+The seed picks what breaks, but real processes do not run the same way twice, so a round cannot be replayed. The model and the tools do not fail here, and the reader runs in the test's own process. `tests/db/crash.test.ts` runs one round in CI. `src/data/sim-real-results.json` is the file of a run of 4 rounds, committed unchanged.
+
 # The result file
 
 Written by the run itself, never by hand. `src/data/sim-results.json` is the file of a CI run, committed unchanged; the [Crash Lab](/api/lab.md) shows it. `Results` in `results.ts` is the format:
@@ -56,7 +63,7 @@ Written by the run itself, never by hand. `src/data/sim-results.json` is the fil
 | `date`, `commit`, `dirty` | When, on which commit, and whether files were changed |
 | `seeds`, `from` | How many seeds, and the first one |
 | `runs`, `endings` | Replies that were started, and how those that were not deleted ended (`done`, `failed`, `stopped`) |
-| `statements`, `seconds` | Statements sent to the database, and real time |
+| `statements`, `seconds` | Statements sent to the database (with real processes: changes to rows of runs), and real time |
 | `takeovers`, `resets` | How often a dead worker was replaced, and how often a half-written step was written anew |
 | `faults` | How often each kind of failure happened, by its name |
 | `violations` | How often a rule was broken |
