@@ -144,6 +144,12 @@ In Clerk Dashboard:
 
 Set up a Clerk webhook for user.created and user.deleted and point it to:
 
+- /api/lab/runs (only on a Crash Lab server; elsewhere 404)
+	- POST: start one of the fixed questions
+	- GET /api/lab/runs/:id/events: its log as Server-Sent Events
+	- POST /api/lab/runs/:id/crash: crash the server process that writes it
+	- GET /api/lab/recording: the log of an earlier run that was crashed and finished
+
 - /api/webhooks/clerk
 
 Then copy the webhook signing secret to CLERK_WEBHOOK_SECRET.
@@ -188,6 +194,16 @@ npm run dev
 npm run build
 npm run start
 ```
+
+### Crash Lab
+
+A public page where a visitor ends the server in the middle of an answer and watches another process finish it. It runs on its own server, never on the site. On your machine, with an empty local Postgres database:
+
+```bash
+LAB_DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/luno_lab" npm run lab
+```
+
+Then open http://localhost:4000/lab. Without an AI key it shows prepared text and says so; the crash and the recovery are real. Settings (`LAB_*`) and the steps for a Vercel project of its own: okf/operations/crash-lab.md.
 
 ### Lint
 
@@ -246,6 +262,7 @@ npm run lint
 - npm run build: generate Prisma client and build app (do not run while `npm run dev` is running; it overwrites the dev server's files)
 - npm run build:check: the same build into .next-check, safe while the dev server runs
 - npm run start: start production server
+- npm run lab: run the Crash Lab on this machine (needs LAB_DATABASE_URL)
 - npm run lint: run ESLint over src and tests
 - npm run typecheck: run the TypeScript compiler without emitting
 - npm test: unit, api and integration tests (offline, no API key needed)

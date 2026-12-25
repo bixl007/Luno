@@ -21,6 +21,7 @@ If the code and the docs disagree, the code wins. Fix the docs in the same chang
 | An endpoint under `src/app/api/` | [okf/api/index.md](okf/api/index.md) |
 | Database models, `Chat.context`, migrations | [okf/data/index.md](okf/data/index.md) |
 | Login, route protection, the Clerk webhook | [okf/auth.md](okf/auth.md) |
+| The Crash Lab (`/lab`, `LAB_*`) | [okf/api/lab.md](okf/api/lab.md), [okf/operations/crash-lab.md](okf/operations/crash-lab.md) |
 | The dashboard or landing page | [okf/ui/index.md](okf/ui/index.md) |
 | Env vars, setup, git hooks, time limits, API quotas | [okf/operations/index.md](okf/operations/index.md) |
 | Where a new file should go | [okf/operations/repository-structure.md](okf/operations/repository-structure.md) |
@@ -34,6 +35,7 @@ If the code and the docs disagree, the code wins. Fix the docs in the same chang
 | `npm run build:check` | Production build into `.next-check`. Never run plain `npm run build` while the dev server is running |
 | `npm run check` | Lint, typecheck, tests and `okf:check` (what the pre-commit hook runs) |
 | `npm test` | Unit, api and integration tests (offline, no key needed) |
+| `npm run lab` | The Crash Lab on this machine, with a local database (`LAB_DATABASE_URL`) |
 | `npm run lint`, `npm run typecheck` | ESLint and `tsc --noEmit` |
 | `npm run okf:check` | Validate the `okf/` bundle |
 | `npm run test:db` | Database tests; needs `TEST_DATABASE_URL` on a local Postgres |
