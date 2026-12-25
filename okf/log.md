@@ -1,5 +1,9 @@
 # Luno Update Log
 
+## 2026-12-25
+
+* **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
+
 ## 2026-11-03
 * **Update**: Fixed "list the upcoming Indian cricket matches" failing with "I couldn't find dates": search now opens the best two result pages and adds their relevant lines (table rows, dated lines) to what the model reads, and the prompt says to list only events after today. See [web search](/ai/web-search.md).
 * **Update**: Stopped the model guessing on live questions. Search now asks DuckDuckGo, Bing, Google News and Wikipedia at once and merges tagged results (Vercel's logs showed DuckDuckGo blocked and Bing weak), the system prompt forbids stating a current fact the results do not contain, and time and weather questions use a new live [place_conditions tool](/ai/place-conditions.md) (Open-Meteo) instead of search. See [web search](/ai/web-search.md).
