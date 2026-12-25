@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import axios from "axios";
 import { createModel, describeFailure, maxToolRounds } from "@/lib/ai/model";
 import { availableModels, fastFirstModel, pickModel } from "@/lib/ai/models";
-import { createOpening, tools } from "@/lib/ai/tools";
+import { createOpening, createTools, finish } from "@/lib/ai/tools";
 import { isVisionReadable, kindOf, type Attachment } from "@/lib/attachments";
 import { execute } from "@/lib/engine/execute";
 import { createRun } from "@/lib/engine/store";
@@ -149,7 +149,10 @@ export async function run(options: Options): Promise<void> {
   if (!pending.length) return log("Nothing to ask.");
 
   const db = await createTestDb();
-  const deps: EngineDeps = { db, clock, model: createModel({ db }), tools, opening: createOpening({ db }), maxToolRounds, describeFailure };
+  const tools = createTools({ db });
+  // No page is open to run the code, and a run that waits for one never ends here.
+  tools.run_python = { ...tools.run_python, effect: "read" };
+  const deps: EngineDeps = { db, clock, model: createModel({ db }), tools, opening: createOpening({ db }), maxToolRounds, describeFailure, finish };
 
   // Every AI request of the app is an axios.post: count it before it is sent, and send none over the limit.
   const send = axios.post;

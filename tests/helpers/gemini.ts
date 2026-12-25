@@ -76,12 +76,12 @@ export const compatStream = (...deltas: string[]) => ({
 });
 
 /** A streamed reply in which the model asks for a web search, as OpenAI-compatible providers send it (arguments in pieces). */
-export const compatToolStream = (query: string) => {
-  const args = JSON.stringify({ query });
+export const compatToolStream = (input: string, { name, argument } = { name: "web_search", argument: "query" }) => {
+  const args = JSON.stringify({ [argument]: input });
   const piece = (tool_calls: object[]) => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls } }] })}\n\n`;
   return {
     data: Readable.from([
-      piece([{ index: 0, id: "call_1", function: { name: "web_search", arguments: "" } }]),
+      piece([{ index: 0, id: "call_1", function: { name, arguments: "" } }]),
       piece([{ index: 0, function: { arguments: args.slice(0, 8) } }]),
       piece([{ index: 0, function: { arguments: args.slice(8) } }]),
       "data: [DONE]\n\n",

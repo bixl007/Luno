@@ -60,6 +60,19 @@ test("the sources of a search are saved with the answer", async () => {
   assert.deepEqual(a.tools, [{ name: "web_search", failed: false }]);
 });
 
+test("every tool the model is offered can be called, and Python only says that it cannot run here", async () => {
+  const wiki = { query: { pages: { 1: { title: "Gravity", extract: "Gravity pulls.", index: 1 } } } };
+  const api = stubGemini({ wiki, compatReplies: [compatToolStream("print(6*7)", { name: "run_python", argument: "code" }), compatStream("42."), compatToolStream("gravity"), compatStream("It pulls [1].")] });
+
+  await run(options({ questions: [question("a"), question("b")] }));
+
+  const { a, b } = load(join(folder, "results.json")).answers;
+  assert.equal(a.answer, "42.");
+  assert.deepEqual(a.tools, [{ name: "run_python", failed: true }]);
+  assert.match(JSON.stringify(api.compatCalls()[1]), /The code could not be run/);
+  assert.equal((b.sources[0] as { n?: number }).n, 1, "sources are saved with their numbers");
+});
+
 test("a stopped pass goes on where it stopped, and a finished one asks nothing", async () => {
   const first = stubGemini({ compatReplies: answers(5) });
   let done = 0;
