@@ -66,7 +66,7 @@ export const tools: Record<string, Tool> = {
   web_search: lookup("query", () => "Searching the web", async (query, signal) => {
     const found = await webSearch(query, signal);
     if (!found) return failed("Web search is currently unavailable. Answer from your own knowledge and say it may be out of date.");
-    return { result: { query, summary: found.summary, sources: found.sources.map((s) => s.title) }, sources: found.sources };
+    return { result: { query, summary: found.summary, sources: found.sources.map((s) => s.title) }, sources: found.hits.length ? found.hits : found.sources };
   }),
   place_conditions: lookup("place", (place) => `Checking the time and weather in ${place.slice(0, 60) || "a place"}`, async (place, signal) => {
     const conditions = await placeConditions(place, undefined, signal);
