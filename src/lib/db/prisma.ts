@@ -1,7 +1,8 @@
 import { PrismaClient } from '@/generated/prisma'
+import { databaseUrl } from './connection'
 
 const prismaClientSingleton = () => {
-  return new PrismaClient()
+  return new PrismaClient({ datasourceUrl: databaseUrl(process.env.DATABASE_URL) })
 }
 
 declare global {

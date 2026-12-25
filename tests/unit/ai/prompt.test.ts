@@ -82,6 +82,16 @@ test("a very long text file is cut", () => {
   assert.match(part.text!, /file cut here/);
 });
 
+test("long history and long files are cut without leaving half an emoji", () => {
+  const history = buildUserText("next", `${"x".repeat(100)}${"\u{1F600}".repeat(6000)}y`);
+  const [file] = attachmentParts([{ name: "a.txt", mimeType: "text/plain", data: Buffer.from(`x${"\u{1F600}".repeat(30_000)}`).toString("base64") }]);
+
+  assert.match(history, /^Conversation so far:\n…\u{1F600}/u);
+  assert.ok(history.isWellFormed());
+  assert.match(file.text!, /\u{1F600}\n…\(file cut here\)$/u);
+  assert.ok(file.text!.isWellFormed());
+});
+
 test("files with no message get a default request; a message is kept as written", () => {
   const files = [{ name: "a.png", mimeType: "image/png", data: "AAAA" }];
 

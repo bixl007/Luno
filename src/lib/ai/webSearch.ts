@@ -1,5 +1,6 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
+import { cutText } from "@/lib/cutText";
 import { errorSummary } from "@/lib/errorSummary";
 import { generateContent } from "./gemini";
 import { canOpen, fetchPublicPage } from "./openPage";
@@ -79,7 +80,7 @@ function toResult(hits: Hit[], query?: string): WebSearchResult | null {
     if (query && !matchesQuery(query, hit)) continue;
     sources.push({ title: hit.title, url: hit.url });
     const where = [new URL(hit.url).hostname, hit.date].filter(Boolean).join(", ");
-    const snippet = hit.snippet.slice(0, MAX_SNIPPET_CHARS);
+    const snippet = cutText(hit.snippet, MAX_SNIPPET_CHARS);
     lines.push(`- [${hit.kind}] ${hit.title} (${where})${snippet ? `: ${snippet}` : ""}`);
   }
   return sources.length ? { summary: `Search results. [news] items are dated headlines, [wiki] items are encyclopedia background that can be out of date, [web] items are ordinary pages.\n${lines.join("\n")}`, sources } : null;
@@ -183,9 +184,10 @@ export function excerptOf(html: string, query: string, budget = PAGE_CHARS): str
     const row = $(element).is("tr");
     // A list item or paragraph that holds a table or list is skipped: its own rows and items are read instead.
     if (!row && $(element).find("tr,li,p").length) return;
-    const text = clean(
-      row ? $(element).find("th,td").map((__, cell) => clean($(cell).text())).get().filter(Boolean).join(" | ") : $(element).text()
-    ).slice(0, 400);
+    const text = cutText(
+      clean(row ? $(element).find("th,td").map((__, cell) => clean($(cell).text())).get().filter(Boolean).join(" | ") : $(element).text()),
+      400
+    );
     if (text.length < 3 || seen.has(text)) return;
     seen.add(text);
     const lower = text.toLowerCase();
