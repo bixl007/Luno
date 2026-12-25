@@ -9,6 +9,7 @@ import { attachmentNote } from '@/lib/ai/prompt';
 import { attachmentMeta, parseAttachments } from '@/lib/attachments';
 import { readPreferences } from '@/lib/preferences';
 import { readBody, readId, route } from '@/lib/http/route';
+import { listChats } from '@/lib/runs/chats';
 
 // Replies that run a web search take several sequential model calls.
 export const maxDuration = 60;
@@ -23,12 +24,7 @@ const ensureAiUser = () =>
 export const GET = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json([], { status: 401 });
-  const chats = await prisma.chat.findMany({
-    where: { userId },
-    orderBy: { updatedAt: 'desc' },
-    select: { id: true, title: true }
-  });
-  return NextResponse.json(chats);
+  return NextResponse.json(await listChats(userId));
 });
 
 export const POST = route(async (req) => {
