@@ -3,6 +3,9 @@
 ## 2026-12-25
 * **Creation**: Added numbered sources and the citation check (`src/lib/ai/citations.ts`, `figures.ts`), see [citations](/ai/citations.md). Nothing uses them yet.
 * **Update**: Web search asks Exa and Tavily first when their optional keys (`EXA_API_KEY`, `TAVILY_API_KEY`) are set, then the free sources. The sources live in `src/lib/ai/search/`, and each hit carries exactly the lines the model reads. See [web search](/ai/web-search.md).
+* **Update**: The [worker](/engine/worker.md) pauses 1 and then 2 seconds before it asks a failed model again, hands errors to an optional `log`, and marks every unfinished step when a run fails.
+* **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
+* **Update**: When the server closed its connections, `src/lib/db/sql.ts` replaces the Prisma client for the whole process and does not wait for the old one. Prisma went on using closed connections for 15 seconds (measured).
 * **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
 * **Creation**: Added [/api/runs](/api/runs.md): send a message as a run, follow its events, stop it, with daily limits, stored files and a clean-up beside each send. The page does not send through it yet.
 * **Update**: `GET /api/message` returns `{ messages, activeRun, isPrivate }` with the messages of the branch on screen, and `GET /api/chat` adds `isPrivate`. Both leave out private chats 24 hours past their last message. See [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
