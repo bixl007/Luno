@@ -7,6 +7,7 @@
     "build": "prisma generate && next build",
     "build:check": "prisma generate && NEXT_DIST_DIR=.next-check next build",
     "start": "next start",
+    "lab": "node scripts/lab.mjs",
     "postinstall": "prisma generate",
     "prepare": "husky || true",
     "lint": "next lint --dir src --dir tests",
@@ -15,6 +16,7 @@
     "test:db": "tsx --import ./tests/setup.ts --test --test-concurrency=1 tests/db/*.test.ts",
     "test:browser": "tsx --test tests/browser/*.test.ts",
     "test:live": "tsx --env-file-if-exists=.env --test tests/live/*.test.ts",
+    "move-messages": "tsx --env-file-if-exists=.env scripts/move-old-messages.ts",
     "okf:check": "node scripts/okf-check.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run okf:check"
   },

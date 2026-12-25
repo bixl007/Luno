@@ -15,8 +15,9 @@ export function SiteFooter() {
         <nav aria-label="Product" className="space-y-3 text-sm">
           <p className="font-medium">Product</p>
           <ul className="space-y-2">
-            <li><Link href="#features" className={link}>Features</Link></li>
-            <li><Link href="#how-it-works" className={link}>How it works</Link></li>
+            <li><Link href="/#features" className={link}>Features</Link></li>
+            <li><Link href="/#how-it-works" className={link}>How it works</Link></li>
+            <li><Link href="/privacy" className={link}>Privacy</Link></li>
           </ul>
         </nav>
         <nav aria-label="Account" className="space-y-3 text-sm">

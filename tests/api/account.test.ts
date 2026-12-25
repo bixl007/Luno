@@ -66,7 +66,7 @@ test("a database failure after the Clerk account is gone is logged, and the pers
 
   assert.equal((await remove()).status, 200);
   assert.equal(calls, 2);
-  assert.equal(errors.mock.callCount(), 1);
+  assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [["Deleting leftover account data failed:", "Error"]]);
   assert.deepEqual(deletedAccounts, ["user_1"]);
 });
 
