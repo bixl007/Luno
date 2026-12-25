@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
+generated: { by: claude-code/claude-sonnet-5-6, at: 2026-12-25T11:51:10Z }
 ---
 
 ```
@@ -31,6 +31,7 @@ tests/
   unit/<area>/         One module at a time, no I/O
   api/                 Route handlers against a fake DB and stubbed Gemini
   integration/         Several routes together as one user journey
+  db/                  Against a real Postgres on this machine (`npm run test:db`)
   live/                Opt-in, hits the real Gemini API
   helpers/             Shared stubs and fakes
 scripts/               Dev tooling (okf-check.mjs)

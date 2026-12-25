@@ -23,7 +23,7 @@ It provides:
 - src/app: routes only (App Router pages and API routes)
 - src/components: chat/ (dashboard UI), landing/ (home page), auth/, theme/, brand/ and ui/ (shared pieces)
 - src/lib: ai/ (Gemini transport, prompt, reply loop, titles, web search), db/ (Prisma client), http/ (streaming format)
-- tests: unit/, api/, integration/ and live/ tests, plus shared helpers
+- tests: unit/, api/, integration/, db/ and live/ tests, plus shared helpers
 - prisma: Prisma schema and migrations
 - okf: knowledge bundle (see below)
 
@@ -226,6 +226,7 @@ npm run lint
 - npm run lint: run ESLint over src and tests
 - npm run typecheck: run the TypeScript compiler without emitting
 - npm test: unit, api and integration tests (offline, no API key needed)
+- npm run test:db: database tests; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
 - npm run test:live: opt-in tests against the real Gemini API (uses a little free-tier quota)
 - npm run okf:check: validate the okf/ knowledge bundle
 - npm run check: lint, typecheck, tests and okf check in one go
