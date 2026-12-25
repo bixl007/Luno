@@ -5,7 +5,7 @@ description: Live search that asks DuckDuckGo, Bing, Google News and Wikipedia a
 resource: ../../src/lib/ai/webSearch.ts
 tags: [search, duckduckgo, bing, google-news, wikipedia, grounding, gemini]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:51:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:27:26Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -14,7 +14,7 @@ sources:
 
 # How it works
 
-`webSearch(query)` in `src/lib/ai/webSearch.ts` asks four free sources **at the same time** (6 second timeout each, none needs a key), merges what they return, and only if all four come back empty falls back to Gemini's grounded search. Asking several at once is what keeps search working when a host blocks one of them: the production logs showed DuckDuckGo answering HTTP 4xx to every request from Vercel, while the others still answered.
+`webSearch(query)` in `src/lib/ai/webSearch.ts` asks four free sources **at the same time** (6 second timeout each, none needs a key), merges what they return, and only if all four come back empty falls back to Gemini's grounded search. An optional `signal` cancels all of its requests; the search then rejects instead of trying the next source. Asking several at once is what keeps search working when a host blocks one of them: the production logs showed DuckDuckGo answering HTTP 4xx to every request from Vercel, while the others still answered.
 
 | Source | Request | Gives |
 |--------|---------|-------|

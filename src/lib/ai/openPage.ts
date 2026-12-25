@@ -41,9 +41,7 @@ export function canOpen({ protocol, hostname }: URL, isAllowed: AddressRule = is
 
 const refusal = () => Object.assign(new Error("Address not allowed"), { code: "ERR_ADDRESS_NOT_ALLOWED" });
 
-type PageOptions = Pick<AxiosRequestConfig, "headers" | "timeout" | "maxContentLength" | "maxRedirects"> & {
-  /** Looks a name up; replaced in tests. */
-  resolve?: (hostname: string, options: dns.LookupAllOptions, done: (error: Error | null, addresses: dns.LookupAddress[]) => void) => void;
+type PageOptions = Pick<AxiosRequestConfig, "headers" | "timeout" | "signal" | "maxContentLength" | "maxRedirects"> & {
   /** Which IP addresses may be connected to; replaced in tests. */
   isAllowed?: AddressRule;
 };
@@ -51,14 +49,14 @@ type PageOptions = Pick<AxiosRequestConfig, "headers" | "timeout" | "maxContentL
 /** Fetches a page as text, following redirects. `url` is the final address. Throws on any failure. */
 export async function fetchPublicPage(
   url: string,
-  { resolve = dns.lookup, isAllowed = isPublicAddress, ...limits }: PageOptions
+  { isAllowed = isPublicAddress, ...limits }: PageOptions
 ): Promise<{ data: string; headers: AxiosResponse["headers"]; url: string }> {
   const check = (address: string) => {
     if (!canOpen(new URL(address), isAllowed)) throw refusal();
   };
   // Runs as the socket connects, so the addresses checked are the ones used.
   const lookup: LookupFunction = (hostname, options, done) =>
-    resolve(hostname, { ...options, all: true }, (error, addresses) => {
+    dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
       if (error) return done(error, "");
       if (!addresses.length || !addresses.every(({ address }) => isAllowed(address))) return done(refusal(), "");
       if (options.all) return done(null, addresses);

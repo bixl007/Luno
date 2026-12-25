@@ -26,7 +26,7 @@ Facts about how the system works live in the knowledge bundle in [okf/](okf/inde
 
 * TypeScript. Keep types honest: avoid `any` in new code except for caught errors, where the repo already does it.
 * Follow [okf/operations/repository-structure.md](okf/operations/repository-structure.md) for where files go: `src/app` holds routes only, UI lives in `src/components/`, logic in `src/lib/{ai,db,http}/`. Do not add a catch-all `utils` folder.
-* Routes stay thin: authenticate, validate, store, call, return. Model and search logic stays in `src/lib/ai/`.
+* Routes stay thin: authenticate, validate, store, call, return. Wrap every handler in `route()`, read JSON with `readBody()` and row ids with `readId()`, all from `src/lib/http/route.ts`. Model and search logic stays in `src/lib/ai/`.
 * Imports use the `@/` alias, not `../../`. Server-only code (`lib/ai`, `lib/db`) is never imported by a client component.
 * Call Gemini through `src/lib/ai/gemini.ts`, which builds the URL (`geminiEndpoint(model)`) and sends the key in the `x-goog-api-key` header. Do not copy the base URL or read `BOT_API` elsewhere.
 * Database access goes through the Prisma client from `src/lib/db/prisma.ts`. Do not edit `src/generated/prisma` (git-ignored, produced by `prisma generate`).

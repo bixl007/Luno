@@ -1,7 +1,8 @@
 # API
 
-All routes live under `src/app/api/` and set `maxDuration = 60` where they call the model.
+All routes live under `src/app/api/`, are wrapped in `route()` from `src/lib/http/route.ts` (anything thrown is logged by `errorSummary` and answered with a plain `500`), read JSON bodies with `readBody` (a body that is not an object, or holds text Postgres cannot store: a null character or half a surrogate pair, is a `400`) and ids with `readId` (an id no row can have is a `400`), and set `maxDuration` where they call the model (300 for runs, 60 elsewhere).
 
+* [/api/runs](runs.md) - Send a message as a run, follow its events, stop it.
 * [/api/chat](chat.md) - List, create (optionally with a first message) and delete chats.
 * [/api/message](message.md) - List a chat's messages and send a new one.
 * [/api/preferences](preferences.md) - Read and save profile and personalisation settings.

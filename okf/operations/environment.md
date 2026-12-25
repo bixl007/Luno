@@ -5,14 +5,14 @@ description: Every environment variable Luno reads, with defaults and what depen
 resource: ../../.env.example
 tags: [config, env, setup]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:53:04Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 
 | Variable | Required | Default | Used for |
 |----------|----------|---------|----------|
-| `DATABASE_URL` | yes | none | PostgreSQL connection for Prisma ([data](/data/index.md)) |
+| `DATABASE_URL` | yes | none | PostgreSQL connection for Prisma, see [below](#database-connection) |
 | `BOT_API` | yes | none | Google AI Studio API key, for chat and search ([Gemini chat model](/ai/chat-model.md)) |
 | `GEMINI_MODEL` | no | `gemini-3.8-flash` | Chat model |
 | `GEMINI_FALLBACK_MODELS` | no | `gemini-3.6-flash,gemini-3.5-flash-lite` | Comma-separated free models tried, in order, when the chat model is overloaded, out of quota or retired ([failover](/ai/chat-model.md)). Empty disables failover |
@@ -23,6 +23,9 @@ Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 | `GEMINI_THINKING_LEVEL` | no | `low` | Thinking effort: `low`, `medium` or `high`. Sent to `gemini-3*` models only |
 | `GEMINI_TITLE_MODEL` | no | `gemini-3.1-flash-lite` | Small free model that writes [chat titles](/ai/chat-title.md) |
 | `GEMINI_SEARCH_MODEL` | no | `gemini-2.5-flash-lite` | First model tried for [web search](/ai/web-search.md); it must support Google Search grounding. `gemini-2.5-flash-lite` and `gemini-2.5-flash` are always tried after it, so an outdated value is harmless |
+| `DAILY_REPLIES`, `DAILY_RESEARCH` | no | `20`, `1` | Replies, and research answers among them, that one person can ask for on a UTC day through [/api/runs](/api/runs.md). `0` turns them off |
+| `DAILY_RESEARCH_TOTAL` | no | `6` | Research answers a UTC day for everyone together |
+| `FILE_STORAGE_MB` | no | `20` | Megabytes of files one person can keep; uploads over it are refused, nothing is deleted |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | yes | none | Clerk, browser side. Also read at build time for the [browser headers](/auth.md) |
 | `CLERK_SECRET_KEY` | yes | none | Clerk, server side |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | yes | `/signin` | Sign-in page |
@@ -32,3 +35,11 @@ Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 | `NODE_ENV` | no | set by Next.js | Caches the Prisma client across reloads outside production |
 
 `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_TITLE_MODEL`, `GEMINI_SEARCH_MODEL` and the provider key and model variables are read once at startup; restart the server after changing them.
+
+# Database connection
+
+The app's client gets its address from `databaseUrl()` (`src/lib/db/connection.ts`). For a Neon host (`*.neon.tech`) it always sets `sslmode=require&sslaccept=strict`, so the server's certificate and name are checked, and `connect_timeout=15` unless the address has one, because a sleeping Neon database takes a moment to wake. Other hosts are left as they are. Checked on 2026-12-25 with Prisma 6.9 and a local Postgres with its own certificate: `sslmode=require` alone and `sslmode=verify-full` accept any certificate; `sslaccept=strict` refuses an unknown issuer and a wrong name.
+
+On Neon, give the app the pooled address (`-pooler` in the host, without `pgbouncer=true`) and run `prisma migrate` with the direct one. The Prisma CLI does not use `databaseUrl()`, so add `sslmode=require&sslaccept=strict` to that address yourself.
+
+`prisma/roles.sql` makes `luno_app`, a role that reads and writes rows and cannot create, change, empty or drop tables. Run it once after `prisma migrate deploy`, as the role that runs the migrations, then give `luno_app` a password and use it in the app's `DATABASE_URL`. Migrations keep the owner's address. Tables added by later migrations are covered.

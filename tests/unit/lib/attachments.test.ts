@@ -51,3 +51,9 @@ test("the size limit counts every file together", () => {
   assert.ok("attachments" in parseAttachments([big]));
   assert.match((parseAttachments([big, { ...big, name: "b.pdf" }]) as { error: string }).error, /too large/);
 });
+
+test("a long file name is not cut in the middle of an emoji", () => {
+  const parsed = parseAttachments([{ name: `${"a".repeat(119)}😀.png`, mimeType: "image/png", data: "AAAA" }]);
+
+  assert.equal((parsed as { attachments: { name: string }[] }).attachments[0].name, "a".repeat(119));
+});

@@ -69,6 +69,8 @@ npx prisma generate
 npx prisma migrate deploy
 ```
 
+On a hosted database, let the app connect with a role that cannot change tables: run `prisma/roles.sql` as the role that runs the migrations, set a password for `luno_app`, and use that role in the app's `DATABASE_URL`. Keep the owner's address for migrations. See okf/operations/environment.md.
+
 For active local development where you may create new migrations:
 
 ```bash
@@ -91,7 +93,7 @@ Create a .env file at the project root with the following format:
 # App
 NODE_ENV=development
 
-# Database (PostgreSQL)
+# Database (PostgreSQL). On Neon use the pooled address (-pooler in the host) here and the direct one for migrations.
 DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DB_NAME?schema=public"
 
 # Gemini
@@ -105,6 +107,14 @@ GEMINI_SEARCH_MODEL="gemini-2.5-flash-lite"
 # Optional: free Groq key that adds the Llama 4 Scout vision model to the model picker
 GROQ_API_KEY=""
 OPENROUTER_API_KEY=""
+
+# Limits, all optional. Days are UTC days, 0 turns something off.
+# Replies and research answers a day for one person, and research answers a day for everyone together
+# DAILY_REPLIES="20"
+# DAILY_RESEARCH="1"
+# DAILY_RESEARCH_TOTAL="6"
+# Megabytes of files one person can keep
+# FILE_STORAGE_MB="20"
 
 # Clerk (Frontend + Backend)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_xxxxxxxxx"
@@ -190,8 +200,13 @@ npm run lint
 	- POST: create chat; with a first message the reply is streamed as newline-delimited JSON events (status, delta, done, error)
 	- DELETE: delete chat by chatId
 
+- /api/runs
+	- POST: save a message and start its reply; answers at once with the run's id
+	- GET /api/runs/:id/events: the reply as Server-Sent Events, can be resumed
+	- POST /api/runs/:id/stop: stop the reply, keeping what was written
+
 - /api/message
-	- GET: list messages for a chat
+	- GET: the messages of a chat and the reply in progress
 	- POST: add message; the AI response is streamed as newline-delimited JSON events (status, delta, done, error)
 
 - /api/webhooks/clerk

@@ -27,7 +27,8 @@ const addMessage = async (chatId: number, userId: string, more: { parentId?: num
   ).id;
 const addRun = (id: string, chatId: number, userId: string, questionId: number, status = "queued", clientKey = id) =>
   db.query(
-    `INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", status, input) VALUES ($1, $2, $3, $4, $5, $6, '{}')`,
+    `INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", status, input, "leaseUntil")
+     VALUES ($1, $2, $3, $4, $5, $6::text, '{}', CASE WHEN $6::text IN ('running', 'waiting') THEN engine_now() END)`,
     [id, chatId, userId, questionId, clientKey, status],
   );
 
@@ -118,30 +119,11 @@ test("a run saves at most one answer", async () => {
   await assert.rejects(addMessage(chatId, "luno-ai", { parentId: questionId, runId }), NOT_UNIQUE);
 });
 
-test("a new chat, its question, its run and the raised count can be saved by one statement", async () => {
-  await addUser("ann");
-  const send = (runId: string, clientKey: string) =>
-    db.query(
-      `WITH ids AS MATERIALIZED (
-         SELECT nextval(pg_get_serial_sequence('"Chat"', 'id'))::int AS chat, nextval(pg_get_serial_sequence('"Message"', 'id'))::int AS question
-       ), chat AS (
-         INSERT INTO "Chat" (id, "userId", "leafId", "updatedAt") SELECT chat, 'ann', question, engine_now() AT TIME ZONE 'UTC' FROM ids
-       ), question AS (
-         INSERT INTO "Message" (id, content, "chatId", "userId", role) SELECT question, 'Hi', chat, 'ann', 'user' FROM ids
-       ), counted AS (
-         INSERT INTO "Usage" (day, key, "userId", count) VALUES ((engine_now() AT TIME ZONE 'UTC')::date, 'replies:ann', 'ann', 1)
-         ON CONFLICT (day, key) DO UPDATE SET count = "Usage".count + 1
-       )
-       INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", input) SELECT $1::text, chat, 'ann', question, $2::text, '{}' FROM ids`,
-      [runId, clientKey],
-    );
-  await send("a", "key-a");
-  await send("b", "key-b");
-  await assert.rejects(send("c", "key-b"), NOT_UNIQUE);
+test("a new run waits for a worker, with nothing done", async () => {
+  const { chatId, questionId } = await seedPerson("ann");
+  await db.query(`INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", input) VALUES ('new', $1, 'ann', $2, 'new', '{}')`, [chatId, questionId]);
 
-  assert.deepEqual(await counts(), { User: 1, Chat: 2, Message: 2, Run: 2, RunStep: 0, RunEvent: 0, File: 0, Memory: 0, Usage: 1 });
-  assert.equal((await one(`SELECT count FROM "Usage"`)).count, 2);
-  assert.deepEqual(await one(`SELECT status, epoch, takeovers, seq, "stopRequested", "leaseUntil", "endedAt" FROM "Run" WHERE id = 'a'`), {
+  assert.deepEqual(await one(`SELECT status, epoch, takeovers, seq, "stopRequested", "leaseUntil", "endedAt" FROM "Run" WHERE id = 'new'`), {
     status: "queued",
     epoch: 0,
     takeovers: 0,
@@ -150,6 +132,15 @@ test("a new chat, its question, its run and the raised count can be saved by one
     leaseUntil: null,
     endedAt: null,
   });
+});
+
+test("a running or waiting run always has a lease, so that it can be taken over", async () => {
+  await seedPerson("ann");
+  for (const status of ["running", "waiting"]) {
+    await assert.rejects(db.query(`UPDATE "Run" SET status = $1, "leaseUntil" = NULL`, [status]), FAILS_CHECK, status);
+    await db.query(`UPDATE "Run" SET status = $1, "leaseUntil" = engine_now()`, [status]);
+  }
+  for (const status of ["queued", "done", "failed", "stopped"]) await db.query(`UPDATE "Run" SET status = $1, "leaseUntil" = NULL`, [status]);
 });
 
 test("deleting a chat deletes everything in it and nothing else", async () => {
@@ -178,6 +169,24 @@ test("deleting a person deletes everything they own and nothing else", async () 
   );
 });
 
+test("a person's messages go with them, also from a chat of someone else", async () => {
+  const { chatId } = await seedPerson("ann");
+  await addUser("bob");
+  await addMessage(chatId, "bob");
+
+  await db.query(`DELETE FROM "User" WHERE id = 'bob'`);
+
+  assert.equal((await counts()).Message, 2);
+});
+
+test("the shared assistant user cannot be deleted", async () => {
+  await seedPerson("ann");
+  await assert.rejects(db.query(`DELETE FROM "User" WHERE id = 'luno-ai'`), NO_PARENT);
+  await assert.rejects(db.query(`DELETE FROM "User"`), NO_PARENT);
+
+  assert.deepEqual(await counts(), { User: 2, Chat: 1, Message: 2, Run: 1, RunStep: 1, RunEvent: 1, File: 1, Memory: 1, Usage: 1 });
+});
+
 test("deleting a message or a run leaves the rest of the chat", async () => {
   const { chatId, questionId, answerId } = await seedPerson("ann");
   const next = await addMessage(chatId, "ann", { parentId: answerId });
@@ -192,21 +201,6 @@ test("deleting a message or a run leaves the rest of the chat", async () => {
   await db.query(`DELETE FROM "Message" WHERE id = $1`, [questionId]);
   assert.deepEqual(await one(`SELECT "parentId", "runId" FROM "Message" WHERE id = $1`, [answer]), { parentId: null, runId: null });
   assert.equal((await counts()).Run, 0);
-});
-
-test("file bytes sent as base64 inside JSON are stored unchanged", async () => {
-  const { chatId } = await seedPerson("ann");
-  const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
-
-  const saved = await one(
-    `INSERT INTO "File" (id, "userId", "chatId", name, "mimeType", size, data)
-     SELECT f->>'id', 'ann', $1::int, 'b.bin', 'application/octet-stream', octet_length(decode(f->>'data', 'base64')), decode(f->>'data', 'base64')
-     FROM jsonb_array_elements($2::jsonb) f RETURNING size, data`,
-    [chatId, JSON.stringify([{ id: "f", data: bytes.toString("base64") }])],
-  );
-
-  assert.equal(saved.size, 256);
-  assert.deepEqual(Buffer.from(saved.data), bytes);
 });
 
 test("deletes and clean-up do not have to read whole tables", async () => {

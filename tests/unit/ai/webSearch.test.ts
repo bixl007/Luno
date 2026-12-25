@@ -294,6 +294,15 @@ test("the excerpt respects its budget and keeps the best-scoring lines", () => {
   assert.equal(excerptOf("<html><body></body></html>", "anything"), "");
 });
 
+test("snippets and page lines are cut without leaving half an emoji", () => {
+  const long = `x${"\u{1F600}".repeat(300)}`;
+  const feed = parseBingRss(`<rss><channel><item><title>T</title><link>https://a.com/</link><description>${long}</description></item></channel></rss>`)!;
+
+  assert.match(feed.summary, /x\u{1F600}{109}$/u);
+  assert.ok(feed.summary.isWellFormed());
+  assert.equal(excerptOf(`<body><p>${long}</p></body>`, "x"), `x${"\u{1F600}".repeat(199)}`);
+});
+
 test("the best two web results are opened and their text is added, but never news, wiki or private addresses", async () => {
   const hits = `<html><body>
     <div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fschedule.example%2Findia">India schedule</a><a class="result__snippet">India cricket schedule fixtures</a></div>

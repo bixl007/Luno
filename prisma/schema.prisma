@@ -14,6 +14,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// In the migration because Prisma cannot describe it: a trigger that refuses to delete the shared assistant, luno-ai.
 model User {
   id        String   @id // Remove @default(uuid()) to allow Clerk's id
   username  String?  @unique
@@ -40,7 +41,7 @@ model Chat {
   messages  Message[] @relation("ChatMessages")
   // The last message of the branch on screen
   leaf      Message?  @relation("ChatLeaf", fields: [leafId], references: [id], onDelete: SetNull)
-  leafId    Int?      @unique
+  leafId    Int?
   pinned    Boolean   @default(false)
   isPrivate Boolean   @default(false)
   runs      Run[]
@@ -48,6 +49,7 @@ model Chat {
 
   // Also, in the migration because Prisma cannot describe it: a partial index on updatedAt for private chats
   @@index([userId, updatedAt])
+  @@index([leafId])
 }
 
 model Message {
@@ -70,15 +72,16 @@ model Message {
   runId     String?   @unique
   // [{ title, url }] of the pages an answer used
   sources   Json?
-  leafOf    Chat?     @relation("ChatLeaf")
+  leafOf    Chat[]    @relation("ChatLeaf")
   questionOf Run[]    @relation("RunQuestion")
 
   @@index([chatId])
   @@index([parentId])
 }
 
-/// One reply being made. In the migration because Prisma cannot describe them: the allowed values of status, one
-/// active run (queued, running or waiting) per chat, and an index on leaseUntil for active runs.
+/// One reply being made. In the migration because Prisma cannot describe them: the allowed values of status, that a
+/// running or waiting run has a lease, one active run (queued, running or waiting) per chat, and an index on leaseUntil
+/// for active runs.
 model Run {
   id            String     @id // UUID made by the server
   chat          Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)

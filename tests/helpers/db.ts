@@ -1,3 +1,5 @@
+import { createTestDb } from "./pglite";
+
 type Row = Record<string, any>;
 
 /**
@@ -15,6 +17,7 @@ export function createFakeDb() {
 
   const withMessages = (chat: Row, include?: { messages?: boolean }): Row =>
     include?.messages ? { ...chat, messages: messages.filter((m) => m.chatId === chat.id) } : { ...chat };
+  const failure = (code: string) => Object.assign(new Error("Fake database error"), { name: "PrismaClientKnownRequestError", code });
   const findChat = (id: number) => chats.find((c) => c.id === id);
   const removeWhere = (rows: Row[], matches: (row: Row) => boolean) => {
     for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i])) rows.splice(i, 1);
@@ -25,17 +28,48 @@ export function createFakeDb() {
     removeWhere(chats, matches);
   };
 
+  let postgres: ReturnType<typeof createTestDb> | undefined;
+
   const prisma = {
+    /** Runs SQL that only reads, on a real database that is given these rows first. */
+    $queryRawUnsafe: async (sql: string, ...params: unknown[]) => {
+      const db = await (postgres ??= createTestDb());
+      await db.reset();
+      const people = new Set([...users.keys(), ...chats.map((c) => c.userId), ...messages.map((m) => m.userId)]);
+      await db.query(`INSERT INTO "User" (id, email) SELECT id, id FROM jsonb_array_elements_text($1::jsonb) id`, [JSON.stringify([...people])]);
+      const copy = (table: string, columns: string, rows: Row[]) =>
+        db.query(`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_recordset(NULL::"${table}", $1::jsonb)`, [JSON.stringify(rows)]);
+      await copy("Chat", `id, "userId", title, "createdAt", "updatedAt"`, chats);
+      await copy("Message", `id, "chatId", "userId", role, content, attachments, "createdAt"`, messages);
+      return db.query(sql, params);
+    },
     user: {
       findUnique: async ({ where }: Row) => users.get(where.id) ?? null,
+      findUniqueOrThrow: async ({ where }: Row) => {
+        if (!users.has(where.id)) throw failure("P2025");
+        return users.get(where.id)!;
+      },
       create: async ({ data }: Row) => {
         const row = { createdAt: now(), ...data };
         users.set(data.id, row);
         return row;
       },
+      createMany: async ({ data, skipDuplicates }: Row) => {
+        for (const row of data) {
+          const taken = [...users.values()].some((user) => user.id === row.id || user.email === row.email);
+          if (taken && !skipDuplicates) throw failure("P2002");
+          if (!taken) users.set(row.id, { createdAt: now(), ...row });
+        }
+      },
       upsert: async ({ where, update, create }: Row) => {
         const existing = users.get(where.id);
         const row = existing ? { ...existing, ...update } : { createdAt: now(), ...create };
+        users.set(where.id, row);
+        return row;
+      },
+      update: async ({ where, data }: Row) => {
+        if (!users.has(where.id)) throw failure("P2025");
+        const row = { ...users.get(where.id)!, ...data };
         users.set(where.id, row);
         return row;
       },
