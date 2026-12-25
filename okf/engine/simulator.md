@@ -5,7 +5,7 @@ description: "Runs the real engine through random failures that a seed decides, 
 resource: ../../sim
 tags: [engine, runs, testing, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:21:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:48:33Z }
 ---
 
 The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
@@ -23,7 +23,7 @@ The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/re
 
 `scheduler.ts` owns every wait. A sleep, a statement on its way to the database, its answer and a message to the browser are all items with a time; one item runs, everything that follows from it comes to rest, and the next one is picked. All chance comes from the seed, so **the same seed on the same commit gives the same run**, down to a hash of all that happened and of all rows at the end. The large run does one seed in 100 twice and compares.
 
-In a seed one person asks a question or a few, perhaps from two tabs, perhaps presses Stop or deletes the chat, while things break (`faults.ts` lists every kind). After 8 to 60 simulated seconds the failures stop, every chat is opened again, and all runs have 15 simulated minutes to end.
+In a seed one person asks a question or a few, perhaps from two tabs, perhaps presses Stop or deletes the chat, while things break (`faults.ts` lists every kind). After 8 to 60 simulated seconds the failures stop, every chat is opened again, and all runs have 15 simulated minutes to end. A send that lands in the database after that makes a run nobody watches, so its chat is opened once more.
 
 A process that dies hears nothing more. A frozen one stands still, often just past its lease, and then sends the write it was about to send. A lost connection can leave its statement running in the database, where it lands up to 20 seconds later. Queries, models, tools and `opening()` can also never answer, even when they are told to stop.
 
@@ -66,6 +66,10 @@ Written by the run itself, never by hand. `Results` in `results.ts` is the forma
 | `examples` | The first 20 violations: `seed`, `rule`, `what` |
 | `problems` | Why the run proves nothing; empty when it counts |
 | `notes` | What the run cannot show |
+
+# What it found
+
+* **A deleted chat came back** (seeds 2093 and 3279 of the first 10,000). The connection was lost while the first message of a chat was saved, the statement went on in the database, the repeated send succeeded, and the person deleted the chat. Then the first statement landed. The key that marks a repeated send had been deleted with the chat, so it made the chat, the question and the run a second time.
 
 # What it cannot show
 

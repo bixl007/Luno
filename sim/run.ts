@@ -151,7 +151,10 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
             if (fault === "lands late") {
               post(null, random.int(50, 20_000), `${label}, late`, async () => {
                 faults.count("write lands after its connection was lost");
-                await go().catch((error: Error) => note(`${label}: ${error.message}`));
+                const rows = await go().catch((error: Error) => (note(`${label}: ${error.message}`), []));
+                // A send that lands after every chat was opened again: its run waits for somebody to open the chat, as intended.
+                const late = kind === "create" && now() >= healAt && (rows as { kind: string; run: { id: string } }[])[0];
+                if (late && late.kind === "created") later(random.int(0, 5000), "a chat is opened once more", () => void follow("last", late.run.id));
               });
               // Either the connection drops, or the worker waits until its own patience ends.
               return random.chance(0.5) ? fail("the connection was lost") : undefined;

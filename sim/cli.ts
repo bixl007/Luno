@@ -17,6 +17,7 @@ const NOTES = [
   "The database is PGlite, which has one connection: statements are interleaved in many orders but never run at the same moment. This run says nothing about truly simultaneous writes.",
   "The engine has no tool yet that saves a memory. The simulator adds the memory to the engine's own statement that finishes a step.",
   "The engine cannot yet pause a run for the browser. The simulator puts the run into the waiting state, and the engine has to take it back.",
+  "A run that nobody watches waits until somebody opens its chat. The simulator opens every chat after the failures stop, and once more when a send lands in the database after that.",
 ];
 
 async function child(from: number, seeds: number, jobs: number, job: number) {
