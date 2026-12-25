@@ -77,7 +77,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
       {(recorded || run.standIn) && (
         <p className="text-base leading-relaxed text-muted-foreground">
           {recorded && events[0] && `This is not live. It is the log of a real run from ${new Date(events[0].at).toLocaleDateString("en-GB", { dateStyle: "long" })}, at the speed at which it happened. `}
-          {run.standIn && "No AI is connected, so the text was written in advance. The crash, the log and the recovery are real."}
+          {run.standIn && "No AI wrote this text: it was prepared in advance. The crash, the log and the recovery are real."}
         </p>
       )}
 

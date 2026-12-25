@@ -50,23 +50,29 @@ const standIn = (answer: string): Model => ({
  * epoch, it notes which process has the run and looks whether this worker was told to crash. If so, it notes the time,
  * calls `crash`, and never lets the worker hear or write anything again.
  */
-const crashable = (db: Db, name: string, crash: () => void): Db => ({
-  query: async (sql, params = []) => {
-    const [runId, epoch] = params;
-    if (typeof epoch === "number" && !/^\s*SELECT/.test(sql)) {
-      const [told] = await db.query<{ crash: boolean | null }>(
-        `UPDATE "LabRun" SET workers = workers || jsonb_build_object($2::int::text, $3::text), "crashedAt" = CASE "crashEpoch" WHEN $2::int THEN engine_now() ELSE "crashedAt" END
-         WHERE "runId" = $1::text AND ("crashEpoch" = $2::int OR workers->($2::int::text) IS NULL) RETURNING "crashEpoch" = $2::int AS crash`,
-        [runId, epoch, name],
-      );
-      if (told?.crash) {
-        crash();
-        return new Promise(() => {});
+const crashable = (db: Db, name: string, crash: () => void): Db => {
+  const never = new Promise<never>(() => {});
+  let crashed = false;
+  return {
+    query: async (sql, params = []) => {
+      if (crashed) return never;
+      const [runId, epoch] = params;
+      if (typeof epoch === "number" && !/^\s*SELECT/.test(sql)) {
+        const [told] = await db.query<{ crash: boolean | null }>(
+          `UPDATE "LabRun" SET workers = workers || jsonb_build_object($2::int::text, $3::text), "crashedAt" = CASE "crashEpoch" WHEN $2::int THEN engine_now() ELSE "crashedAt" END
+           WHERE "runId" = $1::text AND ("crashEpoch" = $2::int OR workers->($2::int::text) IS NULL) RETURNING "crashEpoch" = $2::int AS crash`,
+          [runId, epoch, name],
+        );
+        if (told?.crash) {
+          crashed = true;
+          crash();
+          return never;
+        }
       }
-    }
-    return db.query(sql, params);
-  },
-});
+      return db.query(sql, params);
+    },
+  };
+};
 
 /** A name this process gives itself. Process numbers mean nothing on a host with many machines. */
 const names = globalThis as { labProcess?: string };

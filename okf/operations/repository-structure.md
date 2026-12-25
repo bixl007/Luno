@@ -22,7 +22,7 @@ src/
   lib/
     ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
     db/                prisma.ts (client singleton), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
-    engine/            Replies as runs: types, transcript, store. Imports nothing from the other folders
+    engine/            Replies as runs: types, transcript, store, writer, continuation, execute, reader. Imports nothing from the other folders
     http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper, body and id readers for API routes)
     lab/               The Crash Lab: settings, visitors, questions, its runs and its worker
     runs/              What the runs API does around the engine: deps (the engine with this app's database, models and tools), limits, chats (reading), cleanup (work beside the reply)

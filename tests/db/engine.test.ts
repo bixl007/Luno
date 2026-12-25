@@ -40,7 +40,9 @@ test("the engine on a real Postgres", (t) =>
   withMigratedDatabase(async (url) => {
     url.searchParams.set("connection_limit", "12");
     const client = new PrismaClient({ datasourceUrl: url.href });
-    const db: Db = { query: (sql, params = []) => client.$queryRawUnsafe(sql, ...params) };
+    process.env.DATABASE_URL = url.href; // read by the app's client, which this loads
+    const { queriesOf } = await import("@/lib/db/sql");
+    const db = queriesOf(client);
     const start = (runId: string, model: Model, on = db) => execute(runId, depsWith({ db: on, clock }, { model }), { startedAt: clock.now() });
 
     /** The run ended once with the whole answer, and the log says the same. */
@@ -91,6 +93,7 @@ test("the engine on a real Postgres", (t) =>
       await step("connections that the server closes lose nothing", async () => {
         const { id } = await accepted(db);
         const { model } = writes(1500);
+        const from = clock.now();
         const work = start(id, model);
         const admin = new PrismaClient({ datasourceUrl: url.href });
         try {
@@ -103,6 +106,7 @@ test("the engine on a real Postgres", (t) =>
         }
         await work;
         assert.equal((await complete(id)).run.epoch, 1);
+        assert.ok(clock.now() - from < 6000, "nobody has to wait for it");
       });
 
       await step("a write that goes on in the database after its connection was given up is saved once", async () => {

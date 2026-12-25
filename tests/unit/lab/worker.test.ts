@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, mock, test } from "node:test";
 import { claim } from "@/lib/engine/store";
 import { textOf } from "@/lib/engine/transcript";
 import type { Model, RunEvent } from "@/lib/engine/types";
@@ -7,6 +7,7 @@ import type { CrashMode } from "@/lib/lab/config";
 import { STAND_IN_ANSWERS } from "@/lib/lab/questions";
 import { paced, workOnLabRun } from "@/lib/lab/worker";
 import { accepted, addPerson, everything } from "../../helpers/engine";
+import { stream, stubGemini } from "../../helpers/gemini";
 import { createTestDb } from "../../helpers/pglite";
 import { createWorld, NOON } from "../../helpers/world";
 
@@ -25,9 +26,9 @@ beforeEach(async () => {
 });
 after(() => pg.close());
 
-const newRun = async (crashMode: CrashMode) => {
+const newRun = async (crashMode: CrashMode, standIn = true) => {
   const { id } = await accepted(world.db);
-  await world.db.query(`INSERT INTO "LabRun" ("runId", question, "standIn", "crashMode") VALUES ($1, 2, true, $2)`, [id, crashMode]);
+  await world.db.query(`INSERT INTO "LabRun" ("runId", question, "standIn", "crashMode") VALUES ($1, 2, $3, $2)`, [id, crashMode, standIn]);
   return id;
 };
 const work = (id: string, name: string, end: () => void = () => assert.fail("the process was ended")) => workOnLabRun(id, world.clock.now(), { db: world.db, clock: world.clock, name, end });
@@ -74,6 +75,31 @@ for (const mode of ["exit", "halt"] as const) {
     for (const event of events) assert.equal(event.createdAt < crashedAt!, event.epoch === 1);
   });
 }
+
+test("an AI's answer is crashed and continued too: the second call is given the text that was saved", async () => {
+  const key = process.env.BOT_API;
+  process.env.BOT_API = "made-up";
+  const [first, rest] = ["The dough rises because yeast eats sugar and gives off gas. ".repeat(4), "Then the oven sets the bread, and the bubbles stay."];
+  const api = stubGemini({ replies: [stream([{ text: first }], [{ text: "This part is never saved." }]), stream([{ text: rest }])] });
+  try {
+    const id = await newRun("exit", false);
+    const work1 = work(id, "first", () => {});
+    await world.pass(2000);
+    await askForCrash(id);
+    await world.until(work1);
+    const saved = textOf(await eventsOf(id));
+    assert.ok(saved.length > 60 && first.startsWith(saved), saved);
+    await world.pass(8000);
+    await world.until(work(id, "second"));
+    assert.equal(await answerOf(id), saved + rest);
+    assert.ok(JSON.stringify(api.chatCalls().at(-1)).includes(JSON.stringify(saved)));
+    assert.doesNotMatch(JSON.stringify(api.chatCalls()), /web_search"/, "no tools: the questions need none");
+  } finally {
+    mock.restoreAll();
+    if (key === undefined) delete process.env.BOT_API;
+    else process.env.BOT_API = key;
+  }
+});
 
 test("a run that does not belong to the Lab is never touched, whatever it is told", async () => {
   const { id } = await accepted(world.db);
