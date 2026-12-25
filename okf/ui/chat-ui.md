@@ -30,7 +30,8 @@ Sidebar (recent chats, new chat), a slim header (chat title, theme toggle, conte
 * **Context panel:** shows the conversation's title, how many questions were asked, and the **sources** of its replies, as links. They come from `Message.sources`, or from the source list at the end of the text in older messages. Saved sources are also listed under their reply.
 * **States:** skeletons while the chat list and a conversation load, an empty-list message, the welcome screen with prompt suggestions, a line saying what Luno is doing, "Try again" when a conversation cannot be loaded, the number of replies left today when it is 5 or fewer, and error toasts.
 * **Identity:** Clerk's `UserButton` and `useUser`.
-* **Delete my account:** the last section of the settings dialog. It asks first in a `ConfirmDialog` (its buttons are off while the request runs), calls [`DELETE /api/account`](/api/account.md), then signs out to `/`. A failure is shown in the settings dialog.
+* **Download my data:** a link in the last section of the settings dialog to [`GET /api/account/export`](/api/account-export.md). The dialog and `FileNote.tsx`, under the file button, say that settings and files go to the AI services, and link to the [privacy page](/ui/privacy-page.md).
+* **Delete my account:** in the last section of the settings dialog. It asks first in a `ConfirmDialog` (its buttons are off while the request runs), calls [`DELETE /api/account`](/api/account.md), then signs out to `/`. A failure is shown in the settings dialog.
 
 # Following a reply
 

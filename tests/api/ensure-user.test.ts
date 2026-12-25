@@ -61,6 +61,18 @@ test("a Clerk lookup that does not answer is given up after 5 seconds with 503",
   assert.equal(db.users.size, 0);
 });
 
+test("the time limit ends with the lookup", async () => {
+  const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+  const before = timers();
+
+  assert.equal((await savePreferences()).status, 200);
+  clerk.failWith = Object.assign(new Error("fetch failed"), { status: 500 });
+  signInAs("user_2");
+  assert.equal((await savePreferences()).status, 503);
+
+  assert.equal(timers(), before);
+});
+
 test("a person who already has a row is not looked up in Clerk", async () => {
   await db.seedPerson("user_1");
 

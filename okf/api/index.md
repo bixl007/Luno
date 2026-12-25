@@ -7,4 +7,5 @@ All routes live under `src/app/api/`, are wrapped in `route()` from `src/lib/htt
 * [/api/message](message.md) - Read a chat's messages and the reply in progress.
 * [/api/preferences](preferences.md) - Read and save profile and personalisation settings.
 * [/api/account](account.md) - Delete the signed-in user's data and account.
+* [/api/account/export](account-export.md) - Download everything the signed-in user has saved.
 * [/api/webhooks/clerk](clerk-webhook.md) - Mirrors new and deleted Clerk users in the database.

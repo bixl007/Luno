@@ -23,7 +23,7 @@ src/
     db/                prisma.ts (the one client of a process, replaced when the server closed its connections), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
     engine/            Replies as runs: types, transcript, store, writer, continuation, execute, reader. Imports nothing from the other folders
     http/              runFollower.ts (reads a reply's events in the browser), route.ts (wrapper, body and id readers for API routes)
-    runs/              What the runs API does around the engine: deps (the engine with this app's database, models and tools), limits, chats (reading), cleanup (work beside the reply)
+    runs/              What the runs API does around the engine: deps (the engine with this app's database, models and tools), limits, chats (reading), exportData (everything a person saved, as JSON), cleanup (work beside the reply)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
     cutText.ts         Cuts text to a length without splitting an emoji (pure, shared)
     errorSummary.ts    What log lines say about an error: name, code, status (pure, shared)

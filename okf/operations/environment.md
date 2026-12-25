@@ -5,7 +5,7 @@ description: Every environment variable Luno reads, with defaults and what depen
 resource: ../../.env.example
 tags: [config, env, setup]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:05:45Z }
 ---
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
@@ -38,8 +38,8 @@ Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 
 # Database connection
 
-The app's client gets its address from `databaseUrl()` (`src/lib/db/connection.ts`). For a Neon host (`*.neon.tech`) it always sets `sslmode=require&sslaccept=strict`, so the server's certificate and name are checked, and `connect_timeout=15` unless the address has one, because a sleeping Neon database takes a moment to wake. Other hosts are left as they are. Checked on 2026-12-25 with Prisma 6.9 and a local Postgres with its own certificate: `sslmode=require` alone and `sslmode=verify-full` accept any certificate; `sslaccept=strict` refuses an unknown issuer and a wrong name.
+The app's client gets its address from `databaseUrl()` (`src/lib/db/connection.ts`). For a Neon host (`*.neon.tech`) it always sets `sslmode=require&sslaccept=strict`, so the server's certificate and name are checked, and, unless the address has its own, `connect_timeout=15` and `pool_timeout=20`, because a sleeping Neon database takes a moment to wake and a query waits for its connection no longer than `pool_timeout`. Other hosts are left as they are. `sslaccept=strict` is what makes Prisma check.
 
 On Neon, give the app the pooled address (`-pooler` in the host, without `pgbouncer=true`) and run `prisma migrate` with the direct one. The Prisma CLI does not use `databaseUrl()`, so add `sslmode=require&sslaccept=strict` to that address yourself.
 
-`prisma/roles.sql` makes `luno_app`, a role that reads and writes rows and cannot create, change, empty or drop tables. Run it once after `prisma migrate deploy`, as the role that runs the migrations, then give `luno_app` a password and use it in the app's `DATABASE_URL`. Migrations keep the owner's address. Tables added by later migrations are covered.
+`prisma/roles.sql` makes `luno_app`, a role that reads and writes rows and cannot create, change, empty or drop tables. Run it once after `prisma migrate deploy`, as the role that runs the migrations, then give `luno_app` a password and use it in the app's `DATABASE_URL`. Migrations keep the owner's address. Tables added by later migrations are covered. Let the file create the role: a role made in Neon's console can do far more, and the file stops with an error if `luno_app` has rights it should not have. Like every role, `luno_app` can still create temporary tables, which only its own connection sees.

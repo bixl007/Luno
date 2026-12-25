@@ -435,7 +435,7 @@ test("sources are listed under the answer and in the context panel, saved ones a
   ] } });
   await open();
   await click("First");
-  const links = (within: string) => [...document.querySelectorAll(`${within} a`)].map((a) => a.getAttribute("href"));
+  const links = (within: string) => [...document.querySelectorAll(`${within} a`)].filter((a) => !a.closest("form")).map((a) => a.getAttribute("href"));
   assert.deepEqual(links("main"), ["https://old.example/a", "https://new.example/b"]);
   assert.deepEqual(links("aside[aria-label=Context]"), ["https://old.example/a", "https://new.example/b"]);
 });

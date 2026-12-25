@@ -217,6 +217,9 @@ npm run lint
 - /api/account
 	- DELETE: delete the authenticated user's data and Clerk account
 
+- /api/account/export
+	- GET: download the authenticated user's chats, messages, files and settings as one JSON file
+
 ## Common Issues
 
 1. Prisma Client errors after install
