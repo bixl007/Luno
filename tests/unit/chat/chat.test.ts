@@ -796,6 +796,8 @@ test("Python a reply waits for runs once in the page and its result goes back", 
   assert.equal(posts.length, 1);
   assert.deepEqual(posts[0].body, { ok: true, stdout: "ran 1+1", stderr: "", images: ["AQID"] });
   assert.match(talk(), /ran 1\+1/);
+  await emit(end("It is 2."));
+  assert.match(talk(), /ran 1\+1.*It is 2\./, "it stays in view when the answer is finished");
 
   // Read again from the start, as after a refresh: the step waited once and has finished since.
   server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 70, role: "user", content: "Add them up" }], activeRun: { id: "run-2", questionId: 70 }, isPrivate: false } });

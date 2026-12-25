@@ -103,7 +103,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const allowedModels = privacy === undefined ? [] : isPrivate ? privateModels : models;
   const wantedModel = isPrivate ? (privateModel ?? model) : model;
   const chosenModel = allowedModels.some((m) => m.id === wantedModel) ? wantedModel : (allowedModels[0]?.id ?? "auto");
-  const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, activity: reply.activity, live: true }), [reply.text, reply.status, reply.activity]);
+  const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, activity: reply.activity, runId, live: true }), [reply.text, reply.status, reply.activity, runId]);
   /** Whether another version of a question or an answer can be started or shown now. */
   const canBranch = !isReplying && loading === null && privacy !== undefined;
   const visibleMessages = isReplying ? [...messages, liveMessage] : messages;

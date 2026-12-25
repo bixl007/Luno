@@ -69,7 +69,7 @@ const listStyle = "mt-1.5 ml-1.5 space-y-1.5 border-l border-border pl-3.5 text-
 const toggleStyle = "-ml-1 flex max-w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground";
 
 /** What Luno is doing now, which opens to everything it did so far for this answer. */
-export function LiveActivity({ status, activity, results }: { status?: string | null; activity: Activity[]; results: Record<string, PythonOutput> }) {
+export function LiveActivity({ status, activity }: { status?: string | null; activity: Activity[] }) {
   const [isOpen, setIsOpen] = useState(false);
   const line = status && (
     <>
@@ -103,7 +103,6 @@ export function LiveActivity({ status, activity, results }: { status?: string | 
           ))}
         </ul>
       )}
-      {activity.map((a) => results[a.key] && <PythonResult key={a.key} output={results[a.key]} />)}
     </div>
   );
 }
@@ -197,6 +196,12 @@ export function StepList({ run, onRestart }: StepListProps) {
       {run.forkOf && <p className="mt-2 text-xs text-subtle-foreground">Started from the steps of an earlier answer.</p>}
     </>
   );
+}
+
+/** What the Python of an answer printed and drew while this page was open, always in view. */
+export function PythonResults({ runId, results }: { runId?: string | null; results: Record<string, PythonOutput> }) {
+  const own = Object.entries(results).filter(([key]) => runId && key.startsWith(`${runId}/`));
+  return own.map(([key, output]) => <PythonResult key={key} output={output} />);
 }
 
 /** The closed line above a finished answer. Its steps are loaded when it is opened. */

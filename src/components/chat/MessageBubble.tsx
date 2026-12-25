@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import ChatMessage from "./ChatMessage";
 import { hostname, savedSources } from "./sources";
-import { LiveActivity, SavedActivity } from "./Steps";
+import { LiveActivity, PythonResults, SavedActivity } from "./Steps";
 import type { Message, PythonOutput } from "./types";
 
 type MessageBubbleProps = {
@@ -26,7 +26,7 @@ type MessageBubbleProps = {
   onEdit: (message: Message, text: string) => Promise<boolean>;
   onShowBranch: (id: number) => void;
   load: (url: string) => Promise<Response>;
-  /** What the Python of the reply being written printed. */
+  /** What Python printed in this page, by run and step. */
   results: Record<string, PythonOutput>;
 };
 
@@ -162,7 +162,8 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
         <LogoMark className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        {message.live ? <LiveActivity status={content ? null : message.status} activity={message.activity ?? []} results={results} /> : message.runId && <SavedActivity runId={message.runId} load={load} />}
+        {message.live ? <LiveActivity status={content ? null : message.status} activity={message.activity ?? []} /> : message.runId && <SavedActivity runId={message.runId} load={load} />}
+        <PythonResults runId={message.runId} results={results} />
         {(content || !message.live) && (
           <div data-message-index={index}>
             {content ? <ChatMessage message={content} sources={sources} onCopyCode={onCopyCode} /> : <p className="py-1 text-sm text-muted-foreground">Stopped before an answer was written.</p>}
@@ -226,5 +227,5 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
  */
 export const MessageBubble = memo(
   MessageBubbleView,
-  (a, b) => a.message === b.message && a.index === b.index && a.isListening === b.isListening && a.canBranch === b.canBranch && (!b.message.live || a.results === b.results),
+  (a, b) => a.message === b.message && a.index === b.index && a.isListening === b.isListening && a.canBranch === b.canBranch && a.results === b.results,
 );

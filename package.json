@@ -17,6 +17,7 @@
     "test:browser": "tsx --test tests/browser/*.test.ts",
     "test:live": "tsx --env-file-if-exists=.env --test tests/live/*.test.ts",
     "move-messages": "tsx --env-file-if-exists=.env scripts/move-old-messages.ts",
+    "quality": "tsx quality/cli.ts",
     "okf:check": "node scripts/okf-check.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run okf:check"
   },
