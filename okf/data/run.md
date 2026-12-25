@@ -5,10 +5,10 @@ description: "One reply being made, the model and tool calls it consists of, and
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, runs]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:36:25Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
-The tables exist; no route writes them yet.
+Written by the [run store](/engine/store.md) for [/api/runs](/api/runs.md).
 
 # Run
 
@@ -19,7 +19,7 @@ The tables exist; no route writes them yet.
 | `clientKey` | String | UUID the browser makes for each send. Unique with `userId` |
 | `status` | String | `queued` (default), `running`, `waiting`, `done`, `failed` or `stopped`; the database refuses anything else |
 | `epoch` | Int, 0 | Goes up by one each time a worker takes the run |
-| `leaseUntil` | Timestamptz? | The worker's claim ends here unless renewed. For a `waiting` run, the time by which the browser must answer. A `running` or `waiting` run always has one, or no worker could take it over |
+| `leaseUntil` | Timestamptz? | The worker's claim ends here unless renewed. While `queued`, the time from which the run counts as abandoned. For a `waiting` run, the time by which the browser must answer. A `running` or `waiting` run always has one, or no worker could take it over |
 | `takeovers` | Int, 0 | How many times a worker was replaced because its lease ran out |
 | `seq` | Int, 0 | Number of the last event |
 | `stopRequested` | Boolean, false | |

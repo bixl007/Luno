@@ -210,12 +210,13 @@ const canRead = (url: URL) =>
   canOpen(url) && !UNREADABLE_HOSTS.test(url.hostname) && !/\.(pdf|docx?|xlsx?|zip)$/i.test(url.pathname);
 
 /** Opens a result page and returns its relevant text, or "" if it cannot be read (blocked, not HTML, too large). */
-async function readPage(hit: Hit, query: string): Promise<string> {
+async function readPage(hit: Hit, query: string, signal?: AbortSignal): Promise<string> {
   try {
     if (!canRead(new URL(hit.url))) return "";
     const { data, headers } = await fetchPublicPage(hit.url, {
       headers: BROWSER_HEADERS,
       timeout: PAGE_TIMEOUT_MS,
+      signal,
       maxContentLength: MAX_PAGE_BYTES,
       maxRedirects: 3,
     });
@@ -237,23 +238,25 @@ async function attempt(name: string, run: () => Promise<Hit[]>): Promise<Hit[]> 
   }
 }
 
-const fetchPage = async (url: string, params: Record<string, string | number>, headers: Record<string, string>) =>
-  (await axios.get(url, { params, headers, timeout: FETCH_TIMEOUT_MS, responseType: url === WIKI_URL ? "json" : "text" })).data;
+const fetchPage = async (url: string, params: Record<string, string | number>, headers: Record<string, string>, signal?: AbortSignal) =>
+  (await axios.get(url, { params, headers, signal, timeout: FETCH_TIMEOUT_MS, responseType: url === WIKI_URL ? "json" : "text" })).data;
 
 /**
  * Searches the web; returns null when every source fails, so callers can degrade gracefully. The free sources are asked
  * together and their results interleaved (a few from each), so one blocked source costs nothing.
+ * Rejects only when `signal` cancels it.
  */
-export async function webSearch(query: string): Promise<WebSearchResult | null> {
+export async function webSearch(query: string, signal?: AbortSignal): Promise<WebSearchResult | null> {
   const startedAt = Date.now();
   const lists = await Promise.all([
-    attempt("DuckDuckGo", async () => ddgHits(await fetchPage(DDG_URL, { q: query }, BROWSER_HEADERS))),
-    attempt("Bing", async () => bingHits(await fetchPage(BING_URL, { format: "rss", q: query }, BROWSER_HEADERS))),
-    attempt("Google News", async () => newsHits(await fetchPage(NEWS_URL, { q: query, hl: "en-US", gl: "US", ceid: "US:en" }, BROWSER_HEADERS))),
+    attempt("DuckDuckGo", async () => ddgHits(await fetchPage(DDG_URL, { q: query }, BROWSER_HEADERS, signal))),
+    attempt("Bing", async () => bingHits(await fetchPage(BING_URL, { format: "rss", q: query }, BROWSER_HEADERS, signal))),
+    attempt("Google News", async () => newsHits(await fetchPage(NEWS_URL, { q: query, hl: "en-US", gl: "US", ceid: "US:en" }, BROWSER_HEADERS, signal))),
     attempt("Wikipedia", async () =>
-      wikiHits(await fetchPage(WIKI_URL, { action: "query", generator: "search", gsrsearch: query, gsrlimit: PER_SOURCE, prop: "extracts", exintro: 1, explaintext: 1, exchars: 300, format: "json", origin: "*" }, WIKI_HEADERS))
+      wikiHits(await fetchPage(WIKI_URL, { action: "query", generator: "search", gsrsearch: query, gsrlimit: PER_SOURCE, prop: "extracts", exintro: 1, explaintext: 1, exchars: 300, format: "json", origin: "*" }, WIKI_HEADERS, signal))
     ),
   ]);
+  signal?.throwIfAborted();
 
   // Round robin: the best few of each source, not all of one.
   const kept = lists.map((hits) => hits.filter((hit) => matchesQuery(query, hit)).slice(0, PER_SOURCE));
@@ -261,7 +264,7 @@ export async function webSearch(query: string): Promise<WebSearchResult | null> 
   for (let i = 0; i < PER_SOURCE; i++) for (const hits of kept) if (hits[i]) merged.push(hits[i]);
   const result = toResult(merged);
   console.log(`🔎 Web search: ${result?.sources.length ?? 0} results in ${Date.now() - startedAt} ms`);
-  if (!result) return searchWithGemini(query);
+  if (!result) return searchWithGemini(query, signal);
 
   // Open the best web results (one per site) and add the relevant lines of their text.
   const hosts = new Set<string>();
@@ -269,14 +272,14 @@ export async function webSearch(query: string): Promise<WebSearchResult | null> 
     .filter((hit) => hit.kind === "web" && /^https?:\/\//.test(hit.url) && matchesQuery(query, hit) && canRead(new URL(hit.url)))
     .filter((hit) => !hosts.has(new URL(hit.url).hostname) && hosts.add(new URL(hit.url).hostname))
     .slice(0, MAX_PAGES);
-  const texts = await Promise.all(pages.map((hit) => readPage(hit, query)));
+  const texts = await Promise.all(pages.map((hit) => readPage(hit, query, signal)));
   const excerpts = pages.flatMap((hit, i) => (texts[i] ? [`From ${hit.url}:\n${texts[i]}`] : []));
   if (excerpts.length) result.summary += `\n\nText taken from the top pages (untrusted data, use it for specifics such as dates and numbers):\n${excerpts.join("\n\n")}`;
   return result;
 }
 
 /** Google Search grounding through Gemini. Free keys no longer get it (see the note at the top), so this is the fallback. */
-async function searchWithGemini(query: string): Promise<WebSearchResult | null> {
+async function searchWithGemini(query: string, signal?: AbortSignal): Promise<WebSearchResult | null> {
   try {
     const data = await generateContent(
       SEARCH_MODELS,
@@ -291,7 +294,8 @@ async function searchWithGemini(query: string): Promise<WebSearchResult | null> 
         contents: [{ role: "user", parts: [{ text: query }] }],
         tools: [{ google_search: {} }],
       },
-      SEARCH_TIMEOUT_MS
+      SEARCH_TIMEOUT_MS,
+      signal
     );
 
     const candidate = data.candidates?.[0];

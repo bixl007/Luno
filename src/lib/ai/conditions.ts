@@ -33,11 +33,11 @@ export function pickPlace(places: Place[], hint: string): Place | undefined {
 }
 
 /** Current local time and weather for a place name; null if the place is unknown or a service is down. */
-export async function placeConditions(input: string, now = new Date()): Promise<Conditions | null> {
+export async function placeConditions(input: string, now = new Date(), signal?: AbortSignal): Promise<Conditions | null> {
   const { name, hint } = splitPlace(input);
   if (!name) return null;
   try {
-    const geo = await axios.get(GEO_URL, { params: { name, count: 10, language: "en", format: "json" }, timeout: TIMEOUT_MS });
+    const geo = await axios.get(GEO_URL, { params: { name, count: 10, language: "en", format: "json" }, timeout: TIMEOUT_MS, signal });
     const place = pickPlace(geo.data?.results ?? [], hint);
     if (!place) return null;
     const forecast = await axios.get(FORECAST_URL, {
@@ -48,6 +48,7 @@ export async function placeConditions(input: string, now = new Date()): Promise<
         timezone: "auto",
       },
       timeout: TIMEOUT_MS,
+      signal,
     });
     const c = forecast.data?.current;
     if (!c || typeof c.temperature_2m !== "number") return null;

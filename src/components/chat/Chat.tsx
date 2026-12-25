@@ -1,12 +1,12 @@
 "use client";
 
 import { UserButton, useClerk, useUser } from "@clerk/nextjs";
-import { PanelLeft, PanelRight } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
+import { Lock, PanelLeft, PanelRight } from "lucide-react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { MAX_ATTACHMENTS, MAX_TOTAL_BYTES, attachmentMeta, type Attachment } from "@/lib/attachments";
+import { MAX_ATTACHMENTS, MAX_TOTAL_BYTES, attachmentMeta } from "@/lib/attachments";
 import type { ModelOption } from "@/lib/ai/models";
-import { readNdjson } from "@/lib/http/ndjson";
+import type { RunEnd } from "@/lib/http/runFollower";
 import { DEFAULT_PREFERENCES, hueOf, type Preferences } from "@/lib/preferences";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -14,6 +14,7 @@ import { Toaster, notify } from "@/components/ui/Toaster";
 import { cn } from "@/lib/utils";
 import { Composer, type ComposerExtras } from "./Composer";
 import { ContextPanel } from "./ContextPanel";
+import { EMPTY_DRAFT, giveBack, isSameDraft, type Draft } from "./drafts";
 import { EmptyState } from "./EmptyState";
 import { MessageBubble } from "./MessageBubble";
 import { SettingsDialog } from "./SettingsDialog";
@@ -21,8 +22,16 @@ import { Sidebar } from "./Sidebar";
 import type { Chat as ChatType, Message } from "./types";
 import { prepareFile, sizeOf } from "./files";
 import { useMessageActions } from "./useMessageActions";
+import { useRun, useSignedInFetch } from "./useRun";
 
 const MODEL_KEY = "luno.model";
+const SEND_TIMEOUT_MS = 90_000; // long enough for 3 MB of files on a slow phone
+// The Send button turns into Stop, so the second half of a double click must not count as Stop.
+const DOUBLE_CLICK_MS = 600;
+const FEW_REPLIES = 5;
+
+/** Keeps the open chat in the address, so a refresh comes back to it. */
+const rememberChat = (id: number | null) => window.history.replaceState(null, "", id === null ? window.location.pathname : `?chat=${id}`);
 
 const iconButton =
   "grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
@@ -32,25 +41,52 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const { signOut } = useClerk();
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const filesRef = useRef<Attachment[]>([]);
   const [model, setModel] = useState(models[0]?.id ?? "auto");
   const displayName = preferences.nickname || user?.firstName || user?.username;
   const [chats, setChats] = useState<ChatType[]>([]);
   const [chatsLoading, setChatsLoading] = useState(true);
-  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [loading, setLoading] = useState<"loading" | "failed" | null>(null);
   const [selectedChat, setSelectedChat] = useState<ChatType | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ChatType | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
+  // One draft per chat, under its id or "new". Also in a ref: files are read one at a time and sends finish later, so a
+  // closure over state would be stale.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const draftsRef = useRef(drafts);
+  /** The message on its way to the server, until its reply has an id. */
+  const [sending, setSending] = useState<{ isPrivate: boolean } | null>(null);
+  const sendsInFlight = useRef(new Set<string>());
+  /** Sends without a clear answer. The server may have received one all the same, so sending it again uses the same key. */
+  const failedSends = useRef<Record<string, { clientKey: string; draft: Draft }>>({});
+  const [runId, setRunId] = useState<string | null>(null);
+  const [stoppingRun, setStoppingRun] = useState<string | null>(null);
+  const replyStartedAt = useRef(0);
+  const [remaining, setRemaining] = useState<number | null>(null);
+  /** What is on screen. Replaced whenever another chat is opened, so a late answer can tell it is no longer wanted. */
+  const view = useRef<{ chatId: number | null }>({ chatId: null });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isContextPanelOpen, setIsContextPanelOpen] = useState(false);
-  const [isThinking, setIsThinking] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const router = useRouter();
   const { isListening, speak, copyToClipboard, copyCodeToClipboard, exportAsPDF } = useMessageActions();
+  const { signedInFetch, refreshSignIn } = useSignedInFetch();
+  const reply = useRun(runId, refreshSignIn, replyEnded, () => {
+    if (selectedChat) openChat(selectedChat);
+  });
+
+  const isReplying = sending !== null || runId !== null;
+  const draftKey = String(selectedChat?.id ?? "new");
+  const draft = drafts[draftKey] ?? EMPTY_DRAFT;
+  // The list has the latest title; a chat opened from the address is not known before the list is loaded.
+  const chat = selectedChat && (chats.find((c) => c.id === selectedChat.id) ?? selectedChat);
+  const isPrivate = chat ? Boolean(chat.isPrivate) : (sending ?? draft).isPrivate;
+  const privateModels = models.filter((m) => m.provider === "groq");
+  const allowedModels = isPrivate ? privateModels : models;
+  const chosenModel = allowedModels.some((m) => m.id === model) ? model : (allowedModels[0]?.id ?? "auto");
+  const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, live: true }), [reply.text, reply.status]);
+  const visibleMessages = isReplying ? [...messages, liveMessage] : messages;
 
   useEffect(() => {
     if (user) {
@@ -76,24 +112,25 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     }
   }, [models]);
 
+  // After a refresh, carry on with the chat that was open.
   useEffect(() => {
-    if (selectedChat) fetchMessages(selectedChat.id);
-    else setMessages([]);
-  }, [selectedChat]);
+    const id = Number(new URLSearchParams(window.location.search).get("chat"));
+    if (Number.isInteger(id) && id > 0) openChat({ id, title: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens
+  }, []);
 
-  // Show the welcome screen if no chat is selected and no messages
-  const showWelcome = !selectedChat && messages.length === 0;
+  const showWelcome = !selectedChat && !sending;
 
   // Follow the reply only while the reader is at the bottom, and without animation while it streams: a new smooth
   // scroll on every update never finishes, which looks like flicker.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: isThinking ? "auto" : "smooth" });
-  }, [messages, isThinking]);
+    if (el && stickToBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: isReplying ? "auto" : "smooth" });
+  }, [messages, liveMessage, isReplying]);
 
   async function fetchChats() {
     try {
-      const res = await fetch("/api/chat");
+      const res = await signedInFetch("/api/chat");
       if (res.ok) setChats(await res.json());
       else notify.error("Couldn't load your chats");
     } catch {
@@ -102,72 +139,53 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     setChatsLoading(false);
   }
 
-  async function fetchMessages(chatId: number) {
+  /** Shows a chat, and the reply being written in it if there is one. `null` is the screen for a new chat. */
+  async function openChat(next: ChatType | null) {
+    const mine = (view.current = { chatId: next?.id ?? null });
+    rememberChat(mine.chatId);
     stickToBottom.current = true;
-    setMessagesLoading(true);
-    try {
-      const res = await fetch(`/api/message?chatId=${chatId}`);
-      if (res.ok) setMessages(await res.json());
-      else notify.error("Couldn't load this conversation");
-    } catch {
-      notify.error("Couldn't load this conversation");
+    setSelectedChat(next);
+    setMessages([]);
+    setRunId(null);
+    setSending(null);
+    setLoading(next ? "loading" : null);
+    if (!next) return;
+
+    const res = await signedInFetch(`/api/message?chatId=${next.id}`).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => null) : null;
+    if (mine !== view.current) return;
+    if (body) {
+      setMessages(body.messages);
+      setRunId(body.activeRun?.id ?? null);
+      setLoading(null);
+    } else if (res?.status === 404) {
+      setChats((prev) => prev.filter((c) => c.id !== next.id));
+      openChat(null);
+      notify.error("That chat no longer exists.", 3000);
+    } else {
+      setLoading("failed");
     }
-    setMessagesLoading(false);
   }
 
-  // Reads a streamed reply, showing the text in the last (assistant) message as it arrives. Returns the final payload.
-  async function readReply(res: Response) {
-    let text = "";
-    let data: any = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Words can arrive hundreds of times a second; re-rendering the markdown for each one makes the screen flicker, so
-    // the text is shown at most every 80 ms.
-    const show = () => {
-      timer = undefined;
-      const snapshot = text;
-      // Dropping the placeholder id switches the message from the loading dots to the streamed text.
-      setMessages((prev) => [...prev.slice(0, -1), { role: "assistant", content: snapshot }]);
-    };
-    try {
-      await readNdjson(res, (event) => {
-        if (event.type === "status") {
-          setMessages((prev) => [...prev.slice(0, -1), { ...prev[prev.length - 1], status: event.text }]);
-        } else if (event.type === "delta") {
-          text += event.text;
-          timer ??= setTimeout(show, 80);
-        } else if (event.type === "error") {
-          throw new Error(event.message);
-        } else {
-          data = event.data;
-        }
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-    if (!data) throw new Error("The reply ended early");
-    return data;
+  function replyEnded({ message }: RunEnd) {
+    setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
+    setRunId(null);
+    fetchChats(); // its order, and a title made meanwhile
   }
 
-  function showSendError(message = "Failed to send message. Please try again.") {
-    notify.error(message, 3000);
+  function updateDraft(key: string, change: (draft: Draft) => Draft) {
+    draftsRef.current = { ...draftsRef.current, [key]: change(draftsRef.current[key] ?? EMPTY_DRAFT) };
+    setDrafts(draftsRef.current);
   }
-
-  // The API explains refused requests (a bad file, for instance); anything else is a generic failure.
-  async function failureOf(res: Response): Promise<Error> {
-    const body = res.status === 400 ? await res.json().catch(() => null) : null;
-    return new Error(body?.error ?? "Request failed");
-  }
-
-  // The latest list is also kept in a ref: files are read one at a time, so a closure over state would be stale.
-  function updateAttachments(next: Attachment[]) {
-    filesRef.current = next;
-    setAttachments(next);
-  }
+  const setInput = (text: string) => updateDraft(draftKey, (d) => ({ ...d, text }));
 
   async function addFiles(files: File[]) {
+    const mine = view.current;
     for (const file of files) {
       try {
-        const next = [...filesRef.current, await prepareFile(file)];
+        const prepared = await prepareFile(file);
+        const key = String(mine.chatId ?? "new"); // the chat can have been created while the file was read
+        const next = [...(draftsRef.current[key] ?? EMPTY_DRAFT).files, prepared];
         if (next.length > MAX_ATTACHMENTS) {
           notify.error(`You can attach up to ${MAX_ATTACHMENTS} files.`, 3000);
           return;
@@ -176,7 +194,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
           notify.error("Those files are too large together. Keep them under 3 MB.", 3000);
           continue;
         }
-        updateAttachments(next);
+        updateDraft(key, (d) => ({ ...d, files: next }));
       } catch (error: any) {
         notify.error(error.message || "Couldn't read that file.", 3000);
       }
@@ -217,77 +235,104 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   }
 
   const composerExtras: ComposerExtras = {
-    attachments,
+    attachments: draft.files,
     onAttach: addFiles,
-    onRemoveAttachment: (index) => updateAttachments(filesRef.current.filter((_, i) => i !== index)),
-    models,
-    model,
+    onRemoveAttachment: (index) => updateDraft(draftKey, (d) => ({ ...d, files: d.files.filter((_, i) => i !== index) })),
+    models: allowedModels,
+    model: chosenModel,
     onModelChange: changeModel,
     companion: preferences.companion,
-    busy: isThinking,
+    busy: isReplying,
+    onStop: runId ? stopReply : undefined,
+    stopping: stoppingRun !== null && stoppingRun === runId,
+    privacy: !chat && !sending && privateModels.length > 0 ? { isPrivate, onChange: (on) => updateDraft(draftKey, (d) => ({ ...d, isPrivate: on })) } : undefined,
   };
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim() && attachments.length === 0) return;
+    const key = draftKey;
+    const sent = draftsRef.current[key] ?? EMPTY_DRAFT;
+    if (isReplying || loading !== null || sendsInFlight.current.has(key)) return;
+    if (!sent.text.trim() && sent.files.length === 0) return;
 
-    const thinkingMessage = "Luno is thinking...";
+    const mine = view.current;
+    const chatId = mine.chatId ?? undefined;
+    const failed = failedSends.current[key];
+    const clientKey = failed && isSameDraft(failed.draft, sent) ? failed.clientKey : crypto.randomUUID();
+    const question: Message = { content: sent.text, role: "user", ...(sent.files.length ? { attachments: sent.files.map(attachmentMeta) } : {}) };
+    sendsInFlight.current.add(key);
     stickToBottom.current = true;
-    const sentText = input;
-    const sentFiles = attachments;
-    const userMessage: Message = { content: sentText, role: "user", ...(sentFiles.length ? { attachments: sentFiles.map(attachmentMeta) } : {}) };
-    updateAttachments([]);
+    setSending({ isPrivate });
+    setMessages((prev) => [...prev, question]);
+    updateDraft(key, () => EMPTY_DRAFT);
 
-    if (!selectedChat) {
-      setIsThinking(true);
-      // Add a temporary "thinking" message for the first prompt
-      setMessages([userMessage, { content: thinkingMessage, role: "assistant", id: -1 }]);
-      setInput("");
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ firstMessage: sentText, model, attachments: sentFiles }),
-        });
-        if (!res.ok) throw await failureOf(res);
-        const chat = await readReply(res);
-        setChats([chat, ...chats]);
-        setSelectedChat(chat);
-        // Only set the messages returned from the backend (do not add the user message again)
-        setMessages(chat.messages || []);
-      } catch (error: any) {
-        setMessages([]);
-        setInput(sentText);
-        updateAttachments(sentFiles);
-        showSendError(error?.message === "Request failed" ? undefined : error?.message);
-      }
-      setIsThinking(false);
-      return;
-    }
-    // Add a temporary "thinking" message
-    setIsThinking(true);
-    setMessages([...messages, userMessage, { content: thinkingMessage, role: "assistant", id: -1 }]);
-    setInput("");
+    let res: Response | null = null;
+    let body: any = null;
     try {
-      const res = await fetch("/api/message", {
+      res = await signedInFetch("/api/runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId: selectedChat.id, content: sentText, model, attachments: sentFiles }),
+        body: JSON.stringify({ clientKey, chatId, content: sent.text, attachments: sent.files, model: chosenModel, isPrivate: chatId === undefined && sent.isPrivate }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
-      if (!res.ok) throw await failureOf(res);
-      const { assistant } = await readReply(res);
-      setMessages((prev) => [
-        ...prev.slice(0, -1), // Removes the streamed/"thinking" message, leaves the optimistic user message
-        // The 'user' message from the backend is not added here to prevent duplication
-        ...(assistant ? [assistant] : []) // Swap in the saved assistant message
-      ]);
-      fetchChats();
-    } catch (error: any) {
-      // Remove the temp assistant message on error
-      setMessages((prev) => prev.slice(0, -1));
-      showSendError(error?.message === "Request failed" ? undefined : error?.message);
+      body = await res.json();
+    } catch {
+      // No answer, or not one of ours: handled below as a failed send.
     }
-    setIsThinking(false);
+    sendsInFlight.current.delete(key);
+    const isOnScreen = mine === view.current;
+
+    if (!res?.ok || !body?.runId) {
+      // After a refusal nothing was saved under this key; without a clear answer it may have been.
+      if (res && res.status < 500) delete failedSends.current[key];
+      else failedSends.current[key] = { clientKey, draft: sent };
+      updateDraft(key, (now) => giveBack(sent, now));
+      if (isOnScreen) {
+        setMessages((prev) => prev.filter((m) => m !== question));
+        setSending(null);
+      }
+      if (res?.status === 409) {
+        notify.info("Luno is still answering in this chat. Your message is kept in the box.", 4000);
+        if (isOnScreen && selectedChat) openChat(selectedChat);
+      } else {
+        const reason = res?.status === 401 ? "Your sign-in has expired. Please sign in again." : body?.error;
+        notify.error(typeof reason === "string" ? reason : "Failed to send message. Please try again.", 4000);
+      }
+      return;
+    }
+
+    delete failedSends.current[key];
+    if (typeof body.remaining === "number") setRemaining(body.remaining);
+    const sentTo: ChatType = chat ?? { id: body.chatId, title: body.title, isPrivate: sent.isPrivate };
+    if (!chat) setChats((prev) => [sentTo, ...prev.filter((c) => c.id !== sentTo.id)]);
+    if (isOnScreen) {
+      mine.chatId = sentTo.id;
+      rememberChat(sentTo.id);
+      setSelectedChat(sentTo);
+      if (!chat) {
+        // What was typed meanwhile belongs to the chat this has become.
+        const typed = draftsRef.current[key];
+        updateDraft(key, () => EMPTY_DRAFT);
+        updateDraft(String(sentTo.id), () => ({ ...typed, isPrivate: false }));
+      }
+      // A message sent again may be in the conversation already.
+      setMessages((prev) => (prev.some((m) => m.id === body.questionId) ? prev.filter((m) => m !== question) : prev.map((m) => (m === question ? { ...m, id: body.questionId } : m))));
+      setSending(null);
+      setRunId(body.runId);
+      replyStartedAt.current = Date.now();
+    } else if (view.current.chatId === sentTo.id) {
+      openChat(sentTo); // opened again before the send was answered
+    }
+  }
+
+  async function stopReply() {
+    if (!runId || stoppingRun === runId || Date.now() - replyStartedAt.current < DOUBLE_CLICK_MS) return;
+    setStoppingRun(runId);
+    // The reply itself stops with its `end` event.
+    const res = await signedInFetch(`/api/runs/${runId}/stop`, { method: "POST" }).catch(() => null);
+    if (res?.ok || res?.status === 404) return;
+    setStoppingRun(null);
+    notify.error("Couldn't stop the reply. Please try again.", 3000);
   }
 
   async function deleteChat(chatId: number) {
@@ -299,10 +344,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       return;
     }
     setChats((prev) => prev.filter((c) => c.id !== chatId));
-    if (selectedChat?.id === chatId) {
-      setSelectedChat(null);
-      setMessages([]);
-    }
+    if (view.current.chatId === chatId) openChat(null);
     notify.success("Chat deleted");
   }
 
@@ -321,13 +363,12 @@ export default function Chat({ models }: { models: ModelOption[] }) {
         open={isSidebarOpen}
         collapsed={isSidebarCollapsed}
         onNewChat={() => {
-          setSelectedChat(null);
-          setMessages([]);
+          openChat(null);
           router.refresh();
           closeDrawerOnMobile();
         }}
         onSelect={(chat) => {
-          setSelectedChat(chat);
+          openChat(chat);
           closeDrawerOnMobile();
         }}
         onDelete={setPendingDelete}
@@ -354,8 +395,14 @@ export default function Chat({ models }: { models: ModelOption[] }) {
           </button>
           {/* The welcome screen carries the page's h1, so the title is plain text there. */}
           <p role={showWelcome ? undefined : "heading"} aria-level={showWelcome ? undefined : 1} className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-            {selectedChat ? selectedChat.title || "Untitled chat" : "New chat"}
+            {chat ? chat.title || (chatsLoading ? "" : "Untitled chat") : "New chat"}
           </p>
+          {isPrivate && (
+            <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 text-xs font-medium text-brand">
+              <Lock className="size-3" aria-hidden />
+              Private
+            </span>
+          )}
           <ThemeToggle className="hidden sm:inline-flex" />
           <button
             type="button"
@@ -371,7 +418,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
         <main className="relative min-h-0 flex-1">
           {showWelcome ? (
-            <EmptyState name={displayName} input={input} onInputChange={setInput} onSubmit={handleSend} disabled={isThinking} extras={composerExtras} />
+            <EmptyState name={displayName} input={draft.text} onInputChange={setInput} onSubmit={handleSend} disabled={isReplying} extras={composerExtras} />
           ) : (
             <div className="flex h-full flex-col">
               <div
@@ -383,7 +430,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
                 className="scrollbar-quiet flex-1 overflow-y-auto"
               >
                 <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pt-6 pb-8">
-                  {messagesLoading && messages.length === 0 ? (
+                  {loading === "loading" ? (
                     <div className="space-y-8" aria-label="Loading conversation" role="status">
                       <div className="flex justify-end"><div className="h-10 w-2/5 animate-pulse rounded-2xl bg-muted" /></div>
                       <div className="space-y-2.5">
@@ -392,8 +439,15 @@ export default function Chat({ models }: { models: ModelOption[] }) {
                         <div className="h-3.5 w-3/5 animate-pulse rounded bg-muted" />
                       </div>
                     </div>
+                  ) : loading === "failed" ? (
+                    <div className="py-10 text-center text-sm text-muted-foreground" role="alert">
+                      <p>Couldn&apos;t load this conversation.</p>
+                      <button type="button" onClick={() => openChat(selectedChat)} className="mt-2 rounded-lg border border-border-strong bg-card px-3 py-1.5 font-medium text-foreground transition-colors hover:bg-accent">
+                        Try again
+                      </button>
+                    </div>
                   ) : (
-                    messages.map((msg, i) => (
+                    visibleMessages.map((msg, i) => (
                       <MessageBubble
                         key={i}
                         message={msg}
@@ -410,8 +464,13 @@ export default function Chat({ models }: { models: ModelOption[] }) {
               </div>
               <div className="shrink-0 bg-gradient-to-t from-background from-70% to-transparent px-4 pt-2 pb-4">
                 <div className="mx-auto w-full max-w-3xl">
-                  <Composer value={input} onChange={setInput} onSubmit={handleSend} disabled={isThinking} placeholder="Ask a follow-up…" extras={composerExtras} />
-                  <p className="mt-2 text-center text-xs text-subtle-foreground">Luno can make mistakes. Check important information.</p>
+                  {/* The first message of a chat is typed in another box, so the focus is carried over to this one. */}
+                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} />
+                  <p className="mt-2 text-center text-xs text-subtle-foreground">
+                    {isPrivate ? "Deleted 24 hours after its last message. " : ""}
+                    {remaining !== null && remaining <= FEW_REPLIES ? `${remaining} ${remaining === 1 ? "reply" : "replies"} left today. ` : ""}
+                    Luno can make mistakes. Check important information.
+                  </p>
                 </div>
               </div>
             </div>
@@ -419,7 +478,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
         </main>
       </div>
 
-      <ContextPanel open={isContextPanelOpen} chat={selectedChat} messages={messages} onClose={() => setIsContextPanelOpen(false)} />
+      <ContextPanel open={isContextPanelOpen} chat={chat} messages={messages} onClose={() => setIsContextPanelOpen(false)} />
 
       <SettingsDialog open={isSettingsOpen} preferences={preferences} onClose={() => setIsSettingsOpen(false)} onSave={savePreferences} onDeleteAccount={deleteAccount} />
 

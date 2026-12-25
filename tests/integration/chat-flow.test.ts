@@ -1,136 +1,123 @@
-// Drives the real route handlers together, the way the browser does, with the database faked in memory,
-// Clerk faked, and Gemini stubbed. Unit and API tests check pieces; this checks they work as one product.
-import { test, before, beforeEach, afterEach } from "node:test";
+// Drives the real route handlers together, the way the browser does, on a database inside this process with Clerk faked.
+// The worker that writes a reply is played by the test, through the engine's store. Unit and API tests check pieces;
+// this checks they work as one product.
+import { randomUUID } from "node:crypto";
+import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { outage, restoreGemini, stream, stubGemini } from "../helpers/gemini";
-import { deltasOf, mockServerDeps, readEvents, request, signedWebhook } from "../helpers/routes";
+import { claim, finishRun } from "@/lib/engine/store";
+import type { RunEventBody } from "@/lib/engine/types";
+import { request, signedWebhook } from "../helpers/routes";
+import { mockRunServer, withId } from "../helpers/runsApi";
 
-const { db, signInAs } = mockServerDeps();
+const { db, signInAs } = mockRunServer();
 let chats: typeof import("@/app/api/chat/route");
 let messages: typeof import("@/app/api/message/route");
+let runs: typeof import("@/app/api/runs/route");
+let stops: typeof import("@/app/api/runs/[id]/stop/route");
+let events: typeof import("@/app/api/runs/[id]/events/route");
 let webhook: typeof import("@/app/api/webhooks/clerk/route");
 
 before(async () => {
   chats = await import("@/app/api/chat/route");
   messages = await import("@/app/api/message/route");
+  runs = await import("@/app/api/runs/route");
+  stops = await import("@/app/api/runs/[id]/stop/route");
+  events = await import("@/app/api/runs/[id]/events/route");
   webhook = await import("@/app/api/webhooks/clerk/route");
 });
-beforeEach(() => {
-  db.reset();
+beforeEach(async () => {
+  await db.reset();
   signInAs(null);
 });
-afterEach(restoreGemini);
+after(() => db.close());
 
-async function signUp(id: string, email: string) {
-  const res = await webhook.POST(signedWebhook({ type: "user.created", data: { id, email_addresses: [{ email_address: email }] } }));
+async function signUp(id: string) {
+  const res = await webhook.POST(signedWebhook({ type: "user.created", data: { id, email_addresses: [{ email_address: `${id}@example.com` }] } }));
   assert.equal(res.status, 200);
 }
-
+const send = (content: string, more: object = {}) => runs.POST(request("POST", "/api/runs", { clientKey: randomUUID(), content, ...more }));
+const sent = async (content: string, more?: object) => {
+  const res = await send(content, more);
+  assert.equal(res.status, 201);
+  return (await res.json()) as { runId: string; chatId: number; questionId: number };
+};
 const sidebar = async () => (await (await chats.GET(request("GET", "/api/chat"))).json()) as { id: number; title: string }[];
-const history = async (chatId: number) =>
-  (await (await messages.GET(request("GET", `/api/message?chatId=${chatId}`))).json()) as { role: string; content: string }[];
-
-async function finish(res: Response) {
-  const events = await readEvents(res);
-  const last = events.at(-1);
-  assert.equal(last?.type, "done");
-  return { events, data: (last as { data: any }).data };
+const read = (chatId: number) => messages.GET(request("GET", `/api/message?chatId=${chatId}`));
+const opened = async (chatId: number) => {
+  const { messages: all, activeRun } = await (await read(chatId)).json();
+  return { said: all.map((m: { role: string; content: string }) => [m.role, m.content]), activeRun };
+};
+/** Writes the answer of a run and ends it, as a worker does. */
+async function answer(runId: string, text: string, status: "done" | "failed" = "done") {
+  const { epoch, seq } = (await claim(db, runId))!;
+  const written: Exclude<RunEventBody, { type: "end" }>[] = [{ type: "text", data: { step: 0, text } }];
+  assert.ok(await finishRun(db, { runId, epoch, seq }, { status, content: text, sources: [], events: written }));
 }
 
 test("a new user signs up, chats with Luno across two messages, and deletes the chat", async () => {
-  const api = stubGemini({
-    replies: [
-      stream([{ text: "Spring is lovely " }], [{ text: "in Kyoto." }]),
-      stream([{ text: "Book " }], [{ text: "early." }]),
-    ],
-    title: '"Kyoto Spring Trip."',
-  });
-
-  // Sign up through the webhook, then sign in.
-  await signUp("user_a", "a@example.com");
+  await signUp("user_a");
   signInAs("user_a");
   assert.deepEqual(await sidebar(), []);
 
-  // First message: a new chat is created and its reply streams in.
-  const first = await finish(await chats.POST(request("POST", "/api/chat", { firstMessage: "When should I visit Japan?" })));
-  assert.deepEqual(deltasOf(first.events), ["Spring is lovely ", "in Kyoto."]);
-  const chatId: number = first.data.id;
+  // The question is saved and the chat is in the sidebar before the reply is written.
+  const first = await sent("When should I visit Japan?");
+  const { chatId } = first;
+  assert.deepEqual(await sidebar(), [{ id: chatId, title: "When should I visit Japan?", isPrivate: false }]);
+  assert.deepEqual(await opened(chatId), { said: [["user", "When should I visit Japan?"]], activeRun: { id: first.runId, questionId: first.questionId } });
 
-  // The sidebar shows the generated title, not the raw message.
-  assert.deepEqual(await sidebar(), [{ id: chatId, title: "Kyoto Spring Trip" }]);
+  // Until it is written the chat takes no other message.
+  const refused = await send("Hello?", { chatId });
+  assert.equal(refused.status, 409);
+  assert.equal((await refused.json()).runId, first.runId);
 
-  // Follow-up: the model is given the first exchange as history.
-  const second = await finish(await messages.POST(request("POST", "/api/message", { chatId, content: "Should I book ahead?" })));
-  assert.equal(second.data.assistant.content, "Book early.");
-  const followUpPrompt = api.chatCalls()[1].body.contents[0].parts[0].text;
-  assert.match(followUpPrompt, /User: When should I visit Japan\?\nAI: Spring is lovely in Kyoto\./);
-  assert.match(followUpPrompt, /New message from the user:\nShould I book ahead\?/);
+  await answer(first.runId, "Spring is lovely in Kyoto.");
+  const second = await sent("Should I book ahead?", { chatId });
+  await answer(second.runId, "Book early.");
 
-  // The whole conversation reads back in order, and exactly one title call was made.
-  assert.deepEqual(
-    (await history(chatId)).map((m) => [m.role, m.content]),
-    [
+  assert.deepEqual(await opened(chatId), {
+    said: [
       ["user", "When should I visit Japan?"],
       ["assistant", "Spring is lovely in Kyoto."],
       ["user", "Should I book ahead?"],
       ["assistant", "Book early."],
-    ]
-  );
-  assert.equal(api.titleCalls().length, 1, "a follow-up message does not regenerate the title");
+    ],
+    activeRun: null,
+  });
 
-  // Deleting the chat removes it and its messages.
   const del = await chats.DELETE(request("DELETE", `/api/chat?chatId=${chatId}`));
   assert.deepEqual(await del.json(), { success: true });
   assert.deepEqual(await sidebar(), []);
-  assert.deepEqual(await history(chatId), []);
+  assert.equal((await read(chatId)).status, 404);
+  assert.equal((await events.GET(request("GET", `/api/runs/${second.runId}/events`), withId(second.runId))).status, 404);
 });
 
-test("users only see their own chats", async () => {
-  stubGemini({ replies: [stream([{ text: "A." }]), stream([{ text: "B." }])], title: "Shared Topic" });
-  await signUp("user_a", "a@example.com");
-  await signUp("user_b", "b@example.com");
-
+test("users only see, continue, follow, stop and delete their own chats", async () => {
+  await signUp("user_a");
+  await signUp("user_b");
   signInAs("user_a");
-  const a = await finish(await chats.POST(request("POST", "/api/chat", { firstMessage: "from A" })));
+  const { chatId, runId } = await sent("from A");
   signInAs("user_b");
-  await finish(await chats.POST(request("POST", "/api/chat", { firstMessage: "from B" })));
+  await sent("from B");
 
   assert.equal((await sidebar()).length, 1);
-  const deleteOthers = await chats.DELETE(request("DELETE", `/api/chat?chatId=${a.data.id}`));
-  assert.equal(deleteOthers.status, 404);
+  assert.equal((await read(chatId)).status, 404);
+  assert.equal((await send("into A's chat", { chatId })).status, 404);
+  assert.equal((await events.GET(request("GET", `/api/runs/${runId}/events`), withId(runId))).status, 404);
+  assert.equal((await stops.POST(request("POST", `/api/runs/${runId}/stop`), withId(runId))).status, 404);
+  assert.equal((await chats.DELETE(request("DELETE", `/api/chat?chatId=${chatId}`))).status, 404);
+
   signInAs("user_a");
-  assert.equal((await sidebar()).length, 1, "user A's chat survived user B's delete attempt");
+  assert.deepEqual((await opened(chatId)).said, [["user", "from A"]]);
 });
 
-test("a time-sensitive question is searched, cited and still keeps history clean", async () => {
-  const api = stubGemini({ replies: [stream([{ text: "28°C and clear." }]), stream([{ text: "Same as today." }])] });
-  await signUp("user_a", "a@example.com");
+test("the conversation goes on after a reply that failed", async () => {
+  await signUp("user_a");
   signInAs("user_a");
 
-  const first = await finish(await chats.POST(request("POST", "/api/chat", { firstMessage: "What's the news today in Delhi?" })));
-  const reply = first.data.messages.find((m: any) => m.role === "assistant").content;
+  const first = await sent("hello");
+  await answer(first.runId, "The AI models are temporarily overloaded.", "failed");
+  const second = await sent("hello again", { chatId: first.chatId });
+  await answer(second.runId, "Back online.");
 
-  assert.equal(api.searchCalls().length, 1);
-  assert.match(reply, /28°C and clear\.\n\n---\n\*\*Sources\*\*\n- \[a\.com\]/);
-
-  await finish(await messages.POST(request("POST", "/api/message", { chatId: first.data.id, content: "and tomorrow?" })));
-  const followUpPrompt = api.chatCalls()[1].body.contents[0].parts[0].text;
-  assert.ok(followUpPrompt.includes("AI: 28°C and clear."));
-  assert.ok(!followUpPrompt.includes("Sources"), "citations are not fed back to the model as history");
-});
-
-test("the conversation survives a model outage and recovers on the next message", async () => {
-  stubGemini({
-    replies: [...outage(503), stream([{ text: "Back online." }])],
-    title: "Greeting",
-  });
-  await signUp("user_a", "a@example.com");
-  signInAs("user_a");
-
-  const first = await finish(await chats.POST(request("POST", "/api/chat", { firstMessage: "hello" })));
-  assert.match(first.data.messages.at(-1).content, /overloaded/, "the outage is shown as a friendly message");
-
-  const second = await finish(await messages.POST(request("POST", "/api/message", { chatId: first.data.id, content: "hello again" })));
-  assert.equal(second.data.assistant.content, "Back online.");
-  assert.equal((await history(first.data.id)).length, 4);
+  assert.deepEqual((await opened(first.chatId)).said.map(([, text]: string[]) => text), ["hello", "The AI models are temporarily overloaded.", "hello again", "Back online."]);
 });

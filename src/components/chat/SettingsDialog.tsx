@@ -178,7 +178,8 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
           </button>
         </header>
 
-        <div className="scrollbar-quiet space-y-8 overflow-y-auto px-6 py-5">
+        {/* `relative` keeps the hidden radio inputs in this box; otherwise focusing one scrolls the whole dialog. */}
+        <div className="scrollbar-quiet relative space-y-8 overflow-y-auto px-6 py-5">
           <Section title="About you">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="What should Luno call you?">

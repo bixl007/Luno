@@ -20,7 +20,7 @@ const SERVICES = [
     name: "Google Gemini",
     role: "AI",
     gets: "The same as Groq. It also gets the first message of every new chat that is not private, to write the chat's title, even when another AI answers, and your search words when the other search services find nothing. PDFs and HEIC photos are only read by Gemini.",
-    does: "Luno uses the free version. Google may use what it receives to improve its products, and people at Google may read it. Google asks you not to send it anything sensitive or personal.",
+    does: "Luno uses the free version. Google may use what it receives to improve its products, and people who check its quality may read it. Google asks you not to send it anything sensitive or personal.",
   },
   {
     name: "OpenRouter",
@@ -44,7 +44,7 @@ const SERVICES = [
     name: "Clerk",
     role: "Sign-in",
     gets: "Your email address, your name if you give it, how you sign in, and when.",
-    does: "It keeps your sign-in and checks that it is you.",
+    does: "It keeps your sign-in and checks that it is you. It may use another company, Cloudflare, to check that you are not a robot.",
   },
   {
     name: "Neon",
@@ -99,7 +99,7 @@ export default function PrivacyPage() {
             <li>How many answers you asked for each day, to share the free service fairly.</li>
           </List>
           <p>
-            This stays until you delete it. Your browser also remembers a few choices on your own device, such as the theme, the AI you
+            Your chats and settings stay until you delete them, and the daily counts until you delete your account. Your browser also remembers a few choices on your own device, such as the theme, the AI you
             picked and the reading voice. Luno has no advertising and no visitor tracking.
           </p>
         </Section>
@@ -126,7 +126,7 @@ export default function PrivacyPage() {
         </Section>
 
         <Section title="Private chat">
-          <p>You can make a chat private when you start it. Then:</p>
+          <p>You can make a new chat private with the Private button in the message box. Then:</p>
           <List>
             <li>Only one AI service, Groq, is used. If Groq is not available, Luno tells you and sends your message to nobody else.</li>
             <li>There is no web search, no weather lookup and no title written by AI.</li>
@@ -141,11 +141,11 @@ export default function PrivacyPage() {
         <Section title="Download or delete your data">
           <List>
             <li>
-              <span className="text-foreground">Download:</span> open Settings and choose Download my data. You get one file with your account details,
+              <span className="text-foreground">Download:</span> open Personalise, at the bottom of the chat list, and choose Download my data. You get one file with your account details,
               settings, chats, messages and files. The notes on how each answer was made and the daily counts are not in it.
             </li>
             <li><span className="text-foreground">Delete a chat:</span> its messages, files and notes are deleted with it.</li>
-            <li><span className="text-foreground">Delete everything:</span> open Settings and choose Delete my account. Your sign-in is deleted too.</li>
+            <li><span className="text-foreground">Delete everything:</span> open Personalise and choose Delete my account. Your sign-in is deleted too.</li>
           </List>
           <p>
             Deleted data can still be recovered from the database&rsquo;s history for up to 6 hours. After that it is gone from Luno. Luno cannot take

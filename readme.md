@@ -5,7 +5,9 @@ It provides:
 
 - User authentication (sign in / sign up)
 - Persistent chat history per user, deleted together with the account from Settings
-- Streaming AI responses via Gemini, with automatic live web search for questions about today's or recent facts
+- Replies that survive a refresh, a lost connection or a server crash, with a Stop button
+- Private chats: answered by Groq only, without web search, deleted 24 hours after the last message
+- AI replies via Gemini and optional free Groq and OpenRouter models, with automatic live web search for questions about today's or recent facts
 - Automatic failover to other free Gemini models when the main one is overloaded
 - A calm, minimal chat UI with light, dark and system themes
 - Clerk webhook sync to keep user records in your database
@@ -22,7 +24,7 @@ It provides:
 
 - src/app: routes only (App Router pages and API routes)
 - src/components: chat/ (dashboard UI), landing/ (home page), auth/, theme/, brand/ and ui/ (shared pieces)
-- src/lib: ai/ (Gemini transport, prompt, reply loop, titles, web search), db/ (Prisma client), http/ (streaming format)
+- src/lib: ai/ (models, prompt, history, tools, titles, web search), engine/ and runs/ (replies as runs in the database), db/ (Prisma client), http/ (route wrapper, event reader)
 - tests: unit/, api/, integration/, db/ and live/ tests, plus shared helpers
 - prisma: Prisma schema and migrations
 - okf: knowledge bundle (see below)
@@ -108,6 +110,14 @@ GEMINI_SEARCH_MODEL="gemini-2.5-flash-lite"
 GROQ_API_KEY=""
 OPENROUTER_API_KEY=""
 
+# Limits, all optional. Days are UTC days, 0 turns something off.
+# Replies and research answers a day for one person, and research answers a day for everyone together
+# DAILY_REPLIES="20"
+# DAILY_RESEARCH="1"
+# DAILY_RESEARCH_TOTAL="6"
+# Megabytes of files one person can keep
+# FILE_STORAGE_MB="20"
+
 # Clerk (Frontend + Backend)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_xxxxxxxxx"
 CLERK_SECRET_KEY="sk_test_xxxxxxxxx"
@@ -192,8 +202,13 @@ npm run lint
 	- POST: create chat; with a first message the reply is streamed as newline-delimited JSON events (status, delta, done, error)
 	- DELETE: delete chat by chatId
 
+- /api/runs
+	- POST: save a message and start its reply; answers at once with the run's id
+	- GET /api/runs/:id/events: the reply as Server-Sent Events, can be resumed
+	- POST /api/runs/:id/stop: stop the reply, keeping what was written
+
 - /api/message
-	- GET: list messages for a chat
+	- GET: the messages of a chat and the reply in progress
 	- POST: add message; the AI response is streamed as newline-delimited JSON events (status, delta, done, error)
 
 - /api/webhooks/clerk

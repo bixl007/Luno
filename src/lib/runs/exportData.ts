@@ -1,9 +1,9 @@
 import type { Db } from "@/lib/engine/types";
 import { errorSummary } from "@/lib/errorSummary";
 import { readPreferences } from "@/lib/preferences";
+import { EXPIRED } from "./chats";
 
-// 24 hours after its last message a private chat is never shown again, even if it has not been deleted yet.
-const VISIBLE = `c."userId" = $1::text AND NOT (c."isPrivate" AND c."updatedAt" <= engine_now() AT TIME ZONE 'UTC' - interval '24 hours')`;
+const VISIBLE = `c."userId" = $1::text AND NOT ${EXPIRED}`;
 
 const PERSON = `SELECT email, username, preferences, "createdAt" AT TIME ZONE 'UTC' AS "createdAt" FROM "User" WHERE id = $1::text`;
 const MEMORIES = `SELECT id, text, "createdAt" FROM "Memory" WHERE "userId" = $1::text ORDER BY id`;

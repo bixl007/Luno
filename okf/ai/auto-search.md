@@ -5,10 +5,10 @@ description: A rule-based check that searches the web before the model answers w
 resource: ../../src/lib/ai/needsSearch.ts
 tags: [search, heuristic, freshness]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 ---
 
-`needsFreshData(prompt)` in `src/lib/ai/needsSearch.ts` decides, with regular expressions and no model call, whether a prompt needs live data. If so, [the reply loop](/ai/reply-loop.md) runs [web search](/ai/web-search.md) with the user's prompt as the query and hands the results to the model in the same request.
+`needsFreshData(prompt)` in `src/lib/ai/needsSearch.ts` decides, with regular expressions and no model call, whether a prompt needs live data. If so, the run opens with a [web search](/ai/web-search.md) for the user's prompt, and the results go to the model with the question ([models in a run](/ai/run-model.md)). A private chat searches nothing.
 
 # What triggers it
 

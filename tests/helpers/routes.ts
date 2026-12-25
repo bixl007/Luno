@@ -1,16 +1,15 @@
 import { mock } from "node:test";
 import { NextRequest } from "next/server";
 import { Webhook } from "svix";
-import { readNdjson, type StreamEvent } from "../../src/lib/http/ndjson";
 import { createFakeDb } from "./db";
 
 export const WEBHOOK_SECRET = `whsec_${Buffer.from("test-secret-key-0123456789").toString("base64")}`;
 
 /**
  * Replaces Clerk and the Prisma client with fakes. Call it at the top of a route test file, before importing the route:
- * module mocks only affect modules loaded afterwards.
+ * module mocks only affect modules loaded afterwards. `prisma` replaces the in-memory client.
  */
-export function mockServerDeps() {
+export function mockServerDeps(prisma?: object) {
   process.env.CLERK_WEBHOOK_SECRET = WEBHOOK_SECRET;
   const db = createFakeDb();
   const session = { userId: null as string | null };
@@ -30,7 +29,7 @@ export function mockServerDeps() {
     },
   };
   mock.module("@clerk/nextjs/server", { exports: { getAuth: () => ({ userId: session.userId }), clerkClient: async () => ({ users }) } });
-  mock.module("../../src/lib/db/prisma", { exports: { default: db.prisma } });
+  mock.module("../../src/lib/db/prisma", { exports: { default: prisma ?? db.prisma } });
   return {
     db,
     /** Clerk accounts deleted so far. */
@@ -65,13 +64,3 @@ export function signedWebhook(event: object, headers: Record<string, string> = {
     ...headers,
   });
 }
-
-/** Reads every event of a streamed response. */
-export async function readEvents(res: Response): Promise<StreamEvent[]> {
-  const events: StreamEvent[] = [];
-  await readNdjson(res, (event) => events.push(event));
-  return events;
-}
-
-/** Text of every `delta` event, in order. */
-export const deltasOf = (events: StreamEvent[]) => events.flatMap((e) => (e.type === "delta" ? [e.text] : []));

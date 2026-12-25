@@ -1,3 +1,5 @@
+import { createTestDb } from "./pglite";
+
 type Row = Record<string, any>;
 
 /**
@@ -26,7 +28,21 @@ export function createFakeDb() {
     removeWhere(chats, matches);
   };
 
+  let postgres: ReturnType<typeof createTestDb> | undefined;
+
   const prisma = {
+    /** Runs SQL that only reads, on a real database that is given these rows first. */
+    $queryRawUnsafe: async (sql: string, ...params: unknown[]) => {
+      const db = await (postgres ??= createTestDb());
+      await db.reset();
+      const people = new Set([...users.keys(), ...chats.map((c) => c.userId), ...messages.map((m) => m.userId)]);
+      await db.query(`INSERT INTO "User" (id, email) SELECT id, id FROM jsonb_array_elements_text($1::jsonb) id`, [JSON.stringify([...people])]);
+      const copy = (table: string, columns: string, rows: Row[]) =>
+        db.query(`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_recordset(NULL::"${table}", $1::jsonb)`, [JSON.stringify(rows)]);
+      await copy("Chat", `id, "userId", title, "createdAt", "updatedAt"`, chats);
+      await copy("Message", `id, "chatId", "userId", role, content, attachments, "createdAt"`, messages);
+      return db.query(sql, params);
+    },
     user: {
       findUnique: async ({ where }: Row) => users.get(where.id) ?? null,
       findUniqueOrThrow: async ({ where }: Row) => {
@@ -64,11 +80,6 @@ export function createFakeDb() {
       },
     },
     chat: {
-      findMany: async ({ where, orderBy }: Row) => {
-        const rows = chats.filter((c) => c.userId === where.userId);
-        if (orderBy?.updatedAt === "desc") rows.sort((a, b) => b.updatedAt - a.updatedAt);
-        return rows.map(({ id, title }) => ({ id, title }));
-      },
       findUnique: async ({ where, include }: Row) => {
         const chat = findChat(where.id);
         return chat ? withMessages(chat, include) : null;
@@ -96,11 +107,6 @@ export function createFakeDb() {
         const row = { id: messageSeq++, createdAt: now(), ...data };
         messages.push(row);
         return row;
-      },
-      findMany: async ({ where, orderBy }: Row) => {
-        const rows = messages.filter((m) => m.chatId === where.chatId);
-        if (orderBy?.createdAt === "asc") rows.sort((a, b) => a.createdAt - b.createdAt);
-        return rows;
       },
     },
   };

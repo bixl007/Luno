@@ -3,34 +3,8 @@
 import { ExternalLink, Globe, X } from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
+import { hostname, sourcesIn } from "./sources";
 import type { Chat, Message } from "./types";
-
-type Source = { title: string; url: string };
-
-// Matches the list reply.ts appends after a web search: "---\n**Sources**\n- [title](url)".
-const SOURCES_MARKER = "**Sources**\n";
-
-function sourcesIn(messages: Message[]): Source[] {
-  const found: Source[] = [];
-  for (const m of messages) {
-    if (m.role === "user") continue;
-    const content = m.content || m.text || "";
-    const at = content.lastIndexOf(SOURCES_MARKER);
-    if (at === -1) continue;
-    for (const match of content.slice(at).matchAll(/^- \[(.+?)\]\((https?:\/\/[^\s)]+)\)/gm)) {
-      if (!found.some((s) => s.url === match[2])) found.push({ title: match[1], url: match[2] });
-    }
-  }
-  return found;
-}
-
-function hostname(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
 
 type ContextPanelProps = {
   open: boolean;
