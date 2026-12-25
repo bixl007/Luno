@@ -1,6 +1,6 @@
 # The three prompts
 
-These are the only instructions given to the AI tool that makes the chatbot in `start/` survive crashes. They were written down before anyone built anything, and are given one at a time, word for word.
+These are the requests given to the AI tool that makes the chatbot in `start/` survive crashes. They were written down before anyone built anything, and are given one at a time, word for word. What else the tool saw is in the [README](README.md#how-it-was-kept-fair).
 
 ## Prompt 1
 

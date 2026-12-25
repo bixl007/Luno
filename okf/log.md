@@ -1,7 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
-* **Creation**: Added the challenge's rival (`challenge/rival/`), the first measured result and its explanation (`challenge/README.md`): under seven failures the rival did as well as Luno. See [repository structure](/operations/repository-structure.md).
+* **Creation**: Added the challenge's rival (`challenge/rival/`), the first measured result and its explanation (`challenge/README.md`): under six failures the rival did as well as Luno. See [repository structure](/operations/repository-structure.md).
 * **Creation**: Added the challenge's comparison in `challenge/run/`: real servers of each system on a local Postgres, one model for all, and the same seeded failures. Nothing is measured yet.
 * **Creation**: Added `challenge/`: the three prompts, and `challenge/start/`, the small ordinary chatbot they are about. It is separate from the app and its tests run in CI's database job. See [repository structure](/operations/repository-structure.md).
 * **Update**: The [chat interface](/ui/chat-ui.md) shows what Luno did for an answer, citations with the lines it read, versions of questions and answers, restarting from a step, Research, and Python that runs in the page.

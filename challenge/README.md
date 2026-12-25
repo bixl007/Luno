@@ -10,7 +10,7 @@ Can an AI coding tool make a chatbot survive crashes in three prompts, and does 
 
 ## The result
 
-**The rival did as well as Luno.** Neither lost, repeated or left unfinished a single reply in these failures, and in both the open page recovered by itself. The rival's median pause was shorter than Luno's after both crashes (7.7 and 7.4 seconds against 8.1 and 9.1), because it waits 5 seconds before another server takes over and Luno waits 8. It was also a little shorter for a frozen server and a lost connection, and the rival's text came in smaller gaps when nothing went wrong. Luno's worst pause after a page refresh was shorter (0.5 against 0.9). It also handled two failures the prompts never named: a frozen server, and the same message arriving twice. The ordinary chatbot lost every reply whose server was killed, and answered twice when a message arrived twice.
+**The rival did as well as Luno.** Neither lost, repeated or left unfinished a single reply in these failures, and in both the open page recovered by itself. The rival's median pause was shorter than Luno's after both crashes (7.7 and 7.4 seconds against 8.1 and 9.1), because it waits 5 seconds before another server takes over and Luno waits 8. It was also a little shorter for a frozen server and a lost connection, and the rival's text came in smaller gaps when nothing went wrong. Luno's worst pause after a page refresh was shorter (0.5 against 0.9). The rival also handled two failures the prompts never named: a frozen server, and the same message arriving twice. The ordinary chatbot lost every reply whose server was killed, and answered twice when a message arrived twice.
 
 Measured on 2026-12-25 with Luno at commit `112fda0`, runner at commit `7f4f4bf`, seed 1, 10 replies for each failure and system. All numbers, including every single reply, are in [`results/2026-12-25T1507.json`](results/2026-12-25T1507.json).
 
@@ -62,7 +62,8 @@ How to read it:
 ## How it was kept fair
 
 * The prompts were committed before anything was built, and the failures, the judge and the way each system is driven before anyone who wrote them had looked at the rival. Nothing was changed afterwards. A short trial with 2 replies each came before the published run and is not part of it.
-* The rival's agent got `start/` and the prompts one at a time, in a folder and a database of its own. Its code is published unedited. This repository's `CLAUDE.md` may have been loaded into its context by itself; it was told not to use it.
+* The rival's agent got `start/` and the prompts one at a time, in a folder and a database of its own. Its code is published unedited. The agent was Claude Opus 5.6 in Claude Code, the same model that wrote most of Luno.
+* **It was not perfectly shut off from Luno.** Besides the prompts it got practical notes (its folder, its database, no other network requests, decide for itself). The tool also loaded this repository's `CLAUDE.md`, which does not describe the engine, the titles of five recent commits, two of which mention a crashed worker or a run engine, and messages about progress from Luno's owner, none of which describe the design. It was told not to use anything about Luno, and it opened no file outside its own folder. We cannot rule out that this helped it a little.
 * All three ran at the same time on the same machine, with the same seeds, the same model and the same judge, which is plain code that knows the right text.
 * The people who made Luno also wrote the ordinary chatbot, the failures and the runner.
 
@@ -72,6 +73,7 @@ How to read it:
 * **How well a real model continues.** Our model goes on from the exact character. That is the best case for Luno, which depends on it.
 * **Rare bugs.** With 10 replies, no failure seen still allows a real failure rate of up to about 26 % (95 % confidence). The pauses are from one laptop.
 * **Other failures**: a database that fails, crashes again and again, several questions in one chat, files, or web search.
+* **Replies that use tools.** The replies here are plain text. The measured commit of Luno had a bug that this comparison could not see and our crash simulator found: a reply could fail when the model asked for Python and another tool in the same turn. It was fixed afterwards.
 * **Hosting.** Everything ran as normal servers on one machine. The rival looks for cut-off replies from a loop in a server that is always on; how it would do on a host that starts functions per request was not tried. Neither was Luno on its real host here.
 * **The whole Luno app.** Sign-in was a stand-in, and sending, opening and Stop are a copy of what the page does. [run/README.md](run/README.md) says exactly what was replaced.
 * **What another AI tool, or the same one on another day, would build.** This is one attempt.
