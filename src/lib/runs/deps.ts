@@ -1,16 +1,12 @@
 // The engine put together with this app's database, models and tools.
+import { setTimeout as wait } from "node:timers/promises";
 import { describeFailure, createModel, maxToolRounds } from "@/lib/ai/model";
 import { createOpening, tools } from "@/lib/ai/tools";
 import { db } from "@/lib/db/sql";
-import type { EngineDeps, RunEvent } from "@/lib/engine/types";
+import { execute } from "@/lib/engine/execute";
+import { followRun } from "@/lib/engine/reader";
+import type { EngineDeps } from "@/lib/engine/types";
 import { errorSummary } from "@/lib/errorSummary";
-import { setTimeout as wait } from "node:timers/promises";
-
-// Replaced by the engine's own functions when they are merged.
-type Execute = (runId: string, deps: EngineDeps, options: { startedAt: number }) => Promise<void>;
-type FollowRun = (runId: string, after: number, deps: EngineDeps, options: { signal: AbortSignal; onClaimable: () => void }) => AsyncGenerator<RunEvent>;
-const execute: Execute = async () => { throw new Error("The engine is not here yet"); };
-const followRun: FollowRun = async function* () { throw new Error("The engine is not here yet"); };
 
 const deps: EngineDeps = {
   db,
@@ -32,4 +28,4 @@ export async function work(runId: string, startedAt: number): Promise<void> {
 }
 
 /** The events of a run after number `after`, as they are written. */
-export const follow = (runId: string, after: number, options: Parameters<FollowRun>[3]) => followRun(runId, after, deps, options);
+export const follow = (runId: string, after: number, options: Parameters<typeof followRun>[3]) => followRun(runId, after, deps, options);

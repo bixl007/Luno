@@ -8,7 +8,7 @@ import { ensureUser } from "@/lib/db/ensureUser";
 import { db } from "@/lib/db/sql";
 import { createRun, type Limits } from "@/lib/engine/store";
 import { readBody, readId, route } from "@/lib/http/route";
-import { isUuid } from "@/lib/runs/chats";
+import { findRun, isUuid } from "@/lib/runs/chats";
 import { nameChat, resume, tidyUp } from "@/lib/runs/cleanup";
 import { work } from "@/lib/runs/deps";
 import { readLimits } from "@/lib/runs/limits";
@@ -44,8 +44,7 @@ export const POST = route(async (req) => {
   const limits = readLimits();
   const send = {
     runId: randomUUID(), clientKey, userId, chatId, title: fallbackTitle(topic), isPrivate, content, model: pickModel(model)?.id, mode, limits,
-    // Postgres refuses base64 without its padding, which the check above lets through.
-    files: parsed.attachments.map((file) => ({ ...file, id: randomUUID(), data: Buffer.from(file.data, "base64").toString("base64") })),
+    files: parsed.attachments.map((file) => ({ ...file, id: randomUUID() })),
   };
   let result = await createRun(db, send);
   if (result.kind === "noUser") {
@@ -71,6 +70,8 @@ export const POST = route(async (req) => {
   }
 
   const { kind, run, chat, remaining } = result;
+  // The store finds a repeated send in any chat, also in a private one that must no longer be shown.
+  if (kind === "existing" && !(await findRun(run.id, userId))) return refuse(404, "Chat not found");
   if (kind === "existing") after(() => resume(run.id, startedAt));
   else {
     after(() => Promise.all([work(run.id, startedAt), tidyUp(startedAt), chatId === undefined && !run.input.isPrivate && nameChat(chat.id, topic)]));

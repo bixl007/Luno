@@ -101,6 +101,7 @@ test("bad input is answered 400 and nothing is saved", async () => {
     { chatId: "abc" }, { chatId: 0 }, { chatId: 1.5 }, { chatId: 2 ** 31 }, { chatId: "" },
     { mode: "fast" }, { isPrivate: "yes" }, { isPrivate: 0 },
     { attachments: "x" }, { attachments: [{ name: "a.zip", mimeType: "application/zip", data: "AAAA" }] },
+    ...["YQ", "SGVsbG8", "YQ=", "=", "Y Q="].map((data) => ({ attachments: [{ name: "a.txt", mimeType: "text/plain", data }] })),
   ];
   for (const body of bodies) {
     const res = await post(body);
@@ -200,11 +201,6 @@ test("files are stored until the person's space is full", async () => {
   assert.equal(await count("Run"), 1);
 });
 
-test("a file whose base64 lacks its padding is stored too", async () => {
-  await sent({ attachments: [{ name: "a.txt", mimeType: "text/plain", data: "SGVsbG8" }] });
-  assert.equal(Buffer.from((await one(`SELECT data FROM "File"`)).data).toString(), "Hello");
-});
-
 test("only a model from the list is remembered", async () => {
   const known = await sent({ model: "gemini-3.8-flash" });
   const unknown = await sent({ model: MARKER });
@@ -296,6 +292,22 @@ test("an abandoned run of a private chat past its time is not continued", async 
 
   assert.deepEqual(worked.map((w) => w.runId), [runId]);
   assert.ok(await one(`SELECT 1 AS here FROM "Run" WHERE id = $1`, [lost.runId]), "the clean-up had not reached it");
+});
+
+test("repeating the send of a private chat past its time neither finds nor renews it", async () => {
+  const clientKey = randomUUID();
+  const { chatId, runId } = await sent({ clientKey, isPrivate: true, content: MARKER });
+  left.length = 0;
+  await expireLease(runId);
+  await age(chatId, "25 hours");
+  const rows = await everything(db);
+
+  const res = await post({ clientKey });
+  assert.equal(res.status, 404);
+  assert.ok(!(await res.text()).includes(MARKER));
+  await background();
+  assert.deepEqual(worked, []);
+  assert.deepEqual(await everything(db), rows);
 });
 
 test("a send deletes private chats 24 hours after their last message, and no others", async () => {
