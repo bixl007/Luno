@@ -64,6 +64,8 @@ export const POST = route(async (req) => {
   if (branch && "status" in branch) return refuse(branch.status, branch.error, branch.runId ? { runId: branch.runId } : {});
   const chatId = branch?.chatId ?? optionalId(body.chatId);
   if (chatId === null) return refuse(400, "Invalid chat id");
+  const parentId = optionalId(body.parentId);
+  if (parentId === null) return refuse(400, "Invalid message id");
   const parsed = parseAttachments(body.attachments);
   if ("error" in parsed) return refuse(400, parsed.error);
   const topic = content.trim() || parsed.attachments.map((file) => file.name).join(", ");
@@ -79,6 +81,7 @@ export const POST = route(async (req) => {
 
   const limits = readLimits();
   const send: Send = {
+    parentId, // a branch decides this itself
     ...branch,
     runId: randomUUID(), clientKey, userId, chatId, title: fallbackTitle(topic), isPrivate, content: branch?.content ?? content, model: pickModel(body.model ?? branch?.model)?.id, mode, limits,
     files: parsed.attachments.map((file) => ({ ...file, id: randomUUID() })),

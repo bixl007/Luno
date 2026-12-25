@@ -20,6 +20,8 @@ Then open http://localhost:4000/lab. No account and no AI key are needed: withou
 | Two servers, one killed in the middle of an answer | next text after 8.6 seconds |
 | The same with eight people at once | all eight answers whole |
 | 172 runs with real worker processes killed, frozen or cut off | nothing lost or repeated |
+| Crash simulator, run on GitHub's servers: 10,000 random scenarios with 5,684 takeovers | no rule broken, after two bugs it found were fixed |
+| The simulator's rules on 340 runs with real processes, 19 killed and 19 frozen | no rule broken |
 
 What these numbers do not show is under [Honest limits](#honest-limits).
 
@@ -50,7 +52,7 @@ The code is in `src/lib/engine/`: `store.ts` holds the SQL, one statement for ea
 * **One command:** the Crash Lab above. Its code is in `src/lib/lab/`.
 * **Tests that kill real processes:** [killed-process.test.ts](tests/db/killed-process.test.ts) and [lab-crash.test.ts](tests/db/lab-crash.test.ts). Run them with `TEST_DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/postgres" npm run test:db`. The user must be allowed to create databases; each test makes its own and drops it.
 * **Every single step:** [crash.test.ts](tests/unit/engine/crash.test.ts) breaks the worker at each of its database calls. It is part of `npm test` and needs no database.
-* **A crash simulator** runs the real engine through random failures: processes that die or freeze, answers that get lost, writes that land late. A seed decides everything, so a failure can be replayed. It found two real bugs: a deleted chat could come back when a late write landed, and a reply could fail when the AI asked for Python and another tool in the same turn. Both are fixed. The simulator's numbers are shown on the Crash Lab page once a complete run on the fixed code is in, and not here.
+* **A crash simulator** runs the real engine through random failures: processes that die or freeze, answers that get lost, writes that land late. A seed decides everything, so a failure can be replayed. It found two real bugs: a deleted chat could come back when a late write landed, and a reply could fail when the AI asked for Python and another tool in the same turn. Both are fixed. After that a complete run broke none of its six rules, and the simulator noticed all 13 bugs that we planted to test it. The results are the files that the runs wrote: [sim-results.json](src/data/sim-results.json) and, with real processes, [sim-real-results.json](src/data/sim-real-results.json). In the simulator statements never run at the same moment; only the smaller run with real processes tests that.
 
 ## Could an AI tool build this in three prompts?
 
@@ -60,7 +62,7 @@ One difference we read in the code and did not measure: after a crash the three-
 
 ## Honest limits
 
-* **Not tested:** this version on Vercel or Neon, with real AI models, or with real users. All numbers above come from a laptop with stand-in text. Some of the runs used earlier builds of the same engine and were not repeated after the last changes.
+* **Not tested:** this version on Vercel or Neon, with real AI models, or with real users. All numbers above come from a laptop, or from GitHub's servers for the simulator, with stand-in text. Some of the runs used earlier builds of the same engine and were not repeated after the last changes.
 * **A crash is noticeable.** The answer pauses for about 8 seconds, because the claim has to run out first.
 * **The model may stumble.** Saved text is never lost or saved twice, but an AI that is asked to go on in the middle of a sentence can repeat a phrase. If it starts again from the beginning, that part is written anew.
 * **Somebody has to come back.** An abandoned answer goes on when its chat is open or when anyone sends the next message. There is no background scheduler.
@@ -146,6 +148,7 @@ Open http://localhost:3000. While you change the schema, use `npx prisma migrate
 | `npm test` | Unit, API and integration tests, offline and without keys |
 | `npm run test:db` | Database tests; needs `TEST_DATABASE_URL`, a Postgres on `localhost` or `127.0.0.1` |
 | `npm run sim`, `npm run sim:replay -- 42`, `npm run sim:bugs` | The [crash simulator](okf/engine/simulator.md): many seeds (`-- --seeds 10000 --jobs 3`), one seed with everything that happened in it, and the deliberate bugs |
+| `npm run sim:real` | The simulator's rules with real processes that are killed and frozen; needs `TEST_DATABASE_URL` |
 | `npm run test:live` | Tests against the real Gemini API; they use up free quota |
 | `npm run lab` | The Crash Lab on this machine; needs `LAB_DATABASE_URL` |
 | `npm run move-messages` | Only for [going live](okf/operations/go-live.md): counts the messages from before runs, and moves them with `-- --yes` |

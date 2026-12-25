@@ -2,15 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { Activity } from "@/lib/http/runFollower";
+import { toBase64 } from "./pythonOutput";
 import type { PythonOutput } from "./types";
 
-function toBase64(bytes: Uint8Array) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-export const resultKey = (runId: string | null | undefined, step?: number) => `${runId}/${step}`;
+export const resultKey = (runId: string | null | undefined, step?: number | "") => `${runId}/${step}`;
 
 /** Steps whose result this tab has sent, so that none is run twice. */
 const answered = new Set<string>();

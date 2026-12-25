@@ -168,3 +168,13 @@ test("two runs have their own frame and token, and one cannot answer for the oth
   a.tell({ ...result, stdout: "a" });
   assert.equal((await first).stdout, "a");
 });
+
+test("characters the database cannot store are taken out of the texts, so the result can be sent", async () => {
+  const run = runPython("1");
+  const { tell } = open();
+  tell({ type: "running" });
+  tell({ ...result, stdout: "a\0b", stderr: "c\ud83dd", error: "e\0\ude00f" });
+
+  const { stdout, stderr, error } = await run;
+  assert.deepEqual([stdout, stderr, error], ["ab", "c\ufffdd", "e\ufffdf"]);
+});

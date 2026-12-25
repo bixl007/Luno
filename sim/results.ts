@@ -42,7 +42,7 @@ export const emptyTotal = (kinds: readonly string[] = FAULTS): Total => ({
   replayed: 0, different: 0, examples: [], checked: RULES.map(() => 0), broken: RULES.map(() => 0),
 });
 
-type One = Pick<Total, "runs" | "endings" | "resets" | "takeovers" | "checked"> & { seed: number; statements: number; faults: Partial<Record<FaultKind | string, number>>; violations: Violation[] };
+export type One = Pick<Total, "runs" | "endings" | "resets" | "takeovers" | "checked"> & { seed: number; statements: number; faults: Partial<Record<FaultKind | string, number>>; violations: Violation[] };
 export function addSeed(total: Total, one: One) {
   total.seeds++;
   for (const key of ["runs", "statements", "resets", "takeovers"] as const) total[key] += one[key];

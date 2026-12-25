@@ -26,17 +26,20 @@ function isPng(image: unknown): image is Uint8Array<ArrayBuffer> {
   return view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a && pixels > 0 && pixels <= MAX_PIXELS;
 }
 
+/** Without what the database cannot store: null characters, and halves of surrogate pairs become "\ufffd". */
+const clean = (text: string) => text.toWellFormed().replaceAll("\0", "");
+
 /** The result in a message, cut to size, or null when it does not have the right shape. */
-function readResult({ ok, stdout, stderr, images, error }: Record<string, unknown>): Omit<PythonResult, "seconds"> | null {
+export function readResult({ ok, stdout, stderr, images, error }: Record<string, unknown>): Omit<PythonResult, "seconds"> | null {
   if (typeof ok !== "boolean" || typeof stdout !== "string" || typeof stderr !== "string" || !Array.isArray(images)) return null;
   if (error !== undefined && typeof error !== "string") return null;
   let left = PYTHON_LIMITS.imageBytes;
   return {
     ok,
-    stdout: cutText(stdout, PYTHON_LIMITS.text),
-    stderr: cutText(stderr, PYTHON_LIMITS.text),
+    stdout: cutText(clean(stdout), PYTHON_LIMITS.text),
+    stderr: cutText(clean(stderr), PYTHON_LIMITS.text),
     images: images.filter((image) => isPng(image) && image.byteLength <= left && (left -= image.byteLength, true)).slice(0, PYTHON_LIMITS.images),
-    ...(error !== undefined && { error: error.slice(-PYTHON_LIMITS.error).replace(/^[\uDC00-\uDFFF]/, "") }), // the end names the mistake
+    ...(error !== undefined && { error: clean(error.slice(-PYTHON_LIMITS.error)) }), // the end names the mistake
   };
 }
 

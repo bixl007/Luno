@@ -4,18 +4,21 @@ import { Check, ChevronRight, Loader2, RotateCcw, TriangleAlert } from "lucide-r
 import { useEffect, useState } from "react";
 import type { Activity } from "@/lib/http/runFollower";
 import { cn } from "@/lib/utils";
+import { checkSaved } from "./pythonOutput";
 import type { PythonOutput, RunSteps, Step, StepChange } from "./types";
+import { resultKey } from "./usePython";
 
 type Load = (url: string) => Promise<Response>;
 
-/** The steps of a finished answer; `undefined` while loading, `null` when they could not be loaded. */
+/** The steps of a finished answer, their Python output checked; `undefined` while loading, `null` when they could not be loaded. */
 export function useSteps(runId: string | null, load: Load): RunSteps | null | undefined {
   const [loaded, setLoaded] = useState<{ runId: string; steps: RunSteps | null } | null>(null);
   useEffect(() => {
     if (!runId) return;
     let isWanted = true;
     load(`/api/runs/${runId}/steps`)
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? (res.json() as Promise<RunSteps>) : null))
+      .then((run) => run && { ...run, steps: run.steps.map((step) => (step.output ? { ...step, output: checkSaved(step.output) } : step)) })
       .catch(() => null)
       .then((steps) => isWanted && setLoaded({ runId, steps }));
     return () => {
@@ -111,12 +114,14 @@ type StepListProps = {
   run: RunSteps;
   /** Given where an answer can be started again from one of its steps. */
   onRestart?: (step: number, change?: StepChange) => void;
+  /** The Python output is shown elsewhere beside this list. */
+  withoutOutput?: boolean;
 };
 
 const small = "rounded-md px-1.5 py-0.5 text-xs text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground";
 
 /** `next` is the step after this one, from which an answer without one of this step's pages starts. */
-function StepItem({ step, next, onRestart }: { step: Step; next?: number; onRestart?: StepListProps["onRestart"] }) {
+function StepItem({ step, next, onRestart, withoutOutput }: { step: Step; next?: number } & Omit<StepListProps, "run">) {
   const [query, setQuery] = useState<string | null>(null);
   return (
     <li className="flex gap-2">
@@ -143,7 +148,7 @@ function StepItem({ step, next, onRestart }: { step: Step; next?: number; onRest
             ))}
           </ul>
         )}
-        {(step.code || step.output) && <PythonResult code={step.code} output={step.output} />}
+        {(step.code || step.output) && <PythonResult code={step.code} output={withoutOutput ? undefined : step.output} />}
         {onRestart && query === null && (
           <div className="mt-0.5 -ml-1.5 flex flex-wrap">
             <button type="button" className={cn(small, "flex items-center gap-1")} onClick={() => onRestart(step.index)}>
@@ -184,12 +189,12 @@ function StepItem({ step, next, onRestart }: { step: Step; next?: number; onRest
   );
 }
 
-export function StepList({ run, onRestart }: StepListProps) {
+export function StepList({ run, onRestart, withoutOutput }: StepListProps) {
   return (
     <>
       <ul className={listStyle}>
         {run.steps.map((step, i) => (
-          <StepItem key={step.index} step={step} next={run.steps[i + 1]?.index} onRestart={onRestart} />
+          <StepItem key={step.index} step={step} next={run.steps[i + 1]?.index} onRestart={onRestart} withoutOutput={withoutOutput} />
         ))}
       </ul>
       {run.takeovers > 0 && <p className="mt-2 text-xs text-subtle-foreground">Another server took over {times(run.takeovers)}.</p>}
@@ -198,23 +203,42 @@ export function StepList({ run, onRestart }: StepListProps) {
   );
 }
 
-/** What the Python of an answer printed and drew while this page was open, always in view. */
-export function PythonResults({ runId, results }: { runId?: string | null; results: Record<string, PythonOutput> }) {
-  const own = Object.entries(results).filter(([key]) => runId && key.startsWith(`${runId}/`));
-  return own.map(([key, output]) => <PythonResult key={key} output={output} />);
+type PythonResultsProps = {
+  runId?: string | null;
+  /** From this visit, by `resultKey`. */
+  results: Record<string, PythonOutput>;
+  /** The saved steps, once they are loaded. */
+  run?: RunSteps | null;
+};
+
+/** What the Python of an answer printed and drew, each step once, whether it ran in this visit or is saved. */
+export function PythonResults({ runId, results, run }: PythonResultsProps) {
+  const outputs = new Map(run?.steps.flatMap((step) => (step.output ? [[step.index, step.output] as const] : [])));
+  for (const [key, output] of Object.entries(results)) {
+    if (runId && key.startsWith(resultKey(runId, ""))) outputs.set(Number(key.slice(resultKey(runId, "").length)), output);
+  }
+  return [...outputs].sort(([a], [b]) => a - b).map(([step, output]) => <PythonResult key={step} output={output} />);
 }
 
-/** The closed line above a finished answer. Its steps are loaded when it is opened. */
-export function SavedActivity({ runId, load }: { runId: string; load: Load }) {
+type SavedActivityProps = Pick<PythonResultsProps, "results"> & { runId: string; ranPython?: boolean; load: Load };
+
+/** The closed line above a finished answer and its Python output. The steps are loaded when one of the two needs them. */
+export function SavedActivity({ runId, ranPython, results, load }: SavedActivityProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const run = useSteps(isOpen ? runId : null, load);
+  const run = useSteps(isOpen || ranPython ? runId : null, load);
   return (
     <div className="mb-1">
       <button type="button" className={toggleStyle} aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
         <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", isOpen && "rotate-90")} aria-hidden />
         {isOpen && run ? `${summaryOf(run)} · ${seconds(run.seconds)}` : "How Luno answered"}
       </button>
-      {isOpen && (run ? <StepList run={run} /> : <p className={listStyle} role="status">{run === null ? "The steps couldn't be loaded." : "Loading…"}</p>)}
+      {isOpen && run && <StepList run={run} withoutOutput />}
+      {!run && (isOpen || (ranPython && run === null)) && (
+        <p className={listStyle} role="status">
+          {run === null ? "The steps couldn't be loaded." : "Loading…"}
+        </p>
+      )}
+      <PythonResults runId={runId} results={results} run={run} />
     </div>
   );
 }
