@@ -47,10 +47,12 @@ export type Send = {
   mode: RunInput["mode"];
   /** `id` is a UUID made by the server, `data` is base64. */
   files: { id: string; name: string; mimeType: string; data: string }[];
-  /** Another answer to this question of the chat, with its files. `content` and `files` are not used. */
+  /** Another answer to this question of the chat; `content` is not used. */
   questionId?: number;
-  /** The new question stands beside this one of the chat: after the same message, and with its files. */
-  editOf?: number;
+  /** The new question comes after this message of the chat, instead of after the last one. Null: it is another first question. */
+  parentId?: number | null;
+  /** Files stored with an earlier question of the same chat, to use again. They are not stored or counted twice. */
+  fileIds?: string[];
   /** Finished steps of the run `forkOf` in the same chat, from the first to `forkStep`. The new run goes on after them. */
   steps?: StepRow[];
   forkOf?: string;
