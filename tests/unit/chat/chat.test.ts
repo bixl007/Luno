@@ -808,3 +808,52 @@ test("Python a reply waits for runs once in the page and its result goes back", 
   await later(400);
   assert.equal(calls.filter((c) => c.url === "/api/runs/run-2/steps/3").length, 0);
 });
+
+/** The start of a PNG of this size: all that is looked at. */
+const png = (width: number, height: number) => {
+  const bytes = Buffer.alloc(33);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return bytes.toString("base64");
+};
+const pictures = () => [...document.querySelectorAll<HTMLImageElement>("main img[alt^=Chart]")].map((img) => img.getAttribute("src")!.split(",")[1]);
+
+test("after a refresh a saved chart is in the answer itself, once also when the steps are open, and checked like a fresh one", async () => {
+  const [good, huge] = [png(2, 2), png(100_000, 100_000)];
+  server["GET /api/message"] = () => ({ status: 200, body: { isPrivate: false, activeRun: null, messages: [
+    { id: 1, role: "user", content: "Draw it" }, { id: 2, role: "assistant", content: "Here it is.", runId: "run-7", ranPython: true },
+    { id: 3, role: "user", content: "Thanks" }, { id: 4, role: "assistant", content: "Any time.", runId: "run-8", ranPython: false },
+  ] } });
+  server["GET /api/runs/run-7/steps"] = () => ({ status: 200, body: { status: "done", seconds: 3, takeovers: 0, forkOf: null, steps: [
+    { index: 1, kind: "tool", name: "run_python", label: "Running Python", state: "finished", seconds: 2, code: "draw()", output: { stdout: "printed", stderr: "", images: [good, huge, "not a picture"] } },
+  ] } });
+  await open();
+  await click("First");
+  assert.deepEqual(pictures(), [good]);
+  assert.equal(count("printed"), 1);
+  assert.equal(calls.filter((c) => c.url.endsWith("/steps")).length, 1, "steps are loaded only for the answer that ran Python");
+
+  await click("How Luno answered");
+  assert.match(talk(), /Ran Python once/);
+  assert.deepEqual(pictures(), [good]);
+  assert.equal(count("printed"), 1);
+});
+
+test("output made in this visit is shown once when the steps are opened", async () => {
+  server["POST /api/runs"] = () => ({ status: 201, body: { runId: "run-5", chatId: 7, questionId: 70, title: "New one", remaining: 19 } });
+  server["POST /api/runs/run-5/steps/3"] = () => ({ status: 200, body: {} });
+  server["GET /api/runs/run-5/steps"] = () => ({ status: 200, body: { status: "done", seconds: 3, takeovers: 0, forkOf: null, steps: [
+    { index: 3, kind: "tool", name: "run_python", label: "Running Python", state: "finished", seconds: 2, code: "3+3", output: { stdout: "ran 3+3", stderr: "", images: [] } },
+  ] } });
+  await open();
+  await type("Add them up");
+  await click("Send message");
+  await emit({ type: "step", data: { step: 3, kind: "tool", name: "run_python", label: "Running Python", state: "waiting", input: { code: "3+3" } } });
+  await later(400);
+  await emit(end("It is 6.", { runId: "run-5" }));
+  assert.equal(count("ran 3+3"), 1);
+  await click("How Luno answered");
+  assert.match(talk(), /Ran Python once/);
+  assert.equal(count("ran 3+3"), 1);
+});

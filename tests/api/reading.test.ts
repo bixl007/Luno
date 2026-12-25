@@ -46,10 +46,23 @@ test("an opened chat holds its messages and no active run", async () => {
 
   assert.equal(body.activeRun, null);
   assert.deepEqual(body.messages[1], {
-    id: message.id, role: "assistant", content: "Re: Hi", createdAt: body.messages[1].createdAt, parentId: run.questionId, runId: run.id, sources: [{ title: "A", url: "https://a.com" }], attachments: null, siblings: [message.id],
+    id: message.id, role: "assistant", content: "Re: Hi", createdAt: body.messages[1].createdAt, parentId: run.questionId, runId: run.id, sources: [{ title: "A", url: "https://a.com" }], attachments: null, siblings: [message.id], ranPython: false,
   });
   assert.equal(Date.parse(body.messages[1].createdAt), Date.parse(message.createdAt));
   assert.equal(body.messages[0].role, "user");
+});
+
+test("an answer whose Python printed or drew something says so", async () => {
+  const { run } = await reply("Hi");
+  const says = async () => (await (await open(run.chatId)).json()).messages[1].ranPython;
+  const step = (index: number, name: string, output: object) =>
+    db.query(`INSERT INTO "RunStep" ("runId", index, kind, name, input, output, epoch) VALUES ($1, $2, 'tool', $3, '{}', $4::jsonb, 1)`, [run.id, index, name, JSON.stringify(output)]);
+
+  await step(0, "web_search", { result: { stdout: "x" } });
+  await step(1, "run_python", { result: { error: "The code could not be run." }, failed: true });
+  assert.equal(await says(), false);
+  await step(2, "run_python", { result: { ok: true, stdout: "", stderr: "", images: 1 }, images: ["iVBORw0KGgo="] });
+  assert.equal(await says(), true);
 });
 
 test("a reply in progress is named, and its question is shown", async () => {

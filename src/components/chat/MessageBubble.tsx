@@ -162,8 +162,14 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
         <LogoMark className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        {message.live ? <LiveActivity status={content ? null : message.status} activity={message.activity ?? []} /> : message.runId && <SavedActivity runId={message.runId} load={load} />}
-        <PythonResults runId={message.runId} results={results} />
+        {message.live ? (
+          <>
+            <LiveActivity status={content ? null : message.status} activity={message.activity ?? []} />
+            <PythonResults runId={message.runId} results={results} />
+          </>
+        ) : (
+          message.runId && <SavedActivity runId={message.runId} ranPython={message.ranPython} results={results} load={load} />
+        )}
         {(content || !message.live) && (
           <div data-message-index={index}>
             {content ? <ChatMessage message={content} sources={sources} onCopyCode={onCopyCode} /> : <p className="py-1 text-sm text-muted-foreground">Stopped before an answer was written.</p>}

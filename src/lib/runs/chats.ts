@@ -17,6 +17,8 @@ export type ChatMessage = {
   attachments: AttachmentMeta[] | null;
   /** The ids of the messages that take this one's place on other branches, in order, with its own among them. */
   siblings: number[];
+  /** Whether Python that ran for this answer left output, which is with the steps of its run. */
+  ranPython: boolean;
 };
 export type OpenedChat = { isPrivate: boolean; messages: ChatMessage[]; activeRun: { id: string; questionId: number } | null };
 
@@ -76,6 +78,7 @@ export async function openChat(chatId: number, userId: string): Promise<OpenedCh
        COALESCE((
          SELECT jsonb_agg(jsonb_build_object('id', m.id, 'role', m.role, 'content', m.content, 'createdAt', m."createdAt" AT TIME ZONE 'UTC',
            'parentId', m."parentId", 'runId', m."runId", 'sources', m.sources, 'attachments', m.attachments,
+           'ranPython', EXISTS (SELECT 1 FROM "RunStep" s WHERE s."runId" = m."runId" AND s.name = 'run_python' AND s.output->'result'->'stdout' IS NOT NULL),
            'siblings', CASE WHEN m."parentId" IS NULL AND ${isOld("m")} AND m.id > (SELECT min(id) FROM "Message" WHERE "chatId" = chat.id) THEN jsonb_build_array(m.id) ELSE (
              SELECT jsonb_agg(s.id ORDER BY s.id) FROM "Message" s WHERE s."chatId" = chat.id AND s.role = m.role AND s."parentId" IS NOT DISTINCT FROM m."parentId"
                AND (s."parentId" IS NOT NULL OR NOT ${isOld("s")} OR s.id = (SELECT min(id) FROM "Message" WHERE "chatId" = chat.id))

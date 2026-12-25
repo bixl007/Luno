@@ -27,7 +27,7 @@ function isPng(image: unknown): image is Uint8Array<ArrayBuffer> {
 }
 
 /** The result in a message, cut to size, or null when it does not have the right shape. */
-function readResult({ ok, stdout, stderr, images, error }: Record<string, unknown>): Omit<PythonResult, "seconds"> | null {
+export function readResult({ ok, stdout, stderr, images, error }: Record<string, unknown>): Omit<PythonResult, "seconds"> | null {
   if (typeof ok !== "boolean" || typeof stdout !== "string" || typeof stderr !== "string" || !Array.isArray(images)) return null;
   if (error !== undefined && typeof error !== "string") return null;
   let left = PYTHON_LIMITS.imageBytes;

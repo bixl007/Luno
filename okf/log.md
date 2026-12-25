@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: Python output and charts are shown in their answer after a refresh too, and once when the steps are open. [`GET /api/message`](/api/message.md) says with `ranPython` which answers have any. See the [chat interface](/ui/chat-ui.md).
 * **Update**: The [worker](/engine/worker.md) keeps its steps in order of their index and looks them up by it, so a turn that asks for code and then for another tool goes on. The crash simulator found that it did not.
 * **Update**: The [chat interface](/ui/chat-ui.md) shows what Luno did for an answer, citations with the lines it read, versions of questions and answers, restarting from a step, Research, and Python that runs in the page.
 * **Update**: The sidebar has search, rename, pin and the parts Today, Yesterday and Earlier, there are keyboard shortcuts, and the suggestions on the first screen are sent when tapped. See the [chat interface](/ui/chat-ui.md).

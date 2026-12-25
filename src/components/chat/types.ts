@@ -13,6 +13,8 @@ export type Message = {
   content: string;
   role: string;
   runId?: string | null;
+  /** Python printed or drew something for this answer; its output is saved with the steps of the run. */
+  ranPython?: boolean;
   /** The ids of the messages in this one's place on all branches, its own included. */
   siblings?: number[];
   attachments?: AttachmentMeta[] | null;
