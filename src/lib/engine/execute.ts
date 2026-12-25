@@ -51,7 +51,7 @@ export async function execute(runId: string, given: EngineDeps, { startedAt }: {
 
 async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void> {
   const { db, clock } = deps;
-  /** Each step at its own index. */
+  /** In order of their index. There can be gaps: code for the page starts after the other tools of its turn. */
   const steps: StepRow[] = [];
   // As a write that saves nothing, so that a failed read is tried again and a lost run is noticed.
   await writer.write([], async () => {
@@ -108,13 +108,19 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
 
   async function begin(step: Omit<StepRow, "output">, label: string) {
     await writer.write([mark(step, label, "started")], (at, events) => startStep(db, at, step, events));
-    steps[step.index] = { ...step, output: null };
+    keep({ ...step, output: null });
   }
 
   async function finish(step: Omit<StepRow, "output">, label: string, state: "finished" | "failed", output: (events: Progress[]) => ModelOutput | ToolOutput) {
     let saved!: ModelOutput | ToolOutput;
     await writer.write([mark(step, label, state)], (at, events) => finishStep(db, at, { index: step.index, output: (saved = output(events)) }, events));
-    steps[step.index] = { ...step, output: saved };
+    keep({ ...step, output: saved });
+  }
+
+  function keep(step: StepRow) {
+    const others = steps.filter(({ index }) => index !== step.index);
+    steps.splice(0, steps.length, ...others, step);
+    steps.sort((a, b) => a.index - b.index);
   }
 
   function toolOf({ name }: ToolCall): Tool | undefined {
@@ -127,7 +133,7 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
     const label = labelOf(toolOf(call), call);
     const { code } = call.args;
     const valid = typeof code === "string" && code.trim() !== "";
-    if (valid && !steps[index]) {
+    if (valid && !steps.some((step) => step.index === index)) {
       await writer.write([mark(step, label, "waiting", { code })], (at, events) => startWaiting(db, at, step, events));
       return true;
     }
@@ -275,7 +281,7 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
         const label = step.kind === "model" ? THINKING : labelOf(deps.tools[step.name], step.input as ToolCall);
         if (!step.output) events.push(mark(step, label, "failed"));
       }
-      events.push({ type: "text", data: { step: steps.length, text: deps.describeFailure(error) } });
+      events.push({ type: "text", data: { step: (steps.at(-1)?.index ?? -1) + 1, text: deps.describeFailure(error) } });
     }
     const sourcesFor = (text: string): NonNullable<SavedMessage["sources"]> => {
       if (!text) return [];
