@@ -5,10 +5,10 @@ description: "How much of an allowance was used on one UTC day."
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, limits]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
-Raised by [createRun](/engine/store.md); no route uses it yet.
+Raised by [createRun](/engine/store.md) for [/api/runs](/api/runs.md). The limits are [environment variables](/operations/environment.md).
 
 | Field | Type | Notes |
 |-------|------|-------|

@@ -28,7 +28,7 @@ async function signUp(id: string, email: string) {
 
 const sidebar = async () => (await (await chats.GET(request("GET", "/api/chat"))).json()) as { id: number; title: string }[];
 const history = async (chatId: number) =>
-  (await (await messages.GET(request("GET", `/api/message?chatId=${chatId}`))).json()) as { role: string; content: string }[];
+  (await (await messages.GET(request("GET", `/api/message?chatId=${chatId}`))).json()).messages as { role: string; content: string }[];
 
 async function finish(res: Response) {
   const events = await readEvents(res);
@@ -57,7 +57,7 @@ test("a new user signs up, chats with Luno across two messages, and deletes the 
   const chatId: number = first.data.id;
 
   // The sidebar shows the generated title, not the raw message.
-  assert.deepEqual(await sidebar(), [{ id: chatId, title: "Kyoto Spring Trip" }]);
+  assert.deepEqual(await sidebar(), [{ id: chatId, title: "Kyoto Spring Trip", isPrivate: false }]);
 
   // Follow-up: the model is given the first exchange as history.
   const second = await finish(await messages.POST(request("POST", "/api/message", { chatId, content: "Should I book ahead?" })));
@@ -82,7 +82,7 @@ test("a new user signs up, chats with Luno across two messages, and deletes the 
   const del = await chats.DELETE(request("DELETE", `/api/chat?chatId=${chatId}`));
   assert.deepEqual(await del.json(), { success: true });
   assert.deepEqual(await sidebar(), []);
-  assert.deepEqual(await history(chatId), []);
+  assert.equal((await messages.GET(request("GET", `/api/message?chatId=${chatId}`))).status, 404);
 });
 
 test("users only see their own chats", async () => {

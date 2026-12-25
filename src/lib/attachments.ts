@@ -52,7 +52,8 @@ export function parseAttachments(input: unknown): { attachments: Attachment[] } 
       return { error: "An attachment is malformed." };
     }
     if (!kindOf(mimeType)) return { error: `${name} is not a supported file type.` };
-    if (!BASE64.test(data)) return { error: `${name} could not be read.` };
+    // Postgres refuses base64 without its padding.
+    if (data.length % 4 || !BASE64.test(data)) return { error: `${name} could not be read.` };
     total += bytesOf(data);
     if (total > MAX_TOTAL_BYTES) return { error: "Those files are too large. Keep them under 3 MB in total." };
     attachments.push({ name: cutText(name.trim(), 120), mimeType, data });

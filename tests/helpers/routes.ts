@@ -8,9 +8,9 @@ export const WEBHOOK_SECRET = `whsec_${Buffer.from("test-secret-key-0123456789")
 
 /**
  * Replaces Clerk and the Prisma client with fakes. Call it at the top of a route test file, before importing the route:
- * module mocks only affect modules loaded afterwards.
+ * module mocks only affect modules loaded afterwards. `prisma` replaces the in-memory client.
  */
-export function mockServerDeps() {
+export function mockServerDeps(prisma?: object) {
   process.env.CLERK_WEBHOOK_SECRET = WEBHOOK_SECRET;
   const db = createFakeDb();
   const session = { userId: null as string | null };
@@ -30,7 +30,7 @@ export function mockServerDeps() {
     },
   };
   mock.module("@clerk/nextjs/server", { exports: { getAuth: () => ({ userId: session.userId }), clerkClient: async () => ({ users }) } });
-  mock.module("../../src/lib/db/prisma", { exports: { default: db.prisma } });
+  mock.module("../../src/lib/db/prisma", { exports: { default: prisma ?? db.prisma } });
   return {
     db,
     /** Clerk accounts deleted so far. */

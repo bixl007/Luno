@@ -42,6 +42,7 @@ function breakDatabase() {
   for (const model of [db.prisma.user, db.prisma.chat, db.prisma.message]) {
     for (const method of Object.keys(model)) mock.method(model as any, method, async () => { throw failure(); });
   }
+  mock.method(db.prisma, "$queryRawUnsafe", async () => { throw failure(); });
 }
 const signed = (type: string) =>
   signedWebhook({ type, data: { id: "user_1", username: MARKER, email_addresses: [{ email_address: `${MARKER}@example.com` }] } });
