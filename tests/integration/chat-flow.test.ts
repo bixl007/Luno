@@ -41,7 +41,7 @@ const sent = async (content: string, more?: object) => {
   assert.equal(res.status, 201);
   return (await res.json()) as { runId: string; chatId: number; questionId: number };
 };
-const sidebar = async () => (await (await chats.GET(request("GET", "/api/chat"))).json()) as { id: number; title: string }[];
+const sidebar = async () => ((await (await chats.GET(request("GET", "/api/chat"))).json()) as { id: number; title: string; isPrivate: boolean }[]).map(({ id, title, isPrivate }) => ({ id, title, isPrivate }));
 const read = (chatId: number) => messages.GET(request("GET", `/api/message?chatId=${chatId}`));
 const opened = async (chatId: number) => {
   const { messages: all, activeRun } = await (await read(chatId)).json();

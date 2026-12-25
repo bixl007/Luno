@@ -1,0 +1,7 @@
+[
+  { "id": 101, "customer": "Asha", "status": "paid", "items": [{ "sku": "PEN", "qty": 10, "price": 12 }, { "sku": "PAD", "qty": 2, "price": 80 }] },
+  { "id": 102, "customer": "Ben", "status": "cancelled", "items": [{ "sku": "BAG", "qty": 1, "price": 900 }] },
+  { "id": 103, "customer": "Asha", "status": "paid", "items": [{ "sku": "BAG", "qty": 1, "price": 900 }] },
+  { "id": 104, "customer": "Chen", "status": "pending", "items": [{ "sku": "PAD", "qty": 5, "price": 80 }] },
+  { "id": 105, "customer": "Ben", "status": "paid", "items": [{ "sku": "PEN", "qty": 25, "price": 12 }] }
+]

@@ -16,18 +16,19 @@ datasource db {
 
 /// In the migration because Prisma cannot describe it: a trigger that refuses to delete the shared assistant, luno-ai.
 model User {
-  id        String   @id // Remove @default(uuid()) to allow Clerk's id
-  username  String?  @unique
-  email     String   @unique
-  chats     Chat[]
-  messages  Message[]
-  runs      Run[]
-  files     File[]
-  memories  Memory[]
-  usage     Usage[]
+  id          String    @id // Remove @default(uuid()) to allow Clerk's id
+  username    String?   @unique
+  email       String    @unique
+  chats       Chat[]
+  messages    Message[]
+  runs        Run[]
+  files       File[]
+  memories    Memory[]
+  usage       Usage[]
+  sendKeys    SendKey[]
   // Profile and AI personalisation, validated by src/lib/preferences.ts
   preferences Json?
-  createdAt DateTime @default(now())
+  createdAt   DateTime  @default(now())
 }
 
 model Chat {
@@ -37,7 +38,7 @@ model Chat {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String    
+  userId    String
   messages  Message[] @relation("ChatMessages")
   // The last message of the branch on screen
   leaf      Message?  @relation("ChatLeaf", fields: [leafId], references: [id], onDelete: SetNull)
@@ -53,27 +54,27 @@ model Chat {
 }
 
 model Message {
-  id        Int      @id @default(autoincrement())
-  content   String
-  createdAt DateTime @default(now())
-  chat      Chat     @relation("ChatMessages", fields: [chatId], references: [id], onDelete: Cascade)
-  chatId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    String   
-  role      String
+  id          Int       @id @default(autoincrement())
+  content     String
+  createdAt   DateTime  @default(now())
+  chat        Chat      @relation("ChatMessages", fields: [chatId], references: [id], onDelete: Cascade)
+  chatId      Int
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+  role        String
   // Name and type of each file sent with the message
   attachments Json?
   // The message before this one; several messages with the same parent are branches
-  parent    Message?  @relation("MessageBranches", fields: [parentId], references: [id], onDelete: SetNull)
-  parentId  Int?
-  children  Message[] @relation("MessageBranches")
+  parent      Message?  @relation("MessageBranches", fields: [parentId], references: [id], onDelete: SetNull)
+  parentId    Int?
+  children    Message[] @relation("MessageBranches")
   // The run that wrote this answer; empty on a question. Unique, so a run cannot save two answers
-  run       Run?      @relation("RunAnswer", fields: [runId], references: [id], onDelete: SetNull)
-  runId     String?   @unique
+  run         Run?      @relation("RunAnswer", fields: [runId], references: [id], onDelete: SetNull)
+  runId       String?   @unique
   // [{ title, url }] of the pages an answer used
-  sources   Json?
-  leafOf    Chat[]    @relation("ChatLeaf")
-  questionOf Run[]    @relation("RunQuestion")
+  sources     Json?
+  leafOf      Chat[]    @relation("ChatLeaf")
+  questionOf  Run[]     @relation("RunQuestion")
 
   @@index([chatId])
   @@index([parentId])
@@ -199,4 +200,15 @@ model LabRun {
   crashedAt  DateTime? @db.Timestamptz(3)
   // Epoch to the process that had it, as { "1": "a1b2c3" }
   workers    Json      @default("{}")
+}
+
+/// The key of each send for a day. It outlives the chat, so that a send that lands late does not bring a deleted chat back.
+model SendKey {
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  clientKey String
+  createdAt DateTime @default(dbgenerated("engine_now()")) @db.Timestamptz(3)
+
+  @@id([userId, clientKey])
+  @@index([createdAt])
 }

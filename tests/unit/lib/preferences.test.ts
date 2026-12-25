@@ -7,9 +7,9 @@ test("an empty object gives the defaults", () => {
 });
 
 test("text is trimmed and every field is kept", () => {
-  const prefs = parsePreferences({ nickname: "  Bix ", occupation: "Dev", about: "Likes tea", instructions: "Be brief", style: "concise", accent: "rose", companion: false });
+  const prefs = parsePreferences({ nickname: "  Bix ", occupation: "Dev", about: "Likes tea", instructions: "Be brief", style: "concise", accent: "rose", companion: false, memory: false });
 
-  assert.deepEqual(prefs, { nickname: "Bix", occupation: "Dev", about: "Likes tea", instructions: "Be brief", style: "concise", accent: "rose", companion: false });
+  assert.deepEqual(prefs, { nickname: "Bix", occupation: "Dev", about: "Likes tea", instructions: "Be brief", style: "concise", accent: "rose", companion: false, memory: false });
 });
 
 test("wrong types, unknown choices and over-long text are refused", () => {
@@ -19,6 +19,7 @@ test("wrong types, unknown choices and over-long text are refused", () => {
   assert.equal(parsePreferences({ style: "sarcastic" }), null);
   assert.equal(parsePreferences({ accent: "pink" }), null);
   assert.equal(parsePreferences({ companion: "yes" }), null);
+  assert.equal(parsePreferences({ memory: null }), null);
   assert.equal(parsePreferences({ about: "x".repeat(LIMITS.about + 1) }), null);
   assert.ok(parsePreferences({ about: "x".repeat(LIMITS.about) }));
 });

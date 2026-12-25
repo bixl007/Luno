@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/nextjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RunFollower, THINKING, type RunEnd, type RunView } from "@/lib/http/runFollower";
 
-const START: RunView = { text: "", status: THINKING };
+const START: RunView = { text: "", status: THINKING, activity: [] };
 
 /** `fetch` that renews an expired sign-in once and tries again, for a laptop that has been asleep. */
 export function useSignedInFetch() {

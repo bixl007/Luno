@@ -120,6 +120,13 @@ test("sending again with the same key returns the same run, whatever happened si
   assert.ok((late as any).kind === "existing" && (late as any).run.id === first.runId && (late as any).run.status === "done");
 });
 
+test("a send that arrives again after its chat was deleted brings nothing back", async () => {
+  const first = send();
+  await createRun(db, first);
+  await db.query(`DELETE FROM "Chat"`);
+  assert.deepEqual(await changesNothing(() => createRun(db, first)), { kind: "notFound" });
+});
+
 test("one person's key does not find another person's run", async () => {
   await addPerson(db, "bob");
   const first = send();

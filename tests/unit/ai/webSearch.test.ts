@@ -1,7 +1,9 @@
 import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
-import { excerptOf, parseBingRss, parseDuckDuckGo, parseGoogleNews, parseWikipedia, webSearch } from "@/lib/ai/webSearch";
+import { toHits, type RawHit } from "@/lib/ai/search/hit";
+import { bingHits, ddgHits, excerptOf, matchesQuery, newsHits, wikiHits } from "@/lib/ai/search/keyless";
+import { summaryOf, webSearch } from "@/lib/ai/webSearch";
 import { resetModelHealth } from "@/lib/ai/modelHealth";
 import { failure, stubGemini } from "../../helpers/gemini";
 
@@ -9,6 +11,16 @@ afterEach(() => {
   mock.restoreAll();
   resetModelHealth();
 });
+
+/** One keyless source on its own, as the model and the reader would see it. */
+const parser = <T>(read: (data: T) => RawHit[]) => (data: T, query?: string) => {
+  const hits = toHits(read(data).filter((hit) => !query || matchesQuery(query, hit)));
+  return hits.length ? { summary: summaryOf(hits), sources: hits.map(({ title, url }) => ({ title, url })) } : null;
+};
+const parseDuckDuckGo = parser(ddgHits);
+const parseBingRss = parser(bingHits);
+const parseGoogleNews = parser(newsHits);
+const parseWikipedia = parser(wikiHits);
 
 // DuckDuckGo is searched first; these tests are about the Gemini fallback, so it is offline here.
 const offline = () => mock.method(axios, "get", async () => { throw Object.assign(new Error("offline"), { code: "ENOTFOUND" }); });

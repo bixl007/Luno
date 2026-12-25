@@ -1,8 +1,10 @@
 import { textOf } from "@/lib/engine/transcript";
 import type { RunEventBody } from "@/lib/engine/types";
 
+/** Something Luno did for a reply, or a change of server. `code` is Python that is run in this browser. */
+export type Activity = { key: string; label: string; state: "started" | "waiting" | "finished" | "failed"; step?: number; code?: string };
 /** The reply as it is shown now. `status` says what Luno is doing while no text is arriving. */
-export type RunView = { text: string; status: string | null };
+export type RunView = { text: string; status: string | null; activity: Activity[] };
 export type RunEnd = Extract<RunEventBody, { type: "end" }>["data"];
 
 /** The part of the browser's EventSource that is used. */
@@ -44,6 +46,7 @@ const QUIET_MS = 2500;
 export class RunFollower {
   private events: RunEventBody[] = [];
   private runningTools = new Map<number, string>();
+  private activity: Activity[] = [];
   private lastSeq = 0;
   private stream!: EventStream;
   private failures = 0;
@@ -122,9 +125,16 @@ export class RunFollower {
       return;
     }
     if (event.type === "step" && event.data.kind === "tool") {
-      if (event.data.state === "started") this.runningTools.set(event.data.step, event.data.label);
-      else this.runningTools.delete(event.data.step);
-    } else if (event.type === "takeover") this.runningTools.clear();
+      const { step, label, state, input } = event.data;
+      if (state === "started" || state === "waiting") this.runningTools.set(step, label);
+      else this.runningTools.delete(step);
+      const known = this.activity.find((a) => a.step === step);
+      const now: Activity = { key: `step-${step}`, step, label, state, code: input?.code ?? known?.code };
+      this.activity = known ? this.activity.map((a) => (a === known ? now : a)) : [...this.activity, now];
+    } else if (event.type === "takeover") {
+      this.runningTools.clear();
+      this.activity = [...this.activity, { key: `takeover-${event.data.epoch}`, label: "Server stopped. Continued on another one", state: "finished" }];
+    }
     this.events.push(event);
     this.quiet = false;
     clearTimeout(this.quietTimer);
@@ -141,7 +151,7 @@ export class RunFollower {
     this.tick = setTimeout(() => {
       this.tick = undefined;
       this.reveal(Date.now() - this.tickSetAt);
-      this.deps.onView({ text: this.shown, status: this.status() });
+      this.deps.onView({ text: this.shown, status: this.status(), activity: this.activity });
       if (!this.shown.startsWith(this.target)) this.scheduleTick();
     }, TICK_MS);
   }
