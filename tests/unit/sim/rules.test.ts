@@ -52,6 +52,8 @@ const good = (): Evidence => {
     deleted: new Set(),
     stopped: new Set(),
     hanging: [],
+    crashed: [],
+    hurt: new Set(["a"]),
   };
 };
 const broken = (spoil: (e: Evidence) => void) => {
@@ -75,6 +77,8 @@ const spoiled: [string, number, (e: Evidence) => void][] = [
   ["two answers", 1, (e) => e.rows.answers.push(e.rows.answers[0])],
   ["a run that ended twice", 1, (e) => e.rows.writes.push(write(12, "b", "run", { epoch: 2, wasEpoch: 2, status: "done", wasStatus: "done", tx: 100 }))],
   ["work that never settles", 1, (e) => e.hanging.push("worker 3")],
+  ["a worker that threw an error although it had the run", 1, (e) => e.crashed.push("worker 3: TypeError")],
+  ["a worker that was replaced although nothing had happened to it", 1, (e) => e.hurt.clear()],
   ["a failure without a reason", 1, (e) => ((e.rows.runs[0].status = "failed"), ((e.rows.events.at(-1) as any).data.status = "failed"))],
   ["a gap in the numbers", 2, (e) => e.rows.events.splice(3, 1)],
   ["no end", 2, (e) => (e.rows.events.pop(), (e.rows.runs[0].seq = 6))],

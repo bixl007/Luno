@@ -56,8 +56,10 @@ export async function realRound(seed: number, breakFor: number): Promise<One> {
       servers.add(child);
       child.once("exit", () => servers.delete(child));
     };
-    const evidence: Omit<Evidence, "rows"> = { pages: [], calls: [], sends: [], deleted: new Set(), stopped: new Set(), hanging: [] };
+    const evidence: Omit<Evidence, "rows"> = { pages: [], calls: [], sends: [], deleted: new Set(), stopped: new Set(), hanging: [], crashed: [], hurt: new Set() };
     const { pages, sends, deleted, stopped } = evidence;
+    /** Server processes that were killed or frozen, by name. */
+    const hurt = new Set<string>();
     const from = Date.now();
     const breaking = () => Date.now() - from < breakFor;
     const giveUp = AbortSignal.timeout(breakFor + HEALING_MS);
@@ -128,6 +130,7 @@ export async function realRound(seed: number, breakFor: number): Promise<One> {
         // Only a process that holds a run counts.
         const holds = await db.query(`SELECT 1 FROM "Run" r WHERE status = 'running' AND "leaseUntil" > engine_now() AND split_part((SELECT writer FROM "SimWrite" w WHERE w.run = r.id AND NOT w."onlyStop" IS TRUE ORDER BY n DESC LIMIT 1), '.', 1) = $1`, [child.spawnargs[4]]);
         if (!holds.length) continue;
+        hurt.add(child.spawnargs[4]);
         if (kill) {
           child.kill("SIGKILL");
           count("server process killed while it works (SIGKILL)");
@@ -155,9 +158,15 @@ export async function realRound(seed: number, breakFor: number): Promise<One> {
       const rows = await readRows(db);
       const calls = new Map<string, Call>();
       for (const line of readFileSync(notes, "utf8").split("\n").filter(Boolean)) {
-        const { id, ...call } = JSON.parse(line);
+        const { id, error, ...call } = JSON.parse(line);
+        if (error) {
+          // Only a claim whose answer came too late, because its process was frozen, may fail.
+          if (!hurt.has(error.split(".")[0])) evidence.crashed.push(error);
+          continue;
+        }
         calls.set(id, call); // the last note about a call holds all of it
       }
+      for (const { writer } of rows.writes) if (hurt.has(writer.split(".")[0])) evidence.hurt.add(writer);
       const { violations, checked } = check({ ...evidence, rows, calls: [...calls.values()] });
       result = {
         seed,

@@ -34,8 +34,8 @@ async function work(runId: string, worker: string) {
   const record = (call: Call) => (save(call), new Proxy(call, { set: (target, key, value) => (Reflect.set(target, key, value), save(target), true) }));
   try {
     await execute(runId, depsOf({ name: worker, clock, db }, { seed: Number(process.argv[5]), random, faults, record, note() {} }), { startedAt: Date.now() });
-  } catch {
-    // The run is taken over when its lease ends.
+  } catch (error) {
+    appendFileSync(notes, `${JSON.stringify({ error: `${worker} on ${runId}: ${(error as Error).message}` })}\n`);
   } finally {
     await client.$disconnect();
   }

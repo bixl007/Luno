@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:21:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:31:11Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -20,10 +20,11 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/unit/sim/` | The [crash simulator](/engine/simulator.md): its rules on made-up evidence, and 50 seeds of the real engine | PGlite, a simulated clock, network, model and browser |
 | `tests/unit/lab/` | The [Crash Lab](/api/lab.md): both kinds of crash through the real engine with a clock the test sets, visitor cookies, what the page says | PGlite |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
-| `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
+| `tests/unit/http/` | `RunFollower`: reading a reply across lost connections, resets and expired sign-ins | a fake `EventSource` and mocked timers |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery. `runs.test.ts` does it for [runs](/api/runs.md) with the real engine: leaving and resuming, Stop, takeover, private replies | the same fakes, state carried between steps |
 | `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, a process killed with `SIGKILL` in the middle of an answer that another process finishes, saving during a deletion, run store statements that wait for each other, dates, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, a Lab crash that really ends one process and is finished by another, and an upgrade of a database that has rows. `crash.test.ts` [kills and freezes](/engine/simulator.md) server processes | a real Postgres on this machine |
+| `tests/browser/` | The [Python sandbox](/ui/python-sandbox.md) keeps hostile code in: cookies, storage, network, page, faked results, endless loops, large output | a production build, Chrome on this machine, Pyodide from jsDelivr |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
 # Running
@@ -33,6 +34,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `npm test` | unit, api and integration (offline, under a minute; the simulator takes most of it) |
 | `npm run test:db` | the database tests, one file at a time; needs `TEST_DATABASE_URL` on `localhost` or `127.0.0.1` and a user that may create databases |
 | `npm run sim` | the [crash simulator](/engine/simulator.md) over many seeds, for example `-- --seeds 10000 --jobs 3` |
+| `npm run test:browser` | the browser tests, after `npm run build:check`; about a minute. `CHROME_PATH` names another Chrome. Chrome can reach only this machine and jsDelivr. Not run by CI |
 | `npm run test:live` | the live tests; they skip themselves without `BOT_API` and read `.env` if present |
 | `npm run check` | lint, typecheck, `npm test` and `npm run okf:check` |
 

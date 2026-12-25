@@ -76,6 +76,8 @@ export function createFaults(random: Random, now: () => number, healAt: number) 
   return {
     counts,
     active,
+    /** Whether the database refuses everything at the moment. */
+    outage: () => active() && now() < outageUntil,
     count: (kind: FaultKind) => void (counts[kind] = (counts[kind] ?? 0) + 1),
     /** Whether something of the kind that people, tools and models do happens now. */
     chance: (p: number) => active() && random.chance(p),

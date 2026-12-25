@@ -18,7 +18,7 @@ before(async () => {
 
 test("the privacy page names every service that receives data", () => {
   const providers = Object.values(COMPAT_PROVIDERS).map((provider) => provider.label);
-  for (const name of [...providers, "Vercel", "Neon", "Clerk", "Google Gemini", "DuckDuckGo", "Bing", "Google News", "Wikipedia", "Open-Meteo"]) {
+  for (const name of [...providers, "Vercel", "Neon", "Clerk", "Google Gemini", "DuckDuckGo", "Bing", "Google News", "Wikipedia", "Open-Meteo", "jsDelivr"]) {
     assert.ok(text.includes(name), name);
   }
 });

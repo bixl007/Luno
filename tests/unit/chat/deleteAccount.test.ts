@@ -19,7 +19,7 @@ before(async () => {
   // jsdom has no modal dialogs; only whether one is open matters here.
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   window.HTMLDialogElement.prototype.close = function () { this.open = false; };
-  Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), localStorage: { getItem: () => null } });
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), localStorage: { getItem: () => null }, fetch: async () => Response.json([]) });
   window.HTMLElement.prototype.scrollTo = () => {};
   mock.module("@clerk/nextjs", { exports: { UserButton: () => null, useUser: () => ({ user: null }), useAuth: () => ({ getToken: async () => null }), useClerk: () => ({ signOut: async (options: unknown) => void signOuts.push(options) }) } });
   mock.module("next/navigation", { exports: { useRouter: () => ({ refresh() {} }) } });
@@ -65,6 +65,22 @@ test("settings say where they are sent, and link to the download and the privacy
   assert.equal(link("/api/account/export").textContent, "Download my data");
   assert.equal(link("/api/account/export").hasAttribute("download"), true);
   assert.equal(link("/privacy").target, "_blank");
+});
+
+test("what Luno remembers is listed, and one can be deleted", async (t) => {
+  const requests: unknown[][] = [];
+  t.mock.method(globalThis, "fetch", async (...args: any[]) => {
+    requests.push(args);
+    return Response.json(args[1] ? { success: true } : [{ id: 2, text: "Has a cat" }, { id: 1, text: "Likes tea" }]);
+  });
+  await show(async () => {});
+  const items = () => [...document.querySelectorAll("[aria-label='What Luno remembers'] li")].map((li) => li.textContent);
+  assert.deepEqual(items(), ["Has a cat", "Likes tea"]);
+
+  await act(async () => document.querySelector<HTMLButtonElement>("[aria-label='Forget: Has a cat']")!.click());
+
+  assert.deepEqual(requests.at(-1), ["/api/memories/2", { method: "DELETE" }]);
+  assert.deepEqual(items(), ["Likes tea"]);
 });
 
 test("Escape closes the confirmation and leaves the settings open", async () => {
