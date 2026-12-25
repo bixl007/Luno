@@ -1,3 +1,4 @@
+import { cutText } from "@/lib/cutText";
 import { errorSummary } from "@/lib/errorSummary";
 import { generateContent, textOf } from "./gemini";
 
@@ -16,7 +17,7 @@ export function fallbackTitle(message: string): string {
   const text = message.replace(/\s+/g, " ").trim();
   if (!text) return "New chat";
   if (text.length <= FALLBACK_CHARS) return text;
-  const cut = text.slice(0, FALLBACK_CHARS);
+  const cut = cutText(text, FALLBACK_CHARS);
   const space = cut.lastIndexOf(" ");
   return `${(space > FALLBACK_CHARS / 2 ? cut.slice(0, space) : cut).trim()}…`;
 }
@@ -32,7 +33,7 @@ export function cleanTitle(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
   if (title.length <= MAX_TITLE_CHARS) return title;
-  const cut = title.slice(0, MAX_TITLE_CHARS);
+  const cut = cutText(title, MAX_TITLE_CHARS);
   return cut.slice(0, cut.lastIndexOf(" ") > 0 ? cut.lastIndexOf(" ") : MAX_TITLE_CHARS).trim();
 }
 
@@ -43,7 +44,7 @@ export async function generateChatTitle(firstMessage: string): Promise<string> {
       TITLE_MODEL,
       {
         systemInstruction: { parts: [{ text: INSTRUCTION }] },
-        contents: [{ role: "user", parts: [{ text: firstMessage.slice(0, MAX_INPUT_CHARS) }] }],
+        contents: [{ role: "user", parts: [{ text: cutText(firstMessage, MAX_INPUT_CHARS) }] }],
         // Room for any thinking tokens, which count against this limit.
         generationConfig: { maxOutputTokens: 256, temperature: 0.3 },
       },
