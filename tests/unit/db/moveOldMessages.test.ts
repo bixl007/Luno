@@ -152,17 +152,42 @@ test("damaged data, a circle of messages, does not keep the move from ending", a
   assert.equal((await moveOldMessages(db, true)).linked, 1);
 });
 
-test("an answer always keeps its own question", async () => {
+test("an old answer saved while a new question was being answered goes in front of that question", async () => {
   const chat = await addChat();
-  await old(chat, "q1");
+  const ids = [await old(chat, "q1"), await old(chat, "a1"), await old(chat, "q2")];
   const { runId, question } = await ask(chat);
-  const late = await old(chat, "the answer to q1");
+  ids.push(await old(chat, "the answer to q2"), await old(chat, "q3"));
+  const reply = await answer(runId);
+  const later = await run(chat);
+
+  assert.deepEqual(await moveOldMessages(db, true), { ...NOTHING, chats: 1, linked: 4 });
+  assert.deepEqual(await branch(chat), [...ids, question, reply, later.question, later.answer]);
+  assert.deepEqual(await moveOldMessages(db, true), NOTHING);
+});
+
+test("where that question has a branch beside it, the old answer is linked beside them and counted", async () => {
+  const chat = await addChat();
+  const ids = [await old(chat, "q1"), await old(chat, "a1")];
+  const other = await run(chat);
+  const { runId, question } = await ask(chat);
+  await pg.query(`UPDATE "Message" SET "parentId" = $1::int WHERE id = $2::int`, [ids[1], question]);
+  const late = await old(chat, "late answer");
   const reply = await answer(runId);
 
-  assert.deepEqual(await moveOldMessages(db, true), { ...NOTHING, chats: 1, linked: 1, beside: 1 });
+  assert.deepEqual(await moveOldMessages(db, true), { ...NOTHING, chats: 1, linked: 2, beside: 1 });
   const now = await parents(chat);
-  assert.deepEqual([now[late], now[reply]], [question, question]);
+  assert.deepEqual([now[late], now[reply], now[question], now[other.question]], [question, question, ids[1], ids[1]]);
   assert.equal(await leafOf(chat), reply);
+});
+
+test("a first message that a new question did not see is counted", async () => {
+  const chat = await addChat();
+  await old(chat, "q");
+  const { question } = await run(chat);
+  await pg.query(`UPDATE "Message" SET "parentId" = NULL WHERE id = $1::int`, [question]);
+  const before = await everything(pg);
+  assert.deepEqual(await moveOldMessages(db, true), { ...NOTHING, beside: 1 });
+  assert.deepEqual(await everything(pg), before);
 });
 
 test("after going back and forward again, messages follow the end of the branch on screen", async () => {

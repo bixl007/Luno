@@ -34,10 +34,10 @@ async function main(): Promise<number> {
     });
     console.log(`Chats ${write ? "changed" : "to change"}: ${moved.chats}`);
     console.log(`Messages ${write ? "linked" : "to link"} to the one before them: ${moved.linked}`);
-    console.log(`  of these, beside the branch on screen: ${moved.beside}`);
+    console.log(`Old messages without a place on the branch on screen: ${moved.beside}`);
     console.log(`Source lists ${write ? "moved" : "to move"} out of the text: ${moved.sources}`);
     console.log(`Answers left as they are, because their list is not the app's own: ${moved.unread}`);
-    console.log(`Chats left for the next time, because a reply is being made: ${moved.busy}`);
+    console.log(`Chats left for the next time, because a reply is being made or messages are being deleted: ${moved.busy}`);
     console.log(write ? "Done. It can be run again at any time." : "Nothing was changed. To move them: npm run move-messages -- --yes");
     return 0;
   } catch (error) {

@@ -9,13 +9,13 @@ export type Moved = {
   chats: number;
   /** Messages that got the message before them. */
   linked: number;
-  /** Those of them that are not on the branch on screen, because putting them there would have changed other branches. */
+  /** Messages without a place on the branch on screen, because giving them one would have changed other branches. */
   beside: number;
   /** Source lists moved out of the text. */
   sources: number;
   /** Answers with something like the app's source list that is not exactly that. They are left as they are. */
   unread: number;
-  /** Chats left for the next time, because a reply was being made. */
+  /** Chats left for the next time, because a reply was being made or messages were being deleted. */
   busy: number;
 };
 
@@ -24,16 +24,20 @@ const HAS_LIST = `m.role = 'assistant' AND m.sources IS NULL AND strpos(m.conten
 /** Whether message `m` was saved by the version before runs. */
 const OLD = `(m."runId" IS NULL AND NOT EXISTS (SELECT 1 FROM "Run" WHERE "questionId" = m.id))`;
 
+// A chat's first message has nothing before it. Its chat is looked at too if a run's question also has nothing before it.
 const CHATS = `
   SELECT DISTINCT m."chatId" AS id FROM "Message" m
-  WHERE ((m."parentId" IS NULL AND EXISTS (SELECT 1 FROM "Message" e WHERE e."chatId" = m."chatId" AND e.id < m.id)) OR (${HAS_LIST})) AND ${OLD}
+  WHERE ((m."parentId" IS NULL AND EXISTS (
+    SELECT 1 FROM "Message" e WHERE e."chatId" = m."chatId" AND (e.id < m.id OR (e."parentId" IS NULL AND EXISTS (SELECT 1 FROM "Run" WHERE "questionId" = e.id)))
+  )) OR (${HAS_LIST})) AND ${OLD}
   ORDER BY 1`;
 
 const MESSAGES = `
   SELECT m.id, m."parentId", c."leafId", ${OLD} AS old, m."runId" IS NOT NULL AS answer, CASE WHEN ${HAS_LIST} AND ${OLD} THEN m.content END AS listed,
-    EXISTS (SELECT 1 FROM "Run" WHERE "chatId" = c.id AND status IN ('queued', 'running', 'waiting')) AS busy
+    EXISTS (SELECT 1 FROM "Run" WHERE "chatId" = $1::int AND status IN ('queued', 'running', 'waiting')) AS busy,
+    (SELECT count(*)::int FROM "Message" WHERE "chatId" = $1::int) AS total
   FROM "Chat" c JOIN "Message" m ON m."chatId" = c.id WHERE c.id = $1::int ORDER BY m.id`;
-type Row = { id: number; parentId: number | null; leafId: number | null; old: boolean; answer: boolean; listed: string | null; busy: boolean };
+type Row = { id: number; parentId: number | null; leafId: number | null; old: boolean; answer: boolean; listed: string | null; busy: boolean; total: number };
 
 const SAVE = `
   UPDATE "Message" m SET "parentId" = COALESCE(n."parentId", m."parentId"), content = COALESCE(n.content, m.content), sources = COALESCE(n.sources, m.sources)
@@ -52,12 +56,13 @@ function splitSources(content: string): { content: string; sources: Source[] } |
 
 async function moveChat(db: Db, chatId: number, write: boolean): Promise<Moved> {
   const moved: Moved = { chats: 0, linked: 0, beside: 0, sources: 0, unread: 0, busy: 0 };
-  // Saving a message, sending, finishing a reply and deleting all need this row, and take it before any message. The
-  // messages are read by the next statement, which also sees what was saved while this one waited.
+  // Saving a message, sending and finishing a reply all need this row. The messages are read by the next statement,
+  // which also sees what was saved while this one waited. It does not wait for messages that are locked: the earlier
+  // version deletes them before it asks for the chat, so that waiting here would get one of the two refused.
   if (write) await db.query(`SELECT id FROM "Chat" WHERE id = $1::int FOR UPDATE`, [chatId]);
-  const rows = await db.query<Row>(MESSAGES, [chatId]);
+  const rows = await db.query<Row>(write ? `${MESSAGES} FOR UPDATE OF m SKIP LOCKED` : MESSAGES, [chatId]);
   if (!rows.length) return moved;
-  if (rows[0].busy) return { ...moved, busy: 1 };
+  if (rows[0].busy || rows.length < rows[0].total) return { ...moved, busy: 1 };
 
   const changes = new Map<number, { id: number; parentId?: number; content?: string; sources?: Source[] }>();
   const change = (id: number, more: object) => changes.set(id, { ...changes.get(id), id, ...more });
@@ -65,6 +70,8 @@ async function moveChat(db: Db, chatId: number, write: boolean): Promise<Moved> 
     row.parentId = parentId;
     change(row.id, { parentId });
   };
+
+  const after = (id: number) => rows.filter((row) => row.parentId === id);
 
   const { leafId } = rows[0];
   let leaf = leafId;
@@ -82,9 +89,15 @@ async function moveChat(db: Db, chatId: number, write: boolean): Promise<Moved> 
       leaf = row.id;
       return;
     }
-    const previous = rows[i - 1].id;
-    const next = rows.filter((other) => other.parentId === previous);
-    link(row, previous);
+    const previous = rows[i - 1];
+    const next = after(previous.id);
+    if (next.length === 1 && next[0].answer && previous.parentId !== null && after(previous.parentId).length === 1) {
+      // The answer to an older question, saved while a new question was being answered: it goes in front of that one.
+      link(row, previous.parentId);
+      link(previous, row.id);
+      return;
+    }
+    link(row, previous.id);
     // A question that was sent while this message was being saved follows the one before it, and moves behind this one.
     // A run's answer stays with its question, and where there are branches the question may be there on purpose.
     if (next.length === 1 && !next[0].answer) link(next[0], row.id);
@@ -94,7 +107,9 @@ async function moveChat(db: Db, chatId: number, write: boolean): Promise<Moved> 
     const parents = new Map(rows.map((row) => [row.id, row.parentId]));
     const shown = new Set<number>();
     for (let id: number | null | undefined = leaf; id && !shown.has(id); id = parents.get(id)) shown.add(id);
-    moved.beside = linked.filter((id) => !shown.has(id)).length;
+    // The first message is one of them if a question that was sent at the same moment did not see it.
+    const alone = rows[0].old && !after(rows[0].id).length ? [rows[0].id] : [];
+    moved.beside = [...alone, ...linked].filter((id) => !shown.has(id)).length;
   }
   moved.linked = linked.length;
   moved.chats = changes.size ? 1 : 0;

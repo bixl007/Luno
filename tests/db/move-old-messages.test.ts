@@ -119,6 +119,20 @@ test("moving old messages on a real Postgres", (t) =>
         assert.deepEqual(await branch(chat), [...ids, questionId, message.id]);
       });
 
+      await step("a chat whose messages are being deleted is left alone, and the deletion is not refused", async () => {
+        const [chat, other] = [await addChat(), await addChat()];
+        await oldTurn(chat);
+        await oldTurn(other);
+        // The earlier version deletes the messages first and then the chat.
+        await client.$transaction(async (tx) => {
+          await tx.message.deleteMany({ where: { chatId: chat, role: "assistant" } });
+          assert.deepEqual(await moveOldMessages(db, true), { ...NOTHING, chats: 1, linked: 1, sources: 1, busy: 1 });
+          await tx.message.deleteMany({ where: { chatId: chat } });
+          await tx.chat.delete({ where: { id: chat } });
+        });
+        assert.deepEqual((await client.chat.findMany()).map((c) => c.id), [other]);
+      });
+
       await step("people write, delete chats and delete accounts meanwhile, and nobody is refused", async () => {
         const people = Array.from({ length: 8 }, (_, i) => `person-${i}`);
         const chats: { id: number; userId: string }[] = [];
