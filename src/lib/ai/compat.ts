@@ -1,7 +1,7 @@
 // Transport for the OpenAI-compatible chat APIs of the free vision providers (Groq, OpenRouter): one request
 // shape, one streaming format, two base URLs. Gemini has its own transport in gemini.ts.
 import axios from "axios";
-import { takeEvents } from "./gemini";
+import { assertComplete, readEvents, type CallOptions } from "./gemini";
 
 export type CompatProvider = "groq" | "openrouter";
 
@@ -55,14 +55,16 @@ export const userContent = (text: string, images: CompatImage[]) =>
 
 /**
  * Streams one reply, passing text to `onText` as it arrives. Returns the text and any tool calls the model made
- * (their arguments arrive in pieces and are put back together here). Throws on HTTP errors.
+ * (their arguments arrive in pieces and are put back together here). Throws on HTTP errors, and with
+ * `complete` also when the stream ends before the reply does.
  */
 export async function streamCompat(
   provider: CompatProvider,
   model: string,
   messages: CompatMessage[],
   tools: unknown[] | undefined,
-  onText: (text: string) => void
+  onText: (text: string) => void,
+  { signal, complete }: Pick<CallOptions, "signal" | "complete"> = {}
 ): Promise<{ text: string; toolCalls: CompatToolCall[] }> {
   const config = COMPAT_PROVIDERS[provider];
   const response = await axios.post(
@@ -71,17 +73,25 @@ export async function streamCompat(
     {
       responseType: "stream",
       timeout: TIMEOUT_MS,
+      signal,
       headers: { Authorization: `Bearer ${process.env[config.keyEnv]}`, ...config.headers },
     }
   );
 
   let text = "";
   const calls: CompatToolCall[] = [];
-  let buffer = "";
-  const decoder = new TextDecoder();
-  const handle = (json: string) => {
-    if (json === "[DONE]") return;
-    const delta = JSON.parse(json).choices?.[0]?.delta;
+  let finishReason: string | undefined;
+  let failure: { code?: unknown } | undefined;
+  await readEvents(response.data, TIMEOUT_MS, (json) => {
+    if (json === "[DONE]") {
+      finishReason ??= "stop";
+      return;
+    }
+    const event = JSON.parse(json);
+    const choice = event.choices?.[0];
+    failure ??= event.error;
+    finishReason = choice?.finish_reason ?? finishReason;
+    const delta = choice?.delta;
     if (delta?.content) {
       text += delta.content;
       onText(delta.content);
@@ -92,11 +102,7 @@ export async function streamCompat(
       call.name += piece.function?.name ?? "";
       call.arguments += piece.function?.arguments ?? "";
     }
-  };
-  for await (const chunk of response.data) {
-    buffer += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-    buffer = takeEvents(buffer, handle);
-  }
-  takeEvents(`${buffer}\n\n`, handle);
+  });
+  if (complete) assertComplete(finishReason, failure);
   return { text: text.trim(), toolCalls: calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || `call_${i}` })) };
 }
