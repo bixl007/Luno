@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: `prisma/roles.sql` refuses a `luno_app` that already has rights it should not have, and a query waits up to 20 seconds for a Neon database to wake. See [environment](/operations/environment.md).
 * **Creation**: Added `prisma/roles.sql` (a database role for the app that cannot change tables), `src/lib/db/connection.ts` (a Neon host's certificate is always checked) and `src/lib/db/sql.ts` (plain SQL through Prisma). See [environment](/operations/environment.md).
 * **Update**: Request bodies and chat ids are checked before they reach the database (`readBody`, `readId`), looking a person up in Clerk takes 5 seconds at most, and deleting an account clears the person's data once more at the end. See [API](/api/index.md), [authentication](/auth.md) and [/api/account](/api/account.md).
 * **Update**: Removed 17 packages that nothing imports from `package.json`. `bun.lock` was not regenerated.

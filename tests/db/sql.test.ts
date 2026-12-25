@@ -25,6 +25,12 @@ test("db gives the same rows as PGlite, on which the engine is tested", () =>
         const rows = await db.query(sql, params);
         assert.deepEqual(rows, await pglite.query(sql, params), sql);
       }
+      // A statement runs even when nothing waits for its result.
+      void db.query(`INSERT INTO "User" (id, email) VALUES ('bob', 'bob@example.com')`);
+      for (const until = Date.now() + 5000; !(await db.query(`SELECT id FROM "User" WHERE id = 'bob'`)).length; ) {
+        assert.ok(Date.now() < until, "the insert never ran");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       await assert.rejects(db.query(`INSERT INTO "User" (id, email) VALUES ('ann', 'b')`));
     } finally {
       await pglite.close();
