@@ -71,6 +71,9 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
   const working = new Set<{ name: string; process: Process }>();
   let statements = 0;
   let lateSend = false;
+  /** What was done to each worker: whether its claim was disturbed, whether it went on after it, and whether it was cut off. */
+  const workers = new Map<string, { process: Process; claimHurt: boolean; wentOn: boolean; cutOff: boolean }>();
+  const crashed: string[] = [];
   /** For each run, who took it last and whether that worker has written since. */
   const held = new Map<string, { writer: string; wrote: boolean }>();
   /** Workers that froze with a run, and the write they will wake up with. */
@@ -118,6 +121,9 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
             } else if (holder?.writer === writer) holder.wrote ||= rows.length > 0 && kind !== "renew";
             else if (holder && !holder.wrote && holds && kind) faults.count("replaced worker writes before the new one's first write");
             if (kind === "release" && rows.length) faults.count("worker runs out of time");
+            const [sent] = kind === "create" ? (rows as unknown as { kind: string; run: { id: string } }[]) : [];
+            // A send that is saved after every chat was opened again: its run waits for somebody to open the chat, as intended.
+            if (sent?.kind === "created" && now() >= healAt) later(random.int(0, 5000), "a chat is opened once more", () => void follow("last", sent.run.id));
             if (kind === "delete") for (const { ids } of rows as { ids: string[] }[]) for (const id of ids) deleted.add(id);
             return rows;
           };
@@ -129,6 +135,11 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
           };
           post(process, random.int(1, 25), label, async () => {
             const fault = faults.database(kind, process);
+            const me = workers.get(writer);
+            if (me && kind === "claim") me.claimHurt ||= fault !== undefined || process.frozenUntil > 0;
+            else if (me) me.wentOn = true;
+            // One refusal or one lost answer is not enough to lose a run: the worker tries again.
+            if (me && (fault === "never answers" || fault === "lands late" || faults.outage())) me.cutOff = true;
             if (fault) note(`${label}: ${fault}`);
             if (fault === "refused") return faults.count("database refuses a call"), fail("the database refused the call");
             if (fault === "never answers") {
@@ -153,10 +164,7 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
               post(null, random.int(50, 20_000), `${label}, late`, async () => {
                 faults.count("write lands after its connection was lost");
                 if (kind === "create" && sends.some(({ key, runId }) => key === params[2] && deleted.has(runId))) faults.count("send lands after its chat was deleted");
-                const rows = await go().catch((error: Error) => (note(`${label}: ${error.message}`), []));
-                // A send that lands after every chat was opened again: its run waits for somebody to open the chat, as intended.
-                const late = kind === "create" && now() >= healAt && (rows as { kind: string; run: { id: string } }[])[0];
-                if (late && late.kind === "created") later(random.int(0, 5000), "a chat is opened once more", () => void follow("last", late.run.id));
+                await go().catch((error: Error) => note(`${label}: ${error.message}`));
               });
               // Either the connection drops, or the worker waits until its own patience ends.
               return random.chance(0.5) ? fail("the connection was lost") : undefined;
@@ -185,9 +193,15 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
     const me = { name: `${name} in ${process.name} on ${runId}`, process };
     const worker = { name, clock: scheduler.clockOf(process), db: dbOf(process, name) };
     working.add(me);
+    workers.set(name, { process, claimHurt: false, wentOn: false, cutOff: false });
     void engine
       .execute(runId, depsOf(worker, { seed, random, faults, calls, note: (what) => note(`${name}: ${what}`) }, memoryApart), { startedAt: process.startedAt })
-      .catch((error: Error) => note(`${name} gives up: ${error.message}`))
+      .catch((error: Error) => {
+        note(`${name} gives up: ${error.message}`);
+        // A claim that fails in the database is the only reason to throw, and then the worker does nothing else.
+        const { claimHurt, wentOn } = workers.get(name)!;
+        if (wentOn || !claimHurt) crashed.push(`${name} on ${runId}: ${error.message}`);
+      })
       .then(() => working.delete(me));
   }
 
@@ -350,8 +364,9 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
 
   const waiting = await scheduler.run(healAt + HEALING_MS);
   const hanging = [...waiting, ...[...working].filter(({ process }) => !process.dead).map(({ name }) => name)];
+  const hurt = new Set([...workers].filter(([, w]) => w.process.dead || w.process.frozenUntil > 0 || w.claimHurt || w.cutOff).map(([name]) => name));
   const rows = await readRows(direct);
-  const { violations, checked } = check({ rows, pages, calls, sends, deleted, stopped, hanging });
+  const { violations, checked } = check({ rows, pages, calls, sends, deleted, stopped, hanging, crashed, hurt });
   const hash = createHash("sha256").update(lines.join("\n")).update(JSON.stringify([rows, pages, calls])).digest("hex");
   return {
     seed,

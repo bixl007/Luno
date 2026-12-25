@@ -17,10 +17,14 @@ test(`${SEEDS} seeds break no rule, and every rule looks at something`, async ()
   assert.deepEqual(RULES.filter((_, i) => !results.some(({ checked }) => checked[i])), [], "rules that looked at nothing");
 });
 
-// What broke a rule in the first large run. Its seeds were 2093, 3279 and 1402; these do the same since the engine changed.
+// What broke a rule in the first large runs. Seeds do something else when the engine changes, so some have replaced the
+// ones that were found first (2093, 3279 and 1402).
 const FOUND = {
   319: "a send that lands after its chat was deleted does not bring the chat back",
   371: "nor when its answer came from a repeated send",
+  1016: "code asked for before another tool does not stop the worker",
+  3561: "a send made twice is answered twice, and nobody watches its run until the chat is opened",
+  4241: "a frozen server saves a send after every chat was opened again",
   910: "a send lands late, after every chat was opened again: its run ends once somebody opens the chat",
 };
 for (const [seed, what] of Object.entries(FOUND))

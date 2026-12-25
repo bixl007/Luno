@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { execute } from "@/lib/engine/execute";
 import { claim, createRun, finishRun, finishStep, finishWaiting, loadRun, loadSteps, readEvents, requestStop, startStep, type Send } from "@/lib/engine/store";
 import { textOf } from "@/lib/engine/transcript";
-import type { EngineDeps, SavedSource, StepRow, Tool } from "@/lib/engine/types";
+import type { Db, EngineDeps, SavedSource, StepRow, Tool } from "@/lib/engine/types";
 import { createTestDb } from "../../helpers/pglite";
 import { accepted, addPerson, everything, mark, send, working } from "../../helpers/engine";
-import { createWorld, depsWith, scripted, slowTool, type Act } from "../../helpers/world";
+import { createWorld, depsWith, faulty, scripted, slowTool, type Act } from "../../helpers/world";
 
 let pg: Awaited<ReturnType<typeof createTestDb>>;
 let world: Awaited<ReturnType<typeof createWorld>>;
@@ -88,6 +88,53 @@ test("code is given to the page, the run waits, and its result is saved once and
   assert.deepEqual(requests[1].steps[1].output, output);
   const log = await events(run.id);
   assert.deepEqual([textOf(log), log.at(-1)!.type, (await loadRun(world.db, run.id))!.takeovers], ["It is 1.", "end", 0]);
+});
+
+test("code and another tool asked for together both run, whichever comes first", async () => {
+  // Without an answer from the page the worker ends the code's step itself, after the step of the later tool.
+  for (const [names, answers] of [[["run_python", "look"], true], [["look", "run_python"], true], [["run_python", "look"], false]] as const) {
+    const run = await accepted(world.db);
+    const calls = names.map((name): [string, Record<string, unknown>] => [name, { code: "print(1)", q: "tea" }]);
+    const { model, requests } = scripted(world.clock, [[{ calls }], ["Done"]]);
+    const look = slowTool(world.clock, 50, async () => ({ result: "found" }));
+    const deps = depsWith(world, { model, tools: { run_python: python, look: look.tool } });
+    await start(run.id, deps);
+    const index = names.indexOf("run_python") + 1;
+    assert.equal((await loadRun(world.db, run.id))!.status, "waiting");
+    if (answers) assert.ok(await finishWaiting(world.db, { runId: run.id, userId: "ann", index, output: { result: "ran" } }));
+    else await world.pass(121_000);
+    await start(run.id, deps);
+    const saved = (await loadRun(world.db, run.id))!;
+    assert.deepEqual([saved.status, saved.takeovers, look.runs.length], ["done", 0, 1]);
+    assert.deepEqual(requests[1].steps.map((step) => step.index), [0, 1, 2]);
+  }
+});
+
+test("a run left with a gap in its saved steps goes on in the right order, or fails in a step of its own", async () => {
+  for (const takeovers of [0, 5]) {
+    const run = await accepted(world.db);
+    const look = slowTool(world.clock, 50, async () => ({ result: "found" }));
+    const { model, requests } = scripted(world.clock, [[{ calls: [["run_python", { code: "print(1)" }], ["look", { q: "tea" }]] }], ["Done"]]);
+    const tools = { run_python: python, look: look.tool };
+    const dying = faulty(world);
+    const query: Db["query"] = (sql, params) => (sql.includes("interval '2 minutes'") ? ((dying.dead = true), new Promise(() => {})) : dying.db.query(sql, params));
+    void execute(run.id, depsWith({ clock: dying.clock, db: { query } }, { model, tools }), { startedAt: world.clock.now() });
+    await world.pass(9000);
+    assert.deepEqual((await loadSteps(world.db, run.id)).map((step) => step.index), [0, 2]);
+    await pg.query(`UPDATE "Run" SET takeovers = $2 WHERE id = $1`, [run.id, takeovers]);
+
+    const deps = depsWith(world, { model, tools });
+    await start(run.id, deps);
+    if (takeovers) {
+      const texts = (await events(run.id)).filter((event) => event.type === "text");
+      assert.deepEqual([(await loadRun(world.db, run.id))!.status, texts.map((event) => event.data.step)], ["failed", [3]]);
+      continue;
+    }
+    assert.ok(await finishWaiting(world.db, { runId: run.id, userId: "ann", index: 1, output: { result: "ran" } }), "the page is asked for the code");
+    await start(run.id, deps);
+    assert.deepEqual([(await loadRun(world.db, run.id))!.status, look.runs.length], ["done", 1]);
+    assert.deepEqual(requests[1].steps.map((step) => step.index), [0, 1, 2]);
+  }
 });
 
 test("without an answer from the page in 2 minutes the reply goes on, and a late one is refused", async () => {

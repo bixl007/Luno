@@ -15,7 +15,7 @@ const REPLAY_EVERY = 100;
 const NOTES = [
   "The real engine code, with a simulated clock, network, model, tools and browser.",
   "The database is PGlite, which has one connection: statements are interleaved in many orders but never run at the same moment. This run says nothing about truly simultaneous writes.",
-  "A run that nobody watches waits until somebody opens its chat. The simulator opens every chat after the failures stop, and once more when a send lands in the database after that.",
+  "A run that nobody watches waits until somebody opens its chat. The simulator opens every chat after the failures stop, and the chat of every send that is saved after that.",
 ];
 
 async function child(from: number, seeds: number, jobs: number, job: number) {

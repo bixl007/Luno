@@ -5,7 +5,7 @@ description: "How a server process takes a run, writes the reply step by step, a
 resource: ../../src/lib/engine/execute.ts
 tags: [engine, runs, streaming, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:30:42Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:14:36Z }
 ---
 
 `execute(runId, deps, { startedAt })` takes the run, if it needs a worker, and works until the run has ended, is handed over or is lost. The database, the clock, the model and the tools come in through `deps` (`EngineDeps` in `types.ts`).
@@ -21,7 +21,7 @@ It is read only from the saved steps, so it does not matter which worker did the
 5. Calls of the last model step, or of `opening()`, that have no result: run them together, saving each as it finishes. `opening()` is only asked while no step was begun; after that its calls are the ones in the saved steps, because asking again could give another answer. An unknown tool or one that fails gives the model a failed result.
 6. Otherwise the next model step. Tools are allowed while fewer than `maxToolRounds()` finished model steps asked for some; `opening()` does not count.
 
-A tool step's place follows from the model step that asked for it: the first call is the step after it, and so on.
+A tool step's place follows from the model step that asked for it: the first call is the step after it, and so on. Code for the page is started after the other tools of its turn, so the saved steps can have a gap for a while: a step is always looked up by its `index`, never by its position.
 
 # A model step
 

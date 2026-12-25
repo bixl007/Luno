@@ -40,6 +40,10 @@ export type Evidence = {
   stopped: Set<string>;
   /** Work that was still going on, or waiting for nothing, at the end. */
   hanging: string[];
+  /** Workers that threw an error for which no failure of their claim is the cause. */
+  crashed: string[];
+  /** Workers that lost their run because of a failure that was made: killed, frozen, or cut off from the database. */
+  hurt: Set<string>;
 };
 export type Violation = { rule: number; what: string };
 
@@ -61,7 +65,7 @@ const by = <T, K extends string>(rows: T[], key: (row: T) => K) => {
   return (name: string) => groups.get(name) ?? [];
 };
 
-export function check({ rows, pages, calls, sends, deleted, stopped, hanging }: Evidence): { violations: Violation[]; checked: number[] } {
+export function check({ rows, pages, calls, sends, deleted, stopped, hanging, crashed, hurt }: Evidence): { violations: Violation[]; checked: number[] } {
   const violations: Violation[] = [];
   const checked = RULES.map(() => 0);
   const expect = (rule: number, holds: boolean, what: () => string) => {
@@ -80,6 +84,7 @@ export function check({ rows, pages, calls, sends, deleted, stopped, hanging }: 
     expect(1, sends.every((other) => other.key !== key || other.runId === runId), () => `the send ${key} made two runs`);
   }
   for (const what of hanging) expect(1, false, () => `still going on: ${what}`);
+  for (const what of crashed) expect(1, false, () => `a worker threw an error: ${what}`);
 
   for (const run of rows.runs) {
     const { id } = run;
@@ -114,6 +119,8 @@ export function check({ rows, pages, calls, sends, deleted, stopped, hanging }: 
         const free = w.wasStatus === "queued" || (w.wasStatus === "waiting" && w.wasStop) || (w.wasLease !== null && w.wasLease < w.at);
         expect(3, free && !ENDED.includes(w.wasStatus!), () => `${id}: ${w.writer} took the run from ${holder} before its lease ended (write ${w.n})`);
         expect(3, w.epoch === epoch + 1, () => `${id}: ${w.writer} took the run with epoch ${w.epoch} after ${epoch}`);
+        // Otherwise "taken over too often" would hide a worker that stops by itself.
+        if (w.wasStatus === "running") expect(1, holder !== null && hurt.has(holder), () => `${id}: ${w.writer} had to replace ${holder}, although nothing had happened to it (write ${w.n})`);
         [holder, epoch, lastTx] = [w.writer, w.epoch!, undefined];
         claims.set(w.writer, w.n);
         continue;

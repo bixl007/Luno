@@ -20,6 +20,11 @@ export const BUGS: Bug[] = [
     patches: [["store.ts", `(status = 'queued' OR (status IN ('running', 'waiting') AND "leaseUntil" < engine_now()) OR`, "(status = 'queued' OR"]],
   },
   {
+    name: "steps are kept by their position, and code for the page leaves a gap",
+    rule: 1,
+    patches: [["execute.ts", "    const others = steps.filter(({ index }) => index !== step.index);\n    steps.splice(0, steps.length, ...others, step);\n    steps.sort((a, b) => a.index - b.index);\n", "    steps[step.index] = step;\n"]],
+  },
+  {
     name: "the end is not written to the log",
     rule: 2,
     patches: [["store.ts", "jsonb_array_elements($4::jsonb || jsonb_build_object('type', 'end', 'data', jsonb_build_object('status', $5::text, 'message', saved.message)))", "jsonb_array_elements($4::jsonb)"]],
