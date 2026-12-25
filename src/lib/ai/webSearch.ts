@@ -1,5 +1,6 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
+import { errorSummary } from "@/lib/errorSummary";
 import { generateContent } from "./gemini";
 
 // Search asks four free sources at once (DuckDuckGo's results page, Bing's RSS feed, Google News' RSS feed and the
@@ -232,9 +233,9 @@ async function readPage(hit: Hit, query: string): Promise<string> {
 async function attempt(name: string, run: () => Promise<Hit[]>): Promise<Hit[]> {
   try {
     return await run();
-  } catch (error: any) {
-    // The HTTP status first: a block shows as 403 or 429.
-    console.warn(`${name} search failed:`, error?.response?.status ?? error?.code ?? error?.message);
+  } catch (error) {
+    // A block shows as status 403 or 429.
+    console.warn(`${name} search failed:`, errorSummary(error));
     return [];
   }
 }
@@ -247,7 +248,7 @@ const fetchPage = async (url: string, params: Record<string, string | number>, h
  * together and their results interleaved (a few from each), so one blocked source costs nothing.
  */
 export async function webSearch(query: string): Promise<WebSearchResult | null> {
-  console.log(`🔎 Web search: ${query}`);
+  const startedAt = Date.now();
   const lists = await Promise.all([
     attempt("DuckDuckGo", async () => ddgHits(await fetchPage(DDG_URL, { q: query }, BROWSER_HEADERS))),
     attempt("Bing", async () => bingHits(await fetchPage(BING_URL, { format: "rss", q: query }, BROWSER_HEADERS))),
@@ -262,6 +263,7 @@ export async function webSearch(query: string): Promise<WebSearchResult | null> 
   const merged: Hit[] = [];
   for (let i = 0; i < PER_SOURCE; i++) for (const hits of kept) if (hits[i]) merged.push(hits[i]);
   const result = toResult(merged);
+  console.log(`🔎 Web search: ${result?.sources.length ?? 0} results in ${Date.now() - startedAt} ms`);
   if (!result) return searchWithGemini(query);
 
   // Open the best web results (one per site) and add the relevant lines of their text.
@@ -313,8 +315,8 @@ async function searchWithGemini(query: string): Promise<WebSearchResult | null> 
       sources.push({ title: chunk.web?.title || url, url });
     }
     return { summary, sources };
-  } catch (error: any) {
-    console.error("Web search failed:", error?.response?.data || error.message);
+  } catch (error) {
+    console.error("Web search failed:", errorSummary(error));
     return null;
   }
 }

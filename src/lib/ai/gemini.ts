@@ -250,7 +250,7 @@ export function streamWithFailover(
   });
 }
 
-/** Error bodies of streamed requests arrive as streams; read them so they can be logged. */
+/** Error bodies of streamed requests arrive as streams; read once, they are kept on the error. */
 export async function errorDetail(error: any): Promise<unknown> {
   if (error?.detail !== undefined) return error.detail; // already read: a stream can only be read once
   const data = error?.response?.data;

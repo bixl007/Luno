@@ -5,7 +5,7 @@ description: Live search that asks DuckDuckGo, Bing, Google News and Wikipedia a
 resource: ../../src/lib/ai/webSearch.ts
 tags: [search, duckduckgo, bing, google-news, wikipedia, grounding, gemini]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-04T02:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:07Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -42,7 +42,7 @@ Checked against a real free-tier key on 2026-11-03: `gemini-2.5-flash` and `gemi
 # Risks
 
 * Quality, not availability, is the main risk: these are unranked snippets, so results can conflict (a query about a current role returned both an old and a new office-holder). The system prompt tells the model never to state a current fact that the results or a tool do not say, and to say so when it cannot find it.
-* Neither free page is an API, so each can change its markup, rate-limit, or block requests from shared hosting addresses, and no key can fix that. Everything here was tested from a home connection. Vercel's logs confirmed that DuckDuckGo is blocked there (`DuckDuckGo search failed: ERR_BAD_REQUEST`); Bing answered but with weak results; Google News and Wikipedia have not been seen from Vercel yet. A failing source logs `<name> search failed: <HTTP status>`. The only fully dependable options are a paid or keyed search API, or a paid Gemini key for grounding.
+* Neither free page is an API, so each can change its markup, rate-limit, or block requests from shared hosting addresses, and no key can fix that. Everything here was tested from a home connection. Vercel's logs confirmed that DuckDuckGo is blocked there (`DuckDuckGo search failed: ERR_BAD_REQUEST`); Bing answered but with weak results; Google News and Wikipedia have not been seen from Vercel yet. A failing source logs `<name> search failed:` with the error's name, code and HTTP status, and each search logs its result count and duration. The only fully dependable options are a paid or keyed search API, or a paid Gemini key for grounding.
 * DuckDuckGo's HTML page is not an API. It can change its markup, rate-limit or show a bot challenge, which is more likely from shared datacentre addresses (such as a hosting platform) than from a home connection. An earlier check in this project saw a bot challenge (HTTP 202, no results) for scripted requests, while on 2026-11-03 a request from the development machine returned ten results. If search fails after deploying, a keyed provider such as Tavily (1,000 free credits a month according to its documentation, not tried here) is the dependable replacement, and the place to add it is `webSearch`.
 * Snippets carry no dates, so questions that need the exact latest number depend on what the model reads in the titles and snippets, and may be wrong or conflicting (the live test above showed the model flagging two different Node.js versions).
 
