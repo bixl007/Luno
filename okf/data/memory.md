@@ -1,0 +1,13 @@
+---
+type: Prisma Model
+title: Memory
+description: "A short fact a person asked Luno to remember."
+resource: ../../prisma/schema.prisma
+tags: [data, prisma, memory]
+status: stable
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
+---
+
+The table exists; nothing writes it yet.
+
+`id` (Int, auto-increment), `userId`, `text`, `createdAt`. Deleted with the [person](/data/user.md).

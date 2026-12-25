@@ -5,7 +5,7 @@ description: The four test layers, what each one proves, how to run them, the sh
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -15,6 +15,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | Folder | Proves | Uses |
 |--------|--------|------|
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
+| `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, and an upgrade of a database that has rows | PGlite, a Postgres that runs inside the test process |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
@@ -34,7 +35,8 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 # Helpers (`tests/helpers/`)
 
 * `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies.
-* `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make, with a clock that always moves forward so ordering is testable.
+* `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
+* `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
 * `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route), plus `request()`, `readEvents()` and `deltasOf()`.
 
 # Writing tests here
