@@ -18,6 +18,7 @@ export async function ensureUser(
     console.error("Looking up the Clerk account failed:", errorSummary(error));
     return { error: "Your account couldn't be checked. Please try again.", status: 503 };
   }
-  // An upsert, because two first requests can arrive together.
-  return { user: await prisma.user.upsert({ where: { id }, update: {}, create: { id, ...details } }) };
+  // Two first requests can arrive together: the second insert is skipped and both read the same row.
+  await prisma.user.createMany({ data: [{ id, ...details }], skipDuplicates: true });
+  return { user: await prisma.user.findUniqueOrThrow({ where: { id } }) };
 }

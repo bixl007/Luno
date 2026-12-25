@@ -73,3 +73,17 @@ test("a person who already has a row is not looked up in Clerk", async () => {
   assert.equal(clerk.lookups, 0);
   assert.equal(db.users.get("user_1")!.preferences.nickname, "Bix");
 });
+
+test("two first requests at once share one row", async () => {
+  const [saved, opened] = await Promise.all([savePreferences(), openChat()]);
+
+  assert.deepEqual([saved.status, opened.status], [200, 200]);
+  assert.equal(db.users.get("user_1")!.preferences.nickname, "Bix");
+});
+
+test("a new account whose email another row holds is answered 500, not reported as created", async () => {
+  await db.prisma.user.create({ data: { id: "user_0", email: "a@example.com" } });
+
+  assert.equal((await userCreated()).status, 500);
+  assert.deepEqual([...db.users.keys()], ["user_0"]);
+});
