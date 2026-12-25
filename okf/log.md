@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
 * **Creation**: Added the models, history and tools that [runs](/data/run.md) will use, see [models in a run](/ai/run-model.md). No route uses them yet.
 * **Update**: Model calls and searches can be cancelled, a model stream that falls silent is given up, and a stream that ends without a finish reason can be refused. See [failover](/ai/failover.md) and [web search](/ai/web-search.md).
 * **Creation**: Added `prisma/roles.sql` (a database role for the app that cannot change tables), `src/lib/db/connection.ts` (a Neon host's certificate is always checked) and `src/lib/db/sql.ts` (plain SQL through Prisma). See [environment](/operations/environment.md).

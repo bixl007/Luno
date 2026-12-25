@@ -56,11 +56,11 @@ export async function loadHistory(db: Db, run: Pick<RunRow, "chatId" | "userId" 
     (row.fileIds ?? []).flatMap((id) => stored.filter((file) => file.id === id).map(({ name, mimeType, data }) => ({ name, mimeType, data })));
 
   const turns: Turn[] = [{ role: "user", text: promptWithFiles(question.content, run.input.fileIds), files: filesOf(question) }];
-  /** Puts a turn before the others, joined with the next one if both have the same role. */
+  /** Puts a turn before the others, joined with the next one if both have the same role. Its files go last: the newest come first. */
   const prepend = (turn: Turn) => {
     if (!turn.text && !turn.files.length) return;
     if (turn.role !== turns[0].role) return turns.unshift(turn);
-    turns[0] = { role: turn.role, text: `${turn.text}\n\n${turns[0].text}`, files: [...turn.files, ...turns[0].files] };
+    turns[0] = { role: turn.role, text: `${turn.text}\n\n${turns[0].text}`, files: [...turns[0].files, ...turn.files] };
   };
 
   let room = MAX_CONTEXT_CHARS;
