@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added numbered sources and the citation check (`src/lib/ai/citations.ts`, `figures.ts`), see [citations](/ai/citations.md). Nothing uses them yet.
 * **Update**: Web search asks Exa and Tavily first when their optional keys (`EXA_API_KEY`, `TAVILY_API_KEY`) are set, then the free sources. The sources live in `src/lib/ai/search/`, and each hit carries exactly the lines the model reads. See [web search](/ai/web-search.md).
 * **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
 * **Creation**: Added the models, history and tools that [runs](/data/run.md) will use, see [models in a run](/ai/run-model.md). No route uses them yet.

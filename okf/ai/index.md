@@ -10,4 +10,5 @@
 * [Chat titles](chat-title.md) - How a new chat gets a short generated title.
 * [System prompt](system-prompt.md) - The instructions Luno runs under.
 * [Place conditions](place-conditions.md) - The tool that gives the exact local time and live weather for a place.
+* [Citations](citations.md) - Numbered sources, and the check that cited numbers and dates are in the text Luno read.
 * [Web search](web-search.md) - How a search is executed and what comes back.

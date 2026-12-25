@@ -31,7 +31,7 @@ Sources are tried in this order, and the first that finds something answers:
 
 Both keys are optional: **Luno searches without them**. They give better text than the free pages and are the answer to hosts that block those.
 
-* `search(query, { signal })` in `src/lib/ai/search/index.ts` covers 1 to 3 and returns `SearchHit[]`, or `null` when nothing was found. A `SearchHit` is `{ kind, title, url, site, date?, excerpt }`: `kind` is `web`, `news` or `wiki`, `date` is a day such as `03 Nov 2026`, and `excerpt` is **exactly the lines the model reads**, so the citation check looks at the same text.
+* `search(query, { signal })` in `src/lib/ai/search/index.ts` covers 1 to 3 and returns `SearchHit[]`, or `null` when nothing was found. A `SearchHit` is `{ kind, title, url, site, date?, excerpt }`: `kind` is `web`, `news` or `wiki`, `date` is a day such as `03 Nov 2026`, and `excerpt` is **exactly the lines the model reads**, so the [citation check](/ai/citations.md) looks at the same text.
 * `webSearch(query, signal)` in `src/lib/ai/webSearch.ts` is what the tools call. It turns the hits into one text (`summaryOf`), adds Gemini as the last fallback, and returns `{ summary, sources, hits }`. `hits` is empty when Gemini answered, because its text belongs to no single page. The `web_search` tool of a [run](/data/run.md) stores the hits as its sources.
 
 An optional `signal` cancels all requests; the search then rejects instead of trying the next source.

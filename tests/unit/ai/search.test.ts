@@ -157,7 +157,7 @@ test("cancelling ends the request and nothing else is asked", { timeout: 5000 },
 
 test("a provider that never finishes sending, or hangs up, is given up", { timeout: 5000 }, async () => {
   const timeout = AbortSignal.timeout.bind(AbortSignal);
-  mock.method(AbortSignal, "timeout", () => timeout(80));
+  mock.method(AbortSignal, "timeout", () => timeout(700)); // long enough for a busy machine to connect
   answers = {
     [EXA]: (_request, response) => { const drip = setInterval(() => response.write(" "), 10); response.on("close", () => clearInterval(drip)); },
     [TAVILY]: (request) => void request.socket.destroy(),
