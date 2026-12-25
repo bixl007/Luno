@@ -69,13 +69,12 @@ const NO_SOURCES: Source[] = [];
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, sources = NO_SOURCES, onCopyCode }) => {
   const cited = useMemo(() => ({ sources, content: message }), [sources, message]);
-  const known = useMemo(() => new Set(sources.flatMap((s) => s.n ?? [])), [sources]);
   const { resolvedTheme } = useTheme();
   return (
     <div className="max-w-none text-[15px] leading-7 text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       <Cited.Provider value={cited}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, [remarkCitations, { known }]]}
+        remarkPlugins={[remarkGfm, [remarkCitations, cited]]}
         components={{
           cite: ({ children, ...props }) => {
             const { "data-n": n, "data-at": at } = props as { "data-n"?: string; "data-at"?: string };

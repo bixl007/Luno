@@ -24,7 +24,9 @@ export const POST = route(async (req, { params }: { params: Promise<{ id: string
   if (JSON.stringify(body).length > MAX_RESULT_CHARS) return NextResponse.json({ error: "The result is larger than 1 MB." }, { status: 413 });
 
   if (!(await finishWaiting(db, { runId: id, userId, index: Number(index), output }))) {
-    return NextResponse.json({ error: "Nobody waits for this result any more." }, { status: 409 });
+    // The page may send a result again because the first answer was lost. The step then has one, and it stays.
+    const [finished] = await db.query(`SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $2::int AND output IS NOT NULL`, [id, Number(index)]);
+    if (!finished) return NextResponse.json({ error: "Nobody waits for this result." }, { status: 409 });
   }
   after(() => work(id, startedAt));
   return NextResponse.json({ success: true });

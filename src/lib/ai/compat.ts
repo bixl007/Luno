@@ -64,12 +64,12 @@ export async function streamCompat(
   messages: CompatMessage[],
   tools: unknown[] | undefined,
   onText: (text: string) => void,
-  signal?: AbortSignal
+  { signal, mustCall }: { signal?: AbortSignal; mustCall?: boolean } = {}
 ): Promise<{ text: string; toolCalls: CompatToolCall[] }> {
   const config = COMPAT_PROVIDERS[provider];
   const response = await axios.post(
     config.url,
-    { model, stream: true, messages, ...(tools ? { tools, tool_choice: "auto" } : {}) },
+    { model, stream: true, messages, ...(tools ? { tools, tool_choice: mustCall ? "required" : "auto" } : {}) },
     {
       responseType: "stream",
       timeout: TIMEOUT_MS,

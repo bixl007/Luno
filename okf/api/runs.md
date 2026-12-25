@@ -57,7 +57,7 @@ How an answer was made: `{ status, seconds, takeovers, forkOf, steps }`. A step 
 
 # POST /api/runs/:id/steps/:index
 
-What came out of code the browser ran for a run that waits for it: `{ ok, stdout, stderr, images, error? }`, with `images` as base64 PNG. It is untrusted: the shape is checked, `stdout`, `stderr` and `error` are cut at 20,000 characters, and the pictures are kept for the page and not given to the model. The first result counts and the run goes on in this function; a `409` means that nobody waits for it any more. More than 1 MB is a `413`.
+What came out of code the browser ran for a run that waits for it: `{ ok, stdout, stderr, images, error? }`, with `images` as base64 PNG. It is untrusted: the shape is checked, `stdout`, `stderr` and `error` are cut at 20,000 characters, and the pictures are kept for the page and not given to the model. The first result counts and the run goes on in this function. Sending one again answers `200` and changes nothing; a `409` means that this step waits for no result. More than 1 MB is a `413`.
 
 # GET /api/runs/:id/events
 

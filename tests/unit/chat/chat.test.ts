@@ -696,12 +696,12 @@ const openFirst = async () => {
   await click("First");
 };
 
-test("a citation shows its page, and says when the figure is not in it", async () => {
+test("a citation shows its page, and says mildly when a number was not matched to it", async () => {
   await openFirst();
   assert.ok(button("Source 1: K2 page"));
-  await click("Source 2: Everest page, not found in the cited page");
+  await click("Source 2: Everest page, a number not matched to this page");
   const card = document.querySelector("[role=group][data-citation]")!;
-  assert.match(card.textContent!, /Everest page.*everest\.example.*not found in the cited page.*8,849 m/);
+  assert.match(card.textContent!, /Everest page.*everest\.example.*couldn't match a number in this sentence.*8,849 m/);
   await act(async () => void document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
   assert.equal(document.querySelectorAll("[role=group][data-citation]").length, 0);
 });

@@ -177,7 +177,7 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
                         {s.title || hostname(s.url)}
                       </a>
                       <span className="ml-2 text-xs text-subtle-foreground">{[s.site || hostname(s.url), s.date].filter(Boolean).join(" · ")}</span>
-                      {s.claims?.some((claim) => claim.status === "notFound") && <span className="ml-2 text-xs text-destructive">a figure was not found in the cited page</span>}
+                      {s.claims?.some((claim) => claim.status === "notFound") && <span className="ml-2 text-xs text-subtle-foreground">a number couldn&apos;t be matched to the page we read</span>}
                     </li>
                   ))}
                 </ul>

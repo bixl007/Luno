@@ -3,8 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { cn } from "@/lib/utils";
-import { isNotFound } from "./citations";
+import { isUnmatched } from "./citations";
 import { hostname } from "./sources";
 import type { Source } from "./types";
 
@@ -63,7 +62,7 @@ export function Citation({ n, at }: { n: number; at: number }) {
   useEffect(() => () => clearTimeout(closing.current), []);
 
   if (!source) return <>[{n}]</>;
-  const notFound = isNotFound(source, content, at);
+  const unmatched = isUnmatched(source, content, at);
   return (
     <>
       <button
@@ -71,17 +70,14 @@ export function Citation({ n, at }: { n: number; at: number }) {
         type="button"
         data-citation
         aria-expanded={isOpen}
-        aria-label={`Source ${n}: ${source.title}${notFound ? ", not found in the cited page" : ""}`}
+        aria-label={`Source ${n}: ${source.title}${unmatched ? ", a number not matched to this page" : ""}`}
         onPointerEnter={(e) => e.pointerType === "mouse" && open()}
         onPointerLeave={(e) => e.pointerType === "mouse" && closeSoon()}
         onClick={(e) => {
           open();
           if (e.detail === 0) setTimeout(() => link.current?.focus()); // pressed with the keyboard
         }}
-        className={cn(
-          "mx-0.5 inline-grid h-4 min-w-4 -translate-y-1 place-items-center rounded px-1 text-[10px] leading-none font-medium tabular-nums transition-colors",
-          notFound ? "bg-destructive-soft text-destructive" : "bg-brand-soft text-brand hover:bg-brand hover:text-brand-foreground",
-        )}
+        className="mx-0.5 inline-grid h-4 min-w-4 -translate-y-1 place-items-center rounded bg-brand-soft px-1 text-[10px] leading-none font-medium text-brand tabular-nums transition-colors hover:bg-brand hover:text-brand-foreground"
       >
         {n}
       </button>
@@ -101,7 +97,7 @@ export function Citation({ n, at }: { n: number; at: number }) {
               <ExternalLink className="mt-1 size-3 shrink-0 text-subtle-foreground" aria-hidden />
             </a>
             <p className="mt-0.5 truncate text-xs text-subtle-foreground">{[source.site || hostname(source.url), source.date].filter(Boolean).join(" · ")}</p>
-            {notFound && <p className="mt-2 rounded-md bg-destructive-soft px-2 py-1 text-xs text-destructive">The figure in this sentence was not found in the cited page.</p>}
+            {unmatched && <p className="mt-2 text-xs text-muted-foreground">We couldn&apos;t match a number in this sentence to the page we read.</p>}
             {source.excerpt && <p className="mt-2 line-clamp-6 border-l-2 border-border-strong pl-2.5 text-xs leading-5 whitespace-pre-line break-words text-muted-foreground">{source.excerpt}</p>}
           </div>,
           document.body,
