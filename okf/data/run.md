@@ -5,10 +5,10 @@ description: "One reply being made, the model and tool calls it consists of, and
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, runs]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:30:00Z }
 ---
 
-The tables exist; no route writes them yet.
+Written by the [run store](/engine/store.md); no route uses it yet.
 
 # Run
 
@@ -19,7 +19,7 @@ The tables exist; no route writes them yet.
 | `clientKey` | String | UUID the browser makes for each send. Unique with `userId` |
 | `status` | String | `queued` (default), `running`, `waiting`, `done`, `failed` or `stopped`; the database refuses anything else |
 | `epoch` | Int, 0 | Goes up by one each time a worker takes the run |
-| `leaseUntil` | Timestamptz? | The worker's claim ends here unless renewed |
+| `leaseUntil` | Timestamptz? | The worker's claim ends here unless renewed. While `queued`, the time from which the run counts as abandoned |
 | `takeovers` | Int, 0 | How many times a worker was replaced because its lease ran out |
 | `seq` | Int, 0 | Number of the last event |
 | `stopRequested` | Boolean, false | |
