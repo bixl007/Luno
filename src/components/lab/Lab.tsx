@@ -212,7 +212,7 @@ function Explanation({ crashMode }: { crashMode: CrashMode }) {
             </li>
           ) : (
             <li>
-              <strong className="font-semibold text-foreground">The crash, with one difference.</strong> This host does not let a process end itself, so the server process keeps running. The button makes the worker inside it stop for good: instead of its next write it notes the time, then it saves nothing, hands nothing over and stops renewing its claim. Another worker takes over, possibly in the same process.
+              <strong className="font-semibold text-foreground">The crash, with one difference.</strong> Here the server process itself keeps running. The button makes the worker inside it stop for good: instead of its next write it notes the time, then it saves nothing, hands nothing over and stops renewing its claim. Another worker takes over, possibly in the same process.
             </li>
           )}
           <li><strong className="font-semibold text-foreground">The numbers.</strong> All times are the database&rsquo;s own and are measured during your run.</li>

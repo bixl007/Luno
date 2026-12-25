@@ -70,7 +70,7 @@ test("a worker that is only stopped is never called an ended server", () => {
   assert.match(button.text(), /Stop the worker/);
   assert.doesNotMatch(page, /Crash the server|ending|ended/);
   const whole = (crashMode: "exit" | "halt") => renderToStaticMarkup(createElement(Page, { crashMode }));
-  assert.match(whole("halt"), /the server process keeps running/);
+  assert.match(whole("halt"), /the server process itself keeps running/);
   assert.doesNotMatch(whole("halt"), /Crash the server|ends the server process/);
   assert.match(whole("exit"), /ends the server process itself/);
 });

@@ -30,14 +30,11 @@ export async function execute(runId: string, given: EngineDeps, { startedAt }: {
 
   const writer = createWriter(run, deps);
   const closed = new AbortController();
-  let timeIsUp = false;
   const timer = clock.sleep(workFor, closed.signal).then(() => {
-    if (closed.signal.aborted) return;
-    timeIsUp = true;
-    writer.halt();
+    if (!closed.signal.aborted) writer.halt();
   });
   try {
-    await work(run, deps, writer, () => timeIsUp);
+    await work(run, deps, writer);
   } catch (error) {
     if (!writer.lost) throw error;
   } finally {
@@ -47,7 +44,7 @@ export async function execute(runId: string, given: EngineDeps, { startedAt }: {
   }
 }
 
-async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () => boolean): Promise<void> {
+async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void> {
   const { db } = deps;
   const steps: StepRow[] = [];
   // As a write that saves nothing, so that a failed read is tried again and a lost run is noticed.
@@ -66,12 +63,7 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () 
     const turn = steps.findLast((step) => step.kind === "model" && step.output);
     const calls = (turn?.output as ModelOutput | undefined)?.toolCalls;
     if (calls?.length === 0) return end("done");
-    if (writer.stopRequested) return end("stopped");
-    if (timeIsUp()) {
-      await writer.write();
-      if (writer.stopRequested) continue;
-      return writer.write([], async (at) => ((await release(db, at)) ? {} : null));
-    }
+    if (writer.signal.aborted || writer.stopRequested) break;
     if (run.takeovers > MAX_TAKEOVERS || run.epoch > MAX_CLAIMS) return end("failed", new Error("This reply was interrupted too often"));
 
     try {
@@ -84,10 +76,13 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () 
       else await runModel(begun?.index ?? first + wanted.length);
     } catch (error) {
       if (writer.lost) throw error;
-      // Otherwise the work was told to stop, and the next round sees why.
+      // Otherwise the work was told to stop, which ends the loop.
       if (!writer.signal.aborted) return end("failed", error);
     }
   }
+  if (!writer.stopRequested) await writer.write(); // time is up: save the text, and look for a stop once more
+  if (writer.stopRequested) return end("stopped");
+  await writer.write([], async (at) => ((await release(db, at)) ? {} : null));
 
   async function begin(step: Omit<StepRow, "output">, label: string) {
     await writer.write([mark(step, label, "started")], (at, events) => startStep(db, at, step, events));

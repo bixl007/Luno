@@ -90,7 +90,6 @@ export async function streamCompat(
     const event = JSON.parse(json);
     const choice = event.choices?.[0];
     failure ??= event.error;
-    finishReason = choice?.finish_reason ?? finishReason;
     const delta = choice?.delta;
     if (delta?.content) {
       text += delta.content;
@@ -102,7 +101,9 @@ export async function streamCompat(
       call.name += piece.function?.name ?? "";
       call.arguments += piece.function?.arguments ?? "";
     }
-  });
+    finishReason = choice?.finish_reason ?? finishReason;
+  }, () => finishReason !== undefined);
+  signal?.throwIfAborted();
   if (complete) assertComplete(finishReason, failure);
   return { text: text.trim(), toolCalls: calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || `call_${i}` })) };
 }

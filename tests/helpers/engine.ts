@@ -1,4 +1,4 @@
-import { createRun, type Send } from "@/lib/engine/store";
+import { claim, createRun, type Position, type Progress, type Send } from "@/lib/engine/store";
 import type { Db, RunRow } from "@/lib/engine/types";
 
 export const LIMITS = { replies: 20, research: 1, researchForEveryone: 6, storageBytes: 1000 };
@@ -20,7 +20,16 @@ export async function accepted(db: Db, more: Partial<Send> = {}): Promise<RunRow
   return result.run;
 }
 
-export const TABLES = ["User", "Chat", "Message", "Run", "RunStep", "RunEvent", "File", "Usage"] as const;
+/** A run that a worker has just claimed. */
+export async function working(db: Db, more: Partial<Send> = {}) {
+  const run = (await claim(db, (await accepted(db, more)).id))!;
+  return { run, at: { runId: run.id, epoch: run.epoch, seq: run.seq } satisfies Position };
+}
+
+export const text = (step: number, text: string): Progress => ({ type: "text", data: { step, text } });
+export const mark = (step: number, state: "started" | "finished"): Progress => ({ type: "step", data: { step, kind: "model", name: "answer", label: "", state } });
+
+const TABLES = ["User", "Chat", "Message", "Run", "RunStep", "RunEvent", "File", "Usage"] as const;
 /** Every row of every table the engine writes, to show that something changed nothing. */
 export async function everything(db: Db) {
   const all: Record<string, unknown[]> = {};
