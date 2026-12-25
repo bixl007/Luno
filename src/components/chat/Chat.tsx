@@ -30,9 +30,8 @@ const SEND_TIMEOUT_MS = 90_000; // long enough for 3 MB of files on a slow phone
 const CHANGED_BUTTON_MS = 600;
 const FEW_REPLIES = 5;
 
-/** Keeps the open chat in the address, so a refresh comes back to it, and knows it is private before the list is loaded. */
-const rememberChat = (chat: ChatType | null) =>
-  window.history.replaceState(null, "", chat ? `?chat=${chat.id}${chat.isPrivate ? "&private=1" : ""}` : window.location.pathname);
+/** Keeps the open chat in the address, so a refresh comes back to it. */
+const rememberChat = (id: number | null) => window.history.replaceState(null, "", id === null ? window.location.pathname : `?chat=${id}`);
 
 const iconButton =
   "grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
@@ -64,7 +63,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const [runId, setRunId] = useState<string | null>(null);
   const [stoppingRun, setStoppingRun] = useState<string | null>(null);
   const replyStartedAt = useRef(0);
-  const replyEndedAt = useRef(0);
+  /** A reply has just ended, see CHANGED_BUTTON_MS. */
+  const [justEnded, setJustEnded] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
   /** What is on screen. Replaced whenever another chat is opened, so a late answer can tell it is no longer wanted. */
   const view = useRef<{ chatId: number | null }>({ chatId: null });
@@ -77,18 +77,21 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const { isListening, speak, copyToClipboard, copyCodeToClipboard, exportAsPDF } = useMessageActions();
   const { signedInFetch, refreshSignIn } = useSignedInFetch();
   const reply = useRun(runId, refreshSignIn, replyEnded, () => {
-    replyEndedAt.current = Date.now();
     if (selectedChat) openChat(selectedChat);
+    setJustEnded(true);
   });
 
   const isReplying = sending !== null || runId !== null;
   const draftKey = String(selectedChat?.id ?? "new");
   const draft = drafts[draftKey] ?? EMPTY_DRAFT;
-  // The list has the latest title; a chat opened from the address is not known before the list is loaded.
-  const chat = selectedChat && (chats.find((c) => c.id === selectedChat.id) ?? selectedChat);
-  const isPrivate = chat ? Boolean(chat.isPrivate) : (sending ?? draft).isPrivate;
+  const listed = selectedChat && chats.find((c) => c.id === selectedChat.id);
+  // The list has the latest title.
+  const chat = selectedChat && { ...selectedChat, title: listed?.title ?? selectedChat.title };
+  // Only the server's word counts. Until it has come nothing is promised, no model is offered and nothing can be sent.
+  const privacy = chat ? (chat.isPrivate ?? listed?.isPrivate) : (sending ?? draft).isPrivate;
+  const isPrivate = privacy === true;
   const privateModels = models.filter((m) => m.provider === "groq");
-  const allowedModels = isPrivate ? privateModels : models;
+  const allowedModels = privacy === undefined ? [] : isPrivate ? privateModels : models;
   const wantedModel = isPrivate ? (privateModel ?? model) : model;
   const chosenModel = allowedModels.some((m) => m.id === wantedModel) ? wantedModel : (allowedModels[0]?.id ?? "auto");
   const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, live: true }), [reply.text, reply.status]);
@@ -120,11 +123,16 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
   // After a refresh, carry on with the chat that was open.
   useEffect(() => {
-    const address = new URLSearchParams(window.location.search);
-    const id = Number(address.get("chat"));
-    if (Number.isInteger(id) && id > 0) openChat({ id, title: null, isPrivate: address.has("private") });
+    const id = Number(new URLSearchParams(window.location.search).get("chat"));
+    if (Number.isInteger(id) && id > 0) openChat({ id, title: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens
   }, []);
+
+  useEffect(() => {
+    if (!justEnded) return;
+    const timer = setTimeout(() => setJustEnded(false), CHANGED_BUTTON_MS);
+    return () => clearTimeout(timer);
+  }, [justEnded]);
 
   const showWelcome = !selectedChat && !sending;
 
@@ -149,12 +157,13 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   /** Shows a chat, and the reply being written in it if there is one. `null` is the screen for a new chat. */
   async function openChat(next: ChatType | null) {
     const mine = (view.current = { chatId: next?.id ?? null });
-    rememberChat(next);
+    rememberChat(mine.chatId);
     stickToBottom.current = true;
     setSelectedChat(next);
     setMessages([]);
     setRunId(null);
     setSending(null);
+    setJustEnded(false);
     setLoading(next ? "loading" : null);
     if (!next) return;
 
@@ -162,6 +171,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     const body = res?.ok ? await res.json().catch(() => null) : null;
     if (mine !== view.current) return;
     if (body) {
+      setSelectedChat({ ...next, isPrivate: body.isPrivate });
       setMessages(body.messages);
       setRunId(body.activeRun?.id ?? null);
       setLoading(null);
@@ -175,7 +185,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   }
 
   function replyEnded({ message }: RunEnd) {
-    replyEndedAt.current = Date.now();
+    setJustEnded(true);
     setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
     setRunId(null);
     fetchChats(); // its order, and a title made meanwhile
@@ -263,6 +273,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     companion: preferences.companion,
     busy: isReplying,
     onStop: runId ? stopReply : undefined,
+    justEnded,
     stopping: stoppingRun !== null && stoppingRun === runId,
     privacy: !chat && !sending && privateModels.length > 0 ? { isPrivate, onChange: (on) => editDraft((d) => ({ ...d, isPrivate: on })) } : undefined,
   };
@@ -271,10 +282,10 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     e.preventDefault();
     const key = draftKey;
     const sent = draftsRef.current[key] ?? EMPTY_DRAFT;
-    if (isReplying || loading !== null || sendsInFlight.current.has(key)) return;
+    if (isReplying || loading !== null || privacy === undefined || sendsInFlight.current.has(key)) return;
     if (!sent.text.trim() && sent.files.length === 0) return;
     const { submitter } = e.nativeEvent as SubmitEvent; // empty when Enter was pressed in the box
-    if (submitter && Date.now() - replyEndedAt.current < CHANGED_BUTTON_MS) return;
+    if (submitter && justEnded) return;
 
     const mine = view.current;
     const chatId = mine.chatId ?? undefined;
@@ -331,7 +342,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     if (!chat) setChats((prev) => [sentTo, ...prev.filter((c) => c.id !== sentTo.id)]);
     if (isOnScreen) {
       mine.chatId = sentTo.id;
-      rememberChat(sentTo);
+      rememberChat(sentTo.id);
       setSelectedChat(sentTo);
       if (!chat) {
         // What was typed meanwhile belongs to the chat this has become.
@@ -348,7 +359,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       if (view.current.chatId === sentTo.id) openChat(sentTo); // opened again before the send was answered
       // The next new chat is normal again, unless something private is waiting in its box or it is on screen now.
       const waiting = draftsRef.current[key];
-      if (!chat && view.current.chatId !== null && !waiting.text && waiting.files.length === 0) updateDraft(key, () => EMPTY_DRAFT);
+      if (!chat && sent.isPrivate && view.current.chatId !== null && !waiting.text && waiting.files.length === 0) updateDraft(key, () => EMPTY_DRAFT);
     }
   }
 
@@ -492,7 +503,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
               <div className="shrink-0 bg-gradient-to-t from-background from-70% to-transparent px-4 pt-2 pb-4">
                 <div className="mx-auto w-full max-w-3xl">
                   {/* The first message of a chat is typed in another box, so the focus is carried over to this one. */}
-                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} />
+                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null || privacy === undefined} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} />
                   <p className="mt-2 text-center text-xs text-subtle-foreground">
                     {isPrivate ? "Deleted 24 hours after its last message. " : ""}
                     {remaining !== null && remaining <= FEW_REPLIES ? `${remaining} ${remaining === 1 ? "reply" : "replies"} left today. ` : ""}

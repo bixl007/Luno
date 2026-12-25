@@ -24,6 +24,8 @@ export type ComposerExtras = {
   /** Given while a reply can be stopped: the send button is then a Stop button. */
   onStop?: () => void;
   stopping: boolean;
+  /** The button was Stop a moment ago, so it does not send yet. */
+  justEnded: boolean;
   /** Given where a new chat can be made private. */
   privacy?: { isPrivate: boolean; onChange: (isPrivate: boolean) => void };
 };
@@ -44,7 +46,7 @@ type ComposerProps = {
 export function Composer({ value, onChange, onSubmit, disabled, placeholder, extras, autoFocus, className }: ComposerProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy, onStop, stopping, privacy } = extras;
+  const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy, onStop, stopping, justEnded, privacy } = extras;
 
   useEffect(() => {
     const el = ref.current;
@@ -168,7 +170,7 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
           <button
             type={onStop ? "button" : "submit"}
             onClick={onStop}
-            aria-disabled={onStop ? stopping : !canSend}
+            aria-disabled={onStop ? stopping : !canSend || justEnded}
             aria-label={onStop ? (stopping ? "Stopping the reply" : "Stop the reply") : "Send message"}
             title={onStop ? "Stop the reply" : undefined}
             className="ml-auto grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition-[opacity,transform] hover:opacity-90 active:scale-95 aria-disabled:cursor-default aria-disabled:bg-muted aria-disabled:text-subtle-foreground aria-disabled:opacity-100"
