@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { FAULTS, type FaultKind } from "./faults";
 import { RULES, type Violation } from "./rules";
 
@@ -97,7 +98,8 @@ export function publish(file: string, kind: Results["kind"], total: Total, from:
     notes,
   };
   const text = `${JSON.stringify(results, null, 2)}\n`;
-  writeFileSync(file, text);
   console.log(text);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
   if (results.violations || results.problems.length) process.exitCode = 1;
 }
