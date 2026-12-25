@@ -5,7 +5,7 @@ description: The four test layers, what each one proves, how to run them, the sh
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:27:21Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -34,9 +34,10 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # Helpers (`tests/helpers/`)
 
-* `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies.
+* `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies, and `openEndedServer(...)`, a real local server for showing that cancelling closes a connection.
 * `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
 * `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
+* `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
 * `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route), plus `request()`, `readEvents()` and `deltasOf()`.
 
 # Writing tests here
