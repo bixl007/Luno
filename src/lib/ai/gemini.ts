@@ -121,10 +121,13 @@ export async function readEvents(stream: Readable, idleMs: number, onData: (json
   let buffer = "";
   const giveUp = () => stream.destroy(Object.assign(new Error("The stream fell silent"), { code: "ETIMEDOUT" }));
   let idle = setTimeout(giveUp, idleMs);
+  let ending = false;
   const read = (json: string) => {
     onData(json);
+    if (ending) return; // the last wait has begun, and later events do not extend it
+    ending = isOver();
     clearTimeout(idle);
-    idle = setTimeout(giveUp, isOver() ? LAST_MS : idleMs);
+    idle = setTimeout(giveUp, ending ? LAST_MS : idleMs);
   };
   try {
     for await (const chunk of stream) {
@@ -188,7 +191,7 @@ async function streamCall(model: string, contents: Content[], options: CallOptio
       if (part.text && !part.thought) hooks.onText(part.text);
     }
     // A question that is blocked gets no candidate, only this.
-    finishReason = candidate?.finishReason ?? (event.promptFeedback?.blockReason ? "PROHIBITED_CONTENT" : finishReason);
+    finishReason = candidate?.finishReason || (event.promptFeedback?.blockReason ? "PROHIBITED_CONTENT" : finishReason);
   };
 
   await readEvents(response.data, timeout, handle, () => finishReason !== undefined);

@@ -5,7 +5,7 @@ description: How one step of a run is written, what history, files and tool resu
 resource: ../../src/lib/ai/model.ts
 tags: [models, runs, history, tools, private]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:11:43Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:39:59Z }
 ---
 
 `src/lib/ai/model.ts`, `history.ts` and `tools.ts` give Luno's models and tools the shape of `src/lib/engine/types.ts`. No route uses them yet; replies still come from the [reply loop](/ai/reply-loop.md).
@@ -34,7 +34,7 @@ When a step already has text, the model gets the conversation, that text as its 
 
 # Private chats
 
-A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no Gemini, no OpenRouter, no tools, no automatic search and no fallback. Its [system prompt](/ai/system-prompt.md) says that it cannot look things up. A request is kept within Groq's 8,000 tokens (counted with care: 3 bytes a token, 2,048 an image) by leaving out older files first and then older turns. If Groq has no key, fails, cannot read the question's own files, or the question alone is too large, the reply says which. Whoever makes [titles](/ai/chat-title.md) must skip private chats: titles come from Gemini.
+A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no Gemini, no OpenRouter, no tools, no automatic search and no fallback. Its [system prompt](/ai/system-prompt.md) says that it cannot look things up. A request is kept within Groq's 8,000 tokens (counted with care: 3 bytes a token, every digit a token, 2,048 an image) by leaving out older files first and then older turns. If Groq still answers `413`, it is asked once more with only the question and its own files. If Groq has no key, fails, cannot read the question's own files, or the question alone is too large, the reply says which. Whoever makes [titles](/ai/chat-title.md) must skip private chats: titles come from Gemini.
 
 # Tests
 
