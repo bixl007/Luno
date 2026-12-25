@@ -1,9 +1,7 @@
-import { test, before, beforeEach, afterEach } from "node:test";
+import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { Webhook } from "svix";
-import { mockServerDeps, request } from "../helpers/routes";
+import { mockServerDeps, request, signedWebhook as signed, WEBHOOK_SECRET } from "../helpers/routes";
 
-const SECRET = `whsec_${Buffer.from("test-secret-key-0123456789").toString("base64")}`;
 const { db } = mockServerDeps();
 let route: typeof import("@/app/api/webhooks/clerk/route");
 
@@ -12,26 +10,8 @@ before(async () => {
 });
 beforeEach(() => {
   db.reset();
-  process.env.CLERK_WEBHOOK_SECRET = SECRET;
+  process.env.CLERK_WEBHOOK_SECRET = WEBHOOK_SECRET;
 });
-afterEach(() => {
-  delete process.env.CLERK_WEBHOOK_SECRET;
-});
-
-/** A request signed the way Clerk (Svix) signs its webhooks. */
-function signed(event: object, overrides: Record<string, string> = {}) {
-  const payload = JSON.stringify(event);
-  const id = "msg_test_1";
-  const timestamp = new Date();
-  const signature = new Webhook(SECRET).sign(id, timestamp, payload);
-  return request("POST", "/api/webhooks/clerk", payload, {
-    "svix-id": id,
-    "svix-timestamp": String(Math.floor(timestamp.getTime() / 1000)),
-    "svix-signature": signature,
-    ...overrides,
-  });
-}
-
 const userCreated = (data: object) => ({ type: "user.created", data });
 
 test("rejects a request without the Svix headers", async () => {

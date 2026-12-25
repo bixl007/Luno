@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:18:14Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:38:19Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -44,7 +44,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 * `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
 * `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
 * `testDatabase.ts`: `localDatabaseUrl()` refuses any `TEST_DATABASE_URL` that is not on this machine; `withMigratedDatabase(run)` creates a uniquely named database, applies the migrations, passes its URL to `run` and drops it.
-* `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route), plus `request()`, `readEvents()` and `deltasOf()`.
+* `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route) and sets the webhook secret, plus `request()`, `signedWebhook()`, `readEvents()` and `deltasOf()`.
 
 # Writing tests here
 

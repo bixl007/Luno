@@ -8,7 +8,7 @@ import { fallbackTitle, generateChatTitle } from '@/lib/ai/title';
 import { attachmentNote } from '@/lib/ai/prompt';
 import { attachmentMeta, parseAttachments } from '@/lib/attachments';
 import { readPreferences } from '@/lib/preferences';
-import { readBody, route } from '@/lib/http/route';
+import { readBody, readId, route } from '@/lib/http/route';
 
 // Replies that run a web search take several sequential model calls.
 export const maxDuration = 60;
@@ -101,8 +101,10 @@ export const DELETE = route(async (req) => {
   const { userId } = getAuth(req);
   const chatId = req.nextUrl.searchParams.get('chatId');
   if (!userId || !chatId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const chat = await prisma.chat.findUnique({ where: { id: Number(chatId) } });
+  const id = readId(chatId);
+  if (!id) return NextResponse.json({ error: 'Invalid chat id' }, { status: 400 });
+  const chat = await prisma.chat.findUnique({ where: { id } });
   if (!chat || chat.userId !== userId) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  await prisma.chat.delete({ where: { id: Number(chatId) } });
+  await prisma.chat.delete({ where: { id } });
   return NextResponse.json({ success: true });
 });
