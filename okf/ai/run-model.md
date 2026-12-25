@@ -5,10 +5,10 @@ description: How one step of a run is written, what history, files and tool resu
 resource: ../../src/lib/ai/model.ts
 tags: [models, runs, history, tools, private]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:27:21Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 ---
 
-`src/lib/ai/model.ts`, `history.ts` and `tools.ts` give Luno's models and tools the shape of `src/lib/engine/types.ts`. No route uses them yet; replies still come from the [reply loop](/ai/reply-loop.md).
+`src/lib/ai/model.ts`, `history.ts` and `tools.ts` give Luno's models and tools the shape of `src/lib/engine/types.ts`. `src/lib/runs/deps.ts` hands them to the [engine](/engine/index.md).
 
 | Export | What it is |
 |--------|------------|
@@ -26,7 +26,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:27:21Z }
 
 # Which model answers
 
-The order is as in the [reply loop](/ai/reply-loop.md): the picked model, or on Auto the fast provider and then the Gemini chain with [failover and hedging](/ai/failover.md). After a tool turn the model that asked goes first; if it fails, the others answer from notes without tools. The fast providers are skipped when a turn has a file they cannot read or more than 3 images, and get at most the 3 newest images of the conversation. A request refused with `400` is sent once more with only the question. Once text was passed on, no other model starts over: the call rejects.
+The picked model, or on Auto the fast provider and then the Gemini chain with [failover and hedging](/ai/failover.md). After a tool turn the model that asked goes first; if it fails, the others answer from notes without tools. The fast providers are skipped when a turn has a file they cannot read or more than 3 images, and get at most the 3 newest images of the conversation. A request refused with `400` is sent once more with only the question. Once text was passed on, no other model starts over: the call rejects.
 
 # Continuing
 
@@ -38,4 +38,4 @@ A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no
 
 # Tests
 
-`tests/unit/ai/model.test.ts`, `history.test.ts`, `tools.test.ts` and `transport.test.ts`. The private tests record the host of every request. How well real models continue a half-written answer has not been tested.
+`tests/unit/ai/model.test.ts`, `history.test.ts`, `tools.test.ts`, `transport.test.ts` and `failover.test.ts`. The private tests record the host of every request. How well real models continue a half-written answer has not been tested.

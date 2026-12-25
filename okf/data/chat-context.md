@@ -1,29 +1,18 @@
 ---
 type: Convention
 title: Chat context string
-description: "How conversation history is stored in Chat.context and fed back to the model."
-resource: ../../src/lib/ai/prompt.ts
+description: "The copy of the conversation in Chat.context, kept for the previous version of the app."
+resource: ../../src/lib/engine/store.ts
 tags: [data, context, gemini]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 ---
 
-# Format
-
-`Chat.context` ([Chat](/data/chat.md)) is one growing text field. After each exchange the routes append:
+`Chat.context` ([Chat](/data/chat.md)) is one growing text field. When a run ends, `finishRun` ([run store](/engine/store.md)) appends:
 
 ```
 User: <user message>
 AI: <assistant reply>
 ```
 
-The assistant reply is passed through `withoutSources()` first, so the display-only source list ([reply loop](/ai/reply-loop.md)) is not saved. Otherwise every search turn would spend history space on links and the model might imitate the footer.
-
-# How it is read
-
-`buildUserText` sends only the **last 12,000 characters**, prefixed with an ellipsis if cut, followed by the new message. The field itself is never trimmed, so it keeps growing in the database even though the prompt does not.
-
-# Caveats
-
-* Messages are separated by plain `User:` / `AI:` prefixes, so the text cannot be reliably split back into turns if a message itself contains such a line. The full-fidelity history is in [Message](/data/message.md) rows.
-* The cut can land in the middle of a message.
+This version never reads it: the model gets its history from the [message](/data/message.md) rows ([models in a run](/ai/run-model.md)). It is still written so that going back to the version before runs loses nothing. Sources are stored apart from the text ([Message.sources](/data/message.md)), so there is nothing to take out.

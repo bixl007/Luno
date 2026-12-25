@@ -168,7 +168,6 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
         tools: tools ? [{ functionDeclarations: TOOL_DECLARATIONS }] : undefined,
         thinking: !minimal,
         signal,
-        complete: true,
         ...(turns.some((turn) => turn.files.length) ? FILE_PATIENCE : {}),
       },
       say
@@ -180,7 +179,7 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
   const askCompat = async ({ provider, id }: ModelOption, gathered: Gathered, tools: boolean) => {
     const messages: CompatMessage[] = [{ role: "system", content: system }, ...compatMessages(withNotes(gathered), gathered, soFar, tools)];
     const declared = tools ? TOOL_DECLARATIONS.map((declaration) => ({ type: "function", function: declaration })) : undefined;
-    const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, { signal, complete: true });
+    const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, signal);
     const calls = tools ? toolCalls : [];
     return finish(id, calls.map((call) => ({ id: call.id, name: call.name, args: argumentsOf(call.arguments) })), toolCalls);
   };

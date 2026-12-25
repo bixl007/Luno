@@ -5,7 +5,9 @@ It provides:
 
 - User authentication (sign in / sign up)
 - Persistent chat history per user, deleted together with the account from Settings
-- Streaming AI responses via Gemini, with automatic live web search for questions about today's or recent facts
+- Replies that survive a refresh, a lost connection or a server crash, with a Stop button
+- Private chats: answered by Groq only, without web search, deleted 24 hours after the last message
+- AI replies via Gemini and optional free Groq and OpenRouter models, with automatic live web search for questions about today's or recent facts
 - Automatic failover to other free Gemini models when the main one is overloaded
 - A calm, minimal chat UI with light, dark and system themes
 - Clerk webhook sync to keep user records in your database
@@ -22,7 +24,7 @@ It provides:
 
 - src/app: routes only (App Router pages and API routes)
 - src/components: chat/ (dashboard UI), landing/ (home page), auth/, theme/, brand/ and ui/ (shared pieces)
-- src/lib: ai/ (Gemini transport, prompt, reply loop, titles, web search), db/ (Prisma client), http/ (streaming format)
+- src/lib: ai/ (models, prompt, history, tools, titles, web search), engine/ and runs/ (replies as runs in the database), db/ (Prisma client), http/ (route wrapper, event reader)
 - tests: unit/, api/, integration/, db/ and live/ tests, plus shared helpers
 - prisma: Prisma schema and migrations
 - okf: knowledge bundle (see below)

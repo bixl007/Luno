@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Deletion**: Removed the previous way of answering: the `POST` methods of [/api/chat](/api/chat.md) and [/api/message](/api/message.md), `src/lib/ai/reply.ts` (its concept, the reply loop, is now [models in a run](/ai/run-model.md)) and `src/lib/http/ndjson.ts`. Every reply is a [run](/request-flow.md). Model streams that end early are now always refused ([failover](/ai/failover.md)).
 * **Update**: The [chat interface](/ui/chat-ui.md) sends with `POST /api/runs` and follows the reply's events (`src/lib/http/runFollower.ts`): it survives a refresh, a lost connection and an expired sign-in, can be stopped, keeps one draft per chat, and can start a private chat.
 * **Creation**: Added [/api/runs](/api/runs.md): send a message as a run, follow its events, stop it, with daily limits, stored files and a clean-up beside each send. The page does not send through it yet.
 * **Update**: `GET /api/message` returns `{ messages, activeRun }` with the messages of the branch on screen, and `GET /api/chat` adds `isPrivate`. Both leave out private chats 24 hours past their last message. See [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
@@ -59,7 +60,7 @@
 * **Creation**: Added `CLAUDE.md` (agent entry point), `GUIDELINES.md` (rules) and `AGENTS.md` at the repository root, pointing agents to this bundle.
 * **Creation**: Established this OKF v0.2 bundle covering the app, API, data, AI, UI and operations. Added `npm run okf:check` to validate it.
 * **Update**: Moved the chat model to `gemini-3.8-flash` and rewrote the [system prompt](/ai/system-prompt.md). See [Gemini model and search choice](/decisions/gemini-model-and-search.md).
-* **Creation**: Added [web search](/ai/web-search.md) through a tool-calling loop ([reply loop](/ai/reply-loop.md)), with a 2-search-per-round cap and a 60 second route limit.
+* **Creation**: Added [web search](/ai/web-search.md) through a tool-calling loop (reply loop), with a 2-search-per-round cap and a 60 second route limit.
 * **Creation**: Added unit tests for the reply loop (`npm test`), see [development](/operations/development.md).
 
 ## 2026-04-08

@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -14,13 +14,13 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 | Folder | Proves | Uses |
 |--------|--------|------|
-| `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
+| `tests/unit/ai/` | One module at a time: [models in a run](/ai/run-model.md), [failover](/ai/failover.md), prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
 | `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, and an upgrade of a database that has rows | PGlite, a Postgres that runs inside the test process |
 | `tests/unit/engine/` | The [run store](/engine/store.md) and the [transcript](/engine/transcript.md), with a clock the test sets | PGlite |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
-| `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
-| `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
-| `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
+| `tests/unit/http/` | `RunFollower`: reading a reply across lost connections, resets and expired sign-ins | a fake `EventSource` and mocked timers |
+| `tests/api/` | Each route handler: auth, validation, status codes, event streams, what gets stored | fake DB or PGlite, fake Clerk, stubbed Gemini |
+| `tests/integration/` | A whole user journey across routes: sign up by webhook, start a chat, follow up, delete; user isolation; going on after a failed reply | PGlite and fake Clerk; the test plays the worker through the engine's store |
 | `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, saving during a deletion, run store statements that wait for each other, dates, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, and an upgrade of a database that has rows | a real Postgres on this machine |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
@@ -48,7 +48,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 * `testDatabase.ts`: `localDatabaseUrl()` refuses any `TEST_DATABASE_URL` that is not on this machine; `withMigratedDatabase(run)` creates a uniquely named database, applies the migrations, passes its URL to `run` and drops it.
 * `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
 * `runsApi.ts`: `mockRunServer()` puts a PGlite database behind the routes, holds back what they leave for `after()` until `background()` runs it, and `parseSse()` reads an event stream.
-* `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route) and sets the webhook secret, plus `request()`, `signedWebhook()`, `readEvents()` and `deltasOf()`.
+* `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route) and sets the webhook secret, plus `request()` and `signedWebhook()`.
 
 # Writing tests here
 
@@ -61,4 +61,4 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # What the tests do not cover
 
-The browser UI has few automated tests (deleting the account, and how messages render; `readReply` and sending have none), and the live tests are not run automatically.
+`tests/unit/chat/chat.test.ts` runs the chat screen in jsdom, which has no layout: how it looks, scrolling and phone sizes are checked by hand. The live tests are not run automatically.

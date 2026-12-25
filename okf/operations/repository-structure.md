@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 ---
 
 ```
@@ -19,10 +19,10 @@ src/
     theme/             ThemeProvider, ThemeToggle, Providers, Clerk appearance
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
-    ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
+    ai/                Everything about the models: gemini, compat, models, model, history, tools, prompt, title, webSearch, openPage, needsSearch
     db/                prisma.ts (client singleton), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
     engine/            Replies as runs: types, transcript, store. Imports nothing from the other folders
-    http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper, body and id readers for API routes)
+    http/              runFollower.ts (reads a reply's events in the browser), route.ts (wrapper, body and id readers for API routes)
     runs/              What the runs API does around the engine: deps (the engine with this app's database, models and tools), limits, chats (reading), cleanup (work beside the reply)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
     cutText.ts         Cuts text to a length without splitting an emoji (pure, shared)
@@ -47,9 +47,9 @@ okf/                   This knowledge bundle
 
 * **`app/` holds routes only.** Pages and route handlers stay thin and import from `components/` and `lib/`. UI components do not live under `app/`.
 * **`lib/` is split by concern**, not by file type: `ai/` (model, prompt, search, titles), `db/`, `engine/`, `http/`, `runs/`. A new concern gets a new folder; do not add a catch-all `utils`.
-* **Dependency direction:** `app` → `components`, `lib`. `components` → `lib/http` and `components/ui`. Inside `lib/ai`: `reply` → `gemini`, `prompt`, `webSearch`, `needsSearch`; `title` and `webSearch` → `gemini`; `webSearch` → `openPage`; `gemini` imports nothing from the other files. `lib/ai` may import types from `lib/http`. `lib` never imports from `components` or `app`.
-* **Imports use the `@/` alias** (`@/lib/ai/reply`), never `../../`, except for a sibling in the same folder.
-* **Server-only code** (`lib/ai`, `lib/db`) is never imported by a client component. `lib/http/ndjson.ts`, `lib/attachments.ts`, `lib/cutText.ts`, `lib/errorSummary.ts` and `lib/preferences.ts` are shared modules that are pure, safe in both places. `lib/ai/models.ts` is server-only: the page passes the list to the client as props.
+* **Dependency direction:** `app` → `components`, `lib`. `components` → `lib/http` and `components/ui`. Inside `lib/ai`: `model` → `history`, `gemini`, `compat`, `prompt`, `tools`; `tools` → `webSearch`, `conditions`, `needsSearch`; `title` and `webSearch` → `gemini`; `webSearch` → `openPage`; `gemini` imports nothing from the other files. `lib` never imports from `components` or `app`.
+* **Imports use the `@/` alias** (`@/lib/ai/model`), never `../../`, except for a sibling in the same folder.
+* **Server-only code** (`lib/ai`, `lib/db`) is never imported by a client component. `lib/http/runFollower.ts`, `lib/engine/transcript.ts`, `lib/engine/types.ts`, `lib/attachments.ts`, `lib/cutText.ts`, `lib/errorSummary.ts` and `lib/preferences.ts` are shared modules that are pure, safe in both places. `lib/ai/models.ts` is server-only: the page passes the list to the client as props.
 * **Tests mirror the source tree** under `tests/`, see [testing](/operations/testing.md). Tests are not placed next to source files.
 
 # Where does new code go?

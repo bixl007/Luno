@@ -23,6 +23,10 @@ export function mockRunServer() {
         for (const { id, email } of data) await pg.query(`INSERT INTO "User" (id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [id, email]);
       },
     },
+    chat: {
+      findUnique: async ({ where }: any) => (await pg.query(`SELECT * FROM "Chat" WHERE id = $1`, [where.id]))[0] ?? null,
+      delete: async ({ where }: any) => void (await pg.query(`DELETE FROM "Chat" WHERE id = $1`, [where.id])),
+    },
   });
 
   const left: (Promise<unknown> | (() => unknown))[] = [];

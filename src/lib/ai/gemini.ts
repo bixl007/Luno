@@ -43,8 +43,6 @@ export type CallOptions = {
   hedgeMs?: number;
   /** Cancels every request and timer of the call, which then rejects with the signal's reason. */
   signal?: AbortSignal;
-  /** Reject a reply that ends before the model says it is complete. */
-  complete?: boolean;
 };
 
 export const geminiEndpoint = (model: string, stream = false) =>
@@ -178,7 +176,7 @@ async function streamCall(model: string, contents: Content[], options: CallOptio
   };
 
   await readEvents(response.data, timeout, handle);
-  if (options.complete) assertComplete(finishReason, failure);
+  assertComplete(finishReason, failure);
   return parts;
 }
 
