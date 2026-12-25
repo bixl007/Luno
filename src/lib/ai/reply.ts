@@ -1,6 +1,7 @@
 import { errorSummary } from "@/lib/errorSummary";
 import type { StreamEvent } from "@/lib/http/ndjson";
 import {
+  FILE_PATIENCE,
   GEMINI_MODELS,
   closeBody,
   shouldFailOver,
@@ -13,7 +14,9 @@ import {
 import { isVisionReadable, kindOf, type Attachment } from "@/lib/attachments";
 import type { Preferences } from "@/lib/preferences";
 import { streamCompat, userContent, type CompatMessage, type CompatProvider } from "./compat";
+import { failureText } from "./model";
 import { fastFirstModel, pickModel } from "./models";
+import { SOURCES_MARKER } from "./history";
 import { placeConditions } from "./conditions";
 import { isPlaceNowQuestion, needsFreshData } from "./needsSearch";
 import {
@@ -25,51 +28,16 @@ import {
   type PromptOptions,
   type SearchNote,
 } from "./prompt";
+import { MAX_CALLS_PER_ROUND, TOOL_DECLARATIONS } from "./tools";
 import { webSearch, type SearchSource } from "./webSearch";
 
-// Replies about files: longer silence allowed, and a slower hedge. Kept well under the 60 s route limit.
-const FILE_TIMEOUT_MS = 35000;
-const FILE_HEDGE_MS = 10000;
 const MAX_TOOL_ROUNDS = 2;
 // The fast providers' free tiers count input tokens per minute (Groq's Qwen: 7,000), and every round re-sends the whole
 // conversation, so they get one search round (the model may still run two searches in it) and then must answer.
 const COMPAT_TOOL_ROUNDS = 1;
-const MAX_SEARCHES_PER_ROUND = 2;
 const MAX_SOURCES = 6;
-const SOURCES_MARKER = "\n\n---\n**Sources**\n";
 
-const TOOL_DECLARATIONS = [
-  {
-    name: "web_search",
-    description:
-      "Search the web for current or recent information: news, prices, scores, software versions, releases, events, or any fact that may have changed after your training data. Returns a summary of what current sources say. Do not use it for the time or weather in a place: use place_conditions.",
-    parameters: {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          description: "A specific, self-contained search query. Include the year or other qualifiers when recency matters.",
-        },
-      },
-      required: ["query"],
-    },
-  },
-  {
-    name: "place_conditions",
-    description:
-      "Get the exact current local time and the current weather (temperature, conditions, humidity, wind) for a city or town, from live data. Use it for any question about the time or weather in a place.",
-    parameters: {
-      type: "object",
-      properties: {
-        place: {
-          type: "string",
-          description: "A city or town, optionally followed by a country, for example \"Bengaluru, India\" or \"Paris\".",
-        },
-      },
-      required: ["place"],
-    },
-  },
-];
+export { withoutSources } from "./history";
 
 type Emit = (event: StreamEvent) => void;
 
@@ -79,30 +47,13 @@ function appendSources(text: string, sources: SearchSource[]): string {
   return `${text}${SOURCES_MARKER}${lines.join("\n")}`;
 }
 
-/** Drops the appended source list, so it isn't saved into the chat history the model reads back. */
-export function withoutSources(text: string): string {
-  const at = text.lastIndexOf(SOURCES_MARKER);
-  return at === -1 ? text : text.slice(0, at);
-}
-
 function creatorBlurb(): string {
   return `**About Luno's creator:** Luno was built by **Bishal Baira**, a web developer focused on clean code, scalable systems and seamless UI. Learn more at https://xyrix.fun/.`;
 }
 
 function fallbackMessage(status: number | undefined, prompt: string, code?: string): string {
   const aboutCreator = /creator|developer|who (made|built)/i.test(prompt);
-  const extra = aboutCreator ? `\n\n${creatorBlurb()}` : "";
-
-  if (status === 429) {
-    return `I'm getting a lot of requests right now and have hit my rate limit. Please try again in a minute.${extra}`;
-  }
-  if (status === 503) {
-    return `The AI models are temporarily overloaded. Please try again in a few moments.${extra}`;
-  }
-  if (code === "ECONNABORTED" || code === "ETIMEDOUT") {
-    return `The AI models took too long to start answering. Please try again, or pick a different model from the list.${extra}`;
-  }
-  return `I ran into a technical problem answering that. Please try again shortly. If it keeps happening, visit https://xyrix.fun/ to reach Luno's creator, Bishal Baira.${extra}`;
+  return `${failureText(status, code)}${aboutCreator ? `\n\n${creatorBlurb()}` : ""}`;
 }
 
 export type ReplyOptions = {
@@ -133,7 +84,7 @@ export async function generateGeminiResponse(
     tools: tools ? [{ functionDeclarations: TOOL_DECLARATIONS }] : undefined,
     thinking,
     // Reading images and PDFs takes a model longer before its first word, and each hedge would upload the files again.
-    ...(attachments.length ? { timeoutMs: FILE_TIMEOUT_MS, hedgeMs: FILE_HEDGE_MS } : {}),
+    ...(attachments.length ? FILE_PATIENCE : {}),
   });
   const files = attachmentParts(attachments);
   const notes: SearchNote[] = [];
@@ -162,7 +113,7 @@ export async function generateGeminiResponse(
     const text = (key: string) => (typeof args?.[key] === "string" ? (args[key] as string).trim() : "");
     const input = name === "web_search" ? text("query") : name === "place_conditions" ? text("place") : "";
     if (!input) return { error: "Invalid tool call." };
-    if (index >= MAX_SEARCHES_PER_ROUND) return { error: "Too many tool calls at once. Use the results you already have." };
+    if (index >= MAX_CALLS_PER_ROUND) return { error: "Too many tool calls at once. Use the results you already have." };
 
     if (name === "place_conditions") {
       const conditions = await placeConditions(input);

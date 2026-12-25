@@ -41,7 +41,7 @@ export function canOpen({ protocol, hostname }: URL, isAllowed: AddressRule = is
 
 const refusal = () => Object.assign(new Error("Address not allowed"), { code: "ERR_ADDRESS_NOT_ALLOWED" });
 
-type PageOptions = Pick<AxiosRequestConfig, "headers" | "timeout" | "maxContentLength" | "maxRedirects"> & {
+type PageOptions = Pick<AxiosRequestConfig, "headers" | "timeout" | "signal" | "maxContentLength" | "maxRedirects"> & {
   /** Which IP addresses may be connected to; replaced in tests. */
   isAllowed?: AddressRule;
 };

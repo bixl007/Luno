@@ -41,10 +41,11 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # Helpers (`tests/helpers/`)
 
-* `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies.
+* `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies, and `openEndedServer(...)`, a real local server for showing that cancelling closes a connection.
 * `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
 * `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
 * `world.ts`: `createWorld()` gives the engine and PGlite one clock that jumps to the next sleeper when nothing else goes on; `faulty()` breaks one worker's database at a chosen call; `scripted()` and `slowTool()` are a model and a tool.
+* `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
 * `engine.ts`: `send()` and `accepted()` make sends and runs, `everything()` reads all rows, to show that a refused write changed nothing.
 * `testDatabase.ts`: `localDatabaseUrl()` refuses any `TEST_DATABASE_URL` that is not on this machine; `withMigratedDatabase(run)` creates a uniquely named database, applies the migrations, passes its URL to `run` and drops it.
 * `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route) and sets the webhook secret, plus `request()`, `signedWebhook()`, `readEvents()` and `deltasOf()`.

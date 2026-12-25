@@ -100,6 +100,25 @@ test("a reader says when the run needs a worker: queued, handed over, or its lea
   await world.until(reader.done);
 });
 
+test("a reader whose query gets no answer throws after 5 seconds, and returns at once when it is told to stop", async () => {
+  const at = { runId: (await working(world.db)).at.runId };
+  const silent = { clock: world.clock, db: { query: () => new Promise<never>(() => {}) } };
+  const from = world.clock.now();
+  const read = async (signal: AbortSignal) => {
+    for await (const _ of followRun(at.runId, 0, silent, { signal, onClaimable() {} }));
+  };
+  await assert.rejects(world.until(read(new AbortController().signal)));
+  assert.equal(world.clock.now() - from, 5000);
+
+  const stop = new AbortController();
+  const stopped = read(stop.signal);
+  await world.pass(1000);
+  stop.abort();
+  await world.until(stopped);
+  assert.equal(world.clock.now() - from, 6000);
+  assert.deepEqual(await world.busy(), { sleepers: 0, queries: 0 });
+});
+
 test("a reader stops when its run is deleted or it is told to", async () => {
   const { at } = await working(world.db);
   const deleted = follow(at.runId);
