@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added [/api/account](/api/account.md) and "Delete my account" in the settings dialog. The [Clerk webhook](/api/clerk-webhook.md) now also handles `user.deleted`, which has to be subscribed in the Clerk dashboard.
 * **Update**: Log lines now hold ids, counts, timings, status codes and error codes, through one helper (`src/lib/errorSummary.ts`). See [chat model](/ai/chat-model.md) and [web search](/ai/web-search.md).
 
 ## 2026-11-03

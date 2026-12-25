@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:37Z }
 ---
 
 ```
@@ -20,7 +20,7 @@ src/
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
     ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, needsSearch
-    db/                prisma.ts (client singleton)
+    db/                prisma.ts (client singleton), deleteUser.ts (removes everything a person owns)
     http/              ndjson.ts (streaming wire format, server and client)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
     errorSummary.ts    What log lines say about an error: name, code, status (pure, shared)

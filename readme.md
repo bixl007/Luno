@@ -4,7 +4,7 @@ Luno is a full-stack AI chat application built with Next.js, Clerk authenticatio
 It provides:
 
 - User authentication (sign in / sign up)
-- Persistent chat history per user
+- Persistent chat history per user, deleted together with the account from Settings
 - Streaming AI responses via Gemini, with automatic live web search for questions about today's or recent facts
 - Automatic failover to other free Gemini models when the main one is overloaded
 - A calm, minimal chat UI with light, dark and system themes
@@ -130,7 +130,7 @@ In Clerk Dashboard:
 
 ### Clerk Webhook Secret
 
-Set up a Clerk webhook for user.created and point it to:
+Set up a Clerk webhook for user.created and user.deleted and point it to:
 
 - /api/webhooks/clerk
 
@@ -195,7 +195,10 @@ npm run lint
 	- POST: add message; the AI response is streamed as newline-delimited JSON events (status, delta, done, error)
 
 - /api/webhooks/clerk
-	- POST: verifies Clerk webhook and inserts user in DB
+	- POST: verifies Clerk webhook and inserts or deletes the user in DB
+
+- /api/account
+	- DELETE: delete the authenticated user's data and Clerk account
 
 ## Common Issues
 
