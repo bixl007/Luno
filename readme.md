@@ -266,6 +266,7 @@ npm run lint
 - npm run lint: run ESLint over src and tests
 - npm run typecheck: run the TypeScript compiler without emitting
 - npm test: unit, api and integration tests (offline, no API key needed)
+- npm run test:browser: the Python sandbox in a real Chrome, after npm run build:check
 - npm run test:db: database tests; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
 - npm run test:live: opt-in tests against the real Gemini API (uses a little free-tier quota)
 - npm run move-messages: count the messages from before runs, or move them with `-- --yes`; only for going live, see okf/operations/go-live.md
