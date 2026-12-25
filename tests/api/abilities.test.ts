@@ -249,11 +249,14 @@ test("a result of Python counts once, only from the owner, and the run goes on",
   assert.deepEqual(await everything(db), rows);
 
   const answers = await Promise.all([send(result), send({ ...result, stdout: "2" })]);
-  assert.deepEqual(answers.map((res) => res.status).sort(), [200, 409]);
+  assert.deepEqual(answers.map((res) => res.status), [200, 200]);
+  const kept = (await copied(runId))[0].output.result.stdout;
+  assert.equal((await send({ ...result, stdout: "3" })).status, 200, "sent again because the answer was lost");
+  assert.equal((await copied(runId))[0].output.result.stdout, kept);
   await background();
-  assert.deepEqual(worked, [runId]);
+  assert.equal(new Set(worked).size, 1);
   const [step] = (await (await timeline(runId)).json()).steps;
-  assert.deepEqual([step.code, step.output, step.state], ["print(1)", { stdout: answers[0].status === 200 ? "1\n" : "2", stderr: "", images: [PNG] }, "finished"]);
+  assert.deepEqual([step.code, step.output, step.state], ["print(1)", { stdout: kept, stderr: "", images: [PNG] }, "finished"]);
   assert.equal(step.label, "Running Python");
   const { output } = (await copied(runId))[0];
   assert.ok(!JSON.stringify(output.result).includes(PNG), "the model does not read the picture");
