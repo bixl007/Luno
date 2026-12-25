@@ -5,8 +5,10 @@ description: How one reply is produced, from automatic search through streamed m
 resource: ../../src/lib/ai/reply.ts
 tags: [gemini, tool-calling, search, streaming]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
+
+This is what the message routes use today. [Models in a run](/ai/run-model.md) describes the version made for [runs](/api/runs.md).
 
 Implemented by `generateGeminiResponse(prompt, context, emit)` in `src/lib/ai/reply.ts`. It reports progress through `emit` as `status` and `delta` events ([streaming](/ai/streaming.md)) and returns the full reply text.
 

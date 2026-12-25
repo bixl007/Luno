@@ -8,12 +8,13 @@ import { createSimulator } from "./run";
 
 // npm run sim -- --seeds 10000 --from 1 --jobs 3 --out file.json
 // npm run sim:replay -- 42
+// npm run sim:bugs
 
 /** One seed in this many is run twice, to see that it goes the same way. */
 const REPLAY_EVERY = 100;
 const NOTES = [
   "The real engine code, with a simulated clock, network, model, tools and browser.",
-  "The database is PGlite, which has one connection: statements are interleaved in many orders but never run at the same moment. Truly simultaneous writes are tested with real processes on a real Postgres.",
+  "The database is PGlite, which has one connection: statements are interleaved in many orders but never run at the same moment. This run says nothing about truly simultaneous writes.",
   "The engine has no tool yet that saves a memory. The simulator adds the memory to the engine's own statement that finishes a step.",
   "The engine cannot yet pause a run for the browser. The simulator puts the run into the waiting state, and the engine has to take it back.",
 ];
@@ -33,6 +34,18 @@ async function child(from: number, seeds: number, jobs: number, job: number) {
   process.send!(total);
 }
 
+/** Tries every deliberate bug. */
+async function tryBugs() {
+  const sim = await createSimulator();
+  const bugs = [];
+  for (const bug of BUGS) {
+    const { seeds, what } = await seedsToCatch(sim, bug);
+    bugs.push({ bug: bug.name, rule: RULES[bug.rule - 1], found: what !== undefined, seeds });
+  }
+  await sim.close();
+  return bugs;
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -47,6 +60,12 @@ async function main() {
     if (result.violations.length) process.exitCode = 1;
     return sim.close();
   }
+  if (positionals[0] === "bugs") {
+    const bugs = await tryBugs();
+    console.log(bugs);
+    if (bugs.some(({ found }) => !found)) process.exitCode = 1;
+    return;
+  }
   if (![seeds, from, jobs].every((n) => Number.isInteger(n) && n > 0)) throw new Error("--seeds, --from and --jobs have to be whole numbers above 0");
   if (values.job) return child(from, seeds, jobs, Number(values.job));
 
@@ -60,16 +79,7 @@ async function main() {
       }),
     ),
   );
-  const seconds = (performance.now() - start) / 1000;
-
-  const sim = await createSimulator();
-  const bugs = [];
-  for (const bug of BUGS) {
-    const { seeds, what } = await seedsToCatch(sim, bug);
-    bugs.push({ bug: bug.name, rule: RULES[bug.rule - 1], found: what !== undefined, seeds });
-  }
-  await sim.close();
-  publish(values.out, "simulated", merge(totals), from, seconds, NOTES, bugs);
+  publish(values.out, "simulated", merge(totals), from, (performance.now() - start) / 1000, NOTES, await tryBugs());
 }
 
 void main();

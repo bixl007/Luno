@@ -5,7 +5,7 @@ description: "How a server process takes a run, writes the reply step by step, a
 resource: ../../src/lib/engine/execute.ts
 tags: [engine, runs, streaming, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:17Z }
 ---
 
 `execute(runId, deps, { startedAt })` takes the run, if it needs a worker, and works until the run has ended, is handed over or is lost. The database, the clock, the model and the tools come in through `deps` (`EngineDeps` in `types.ts`).
@@ -18,7 +18,7 @@ It is read only from the saved steps, so it does not matter which worker did the
 2. Stop was pressed: end as `stopped` with the text that was saved.
 3. 270 seconds have passed since the function started (`startedAt`): save the text and hand the run over. A function with no time left does not take a run.
 4. More than 5 takeovers or 20 claims: end as `failed`.
-5. Calls of the last model step, or of `opening()`, that have no result: run them together, saving each as it finishes. An unknown tool or one that fails gives the model a failed result.
+5. Calls of the last model step, or of `opening()`, that have no result: run them together, saving each as it finishes. `opening()` is only asked while no step was begun; after that its calls are the ones in the saved steps, because asking again could give another answer. An unknown tool or one that fails gives the model a failed result.
 6. Otherwise the next model step. Tools are allowed while fewer than `maxToolRounds()` finished model steps asked for some; `opening()` does not count.
 
 A tool step's place follows from the model step that asked for it: the first call is the step after it, and so on.
@@ -48,8 +48,8 @@ It never sends another write in its place, because the first one may still be ru
 
 # Rules for callers
 
-* It rejects when the run could not be claimed because the database failed, and when a function in `deps` that must not throw does. Log it with `errorSummary`.
-* The model and the tools have to settle soon after their signal is aborted: the worker waits for them, so that nothing keeps running after it returns.
+* It rejects when the run could not be claimed because the database failed, and when `describeFailure` throws. Log it with `errorSummary`.
+* Nothing the worker waits for can hold a run. `opening()` has 5 seconds. The model and the tools have to show life within 60 seconds. When their signal is aborted they have 1 second to settle; then the worker goes on without them and ignores what they still write.
 * `clock.sleep` has to resolve early when its signal is aborted.
 * After `requestStop` returned `claimable`, call `execute` to end the run.
 * Tools with the effect `own-data` do not exist yet. Saving their change together with the step's result needs a statement of its own.

@@ -50,14 +50,15 @@ export const BUGS: Bug[] = [
   {
     name: "a repetition is cut from a continuation however short it is",
     rule: 5,
-    patches: [["continuation.ts", "length >= 20; length--) {", "length >= 1; length--) {"], ["continuation.ts", "saved.endsWith(start) && isRecognisable(start)", "saved.endsWith(start)"]],
+    patches: [["continuation.ts", "text.length); length >= ", "text.length); length >= 1 || length >= "], ["continuation.ts", "saved.endsWith(start) && isRecognisable(start)", "saved.endsWith(start)"]],
   },
   { name: "a reader that comes back skips one event", rule: 5, patches: [["reader.ts", "  while (!signal.aborted) {", "  if (after) after++;\n  while (!signal.aborted) {"]] },
+  { name: "the worker waits for ever for a model or tool that does not stop", rule: 1, patches: [["execute.ts", "await clock.sleep(GRACE_MS, settled.signal);", "await new Promise<void>((resolve) => settled.signal.addEventListener(\"abort\", () => resolve()));"]] },
   { name: "a memory is saved before its step, not with it", rule: 6, options: { memoryApart: true } },
 ];
 
 /** The engine with some of its text replaced, from a copy that is deleted once it is loaded. */
-async function engineWith(patches: Patch[]): Promise<Engine> {
+export async function engineWith(patches: Patch[]): Promise<Engine> {
   const folder = mkdtempSync(join(tmpdir(), "luno-sim-"));
   try {
     cpSync("src/lib/engine", folder, { recursive: true });

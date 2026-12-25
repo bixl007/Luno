@@ -25,7 +25,7 @@ export class Process {
 /** Resolves when every promise that can go on has done so: ticks that are asked for in a microtask run after all of those. */
 const quiet = () => new Promise<void>((resolve) => process.nextTick(resolve));
 
-type Item = { at: number; owner: Process | null; what: string; run: () => unknown };
+export type Item = { at: number; owner: Process | null; what: string; run: () => unknown };
 
 /**
  * Owns every wait. Nothing in a simulated world goes on by itself: each sleep, database call and message is an item
@@ -56,6 +56,10 @@ export function createScheduler(random: Random) {
   return {
     now: () => now,
     post,
+    /** Wakes a frozen process earlier or later, with `item` as the first thing it does. */
+    wake(process: Process, item: Item, delay: number) {
+      item.at = process.frozenUntil = now + delay;
+    },
     clockOf: (owner: Process | null): Clock => ({
       now: () => now,
       sleep: (ms, signal) =>

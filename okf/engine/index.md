@@ -1,6 +1,6 @@
 # Engine
 
-Makes a reply as a [run](/data/run.md): rows in the database that any server process can continue. Code in `src/lib/engine/`. No route uses it yet.
+Makes a reply as a [run](/data/run.md): rows in the database that any server process can continue. Code in `src/lib/engine/`. [/api/runs](/api/runs.md) uses it.
 
 * [Worker](worker.md) - Takes a run, writes the reply, and goes on where another worker stopped.
 * [Reader](reader.md) - Follows a run for a page.

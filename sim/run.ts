@@ -10,7 +10,7 @@ import { JOURNAL, readRows } from "./journal";
 import { depsOf, withMemory } from "./model";
 import { createRandom } from "./random";
 import { check, type Call, type Evidence, type Page, type Violation } from "./rules";
-import { createScheduler, Process, START } from "./scheduler";
+import { createScheduler, Process, START, type Item } from "./scheduler";
 
 export type Engine = Pick<typeof engine, "execute"> & Pick<typeof reader, "followRun"> & Pick<typeof store, "createRun" | "requestStop" | "findAbandoned">;
 export type Options = {
@@ -70,6 +70,10 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
   const deleted = new Set<string>();
   const working = new Set<{ name: string; process: Process }>();
   let statements = 0;
+  /** For each run, who took it last and whether that worker has written since. */
+  const held = new Map<string, { writer: string; wrote: boolean }>();
+  /** Workers that froze with a run, and the write they will wake up with. */
+  const asleep = new Map<string, { process: Process; item: Item }>();
 
   /** Runs one statement in the database, on the connection of `writer`. */
   async function run<T>(writer: string, sql: string, params?: unknown[]): Promise<T[]> {
@@ -102,7 +106,17 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
           const go = async () => {
             const rows = await run<T>(writer, sql, params);
             if (kind) note(`${label}${rows.length ? "" : ": nothing"}`);
-            if (kind === "claim" && rows.length) holds = true;
+            const runId = String(params[0]);
+            const holder = held.get(runId);
+            if (kind === "claim" && rows.length) {
+              holds = true;
+              held.set(runId, { writer, wrote: false });
+              // The moment before the new worker's first write: the event number still fits the old worker, too.
+              const old = asleep.get(runId);
+              if (old && old.process !== process && faults.chance(0.8)) scheduler.wake(old.process, old.item, random.int(0, 40));
+              asleep.delete(runId);
+            } else if (holder?.writer === writer) holder.wrote ||= rows.length > 0 && kind !== "renew";
+            else if (holder && !holder.wrote && holds && kind) faults.count("replaced worker writes before the new one's first write");
             if (kind === "release" && rows.length) faults.count("worker runs out of time");
             if (kind === "delete") for (const { ids } of rows as { ids: string[] }[]) for (const id of ids) deleted.add(id);
             return rows;
@@ -117,6 +131,12 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
             const fault = faults.database(kind, process);
             if (fault) note(`${label}: ${fault}`);
             if (fault === "refused") return faults.count("database refuses a call"), fail("the database refused the call");
+            if (fault === "never answers") {
+              faults.count(writer.startsWith("reader") ? "reader's query never answers" : "query never answers");
+              // Nobody can know whether it did anything.
+              if (random.chance(0.5)) await go().catch((error: Error) => note(`${label}: ${error.message}`));
+              return;
+            }
             if (fault === "dies before") return faults.count("worker dies before a write"), process.kill();
             if (fault === "dies after") {
               const rows = await go().catch(() => []);
@@ -145,11 +165,14 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
             if (fault === "freezes") {
               const ms = faults.freeze();
               process.frozenUntil = now() + ms;
-              return post(process, ms, label, () => {
-                note(`${label}: wakes after ${ms} ms`);
-                if (holds && ms > 8000) faults.count("worker freezes past its lease, then writes");
+              const from = now();
+              const item = post(process, ms, label, () => {
+                note(`${label}: wakes after ${now() - from} ms`);
+                if (holds && now() - from > 8000) faults.count("worker freezes past its lease, then writes");
                 return finish();
               });
+              if (holds) asleep.set(String(params[0]), { process, item });
+              return;
             }
             return finish();
           });

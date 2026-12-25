@@ -27,6 +27,8 @@ export function planOf(runId: string, seed: number): Plan {
   };
 }
 
+const never = new Promise<never>(() => {});
+
 type Worker = { name: string; clock: Clock; db: Db };
 type Scene = { seed: number; random: Random; faults: Faults; calls: Call[]; note(what: string): void };
 
@@ -60,13 +62,13 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
       }
       await wait(random.int(50, 900), signal);
 
-      const breaks = faults.flaky() ? random.pick(["fails", "goes silent", "stops halfway"] as const) : undefined;
+      const breaks = faults.flaky() ? random.pick(["fails", "goes silent", "stops halfway", "never answers"] as const) : undefined;
       if (breaks) (call.failed = true), note(`the model ${breaks}`);
       if (breaks === "fails" || (breaks === "stops halfway" && rest.length < 2)) {
         faults.count("model fails");
         throw new Error("the model failed");
       }
-      const cut = breaks ? random.int(breaks === "goes silent" ? 0 : 1, Math.max(1, rest.length - 1)) : rest.length;
+      const cut = breaks ? random.int(breaks === "stops halfway" ? 1 : 0, Math.max(1, rest.length - 1)) : rest.length;
       const size = random.pick([15, 40, 120]);
       for (let from = 0; from < cut; ) {
         const to = Math.min(cut, from + random.int(1, size));
@@ -77,6 +79,14 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
       if (breaks === "goes silent") {
         faults.count("model goes silent");
         await silence(signal);
+      }
+      if (breaks === "never answers") {
+        faults.count("model never answers, also not when told to stop");
+        if (random.chance(0.5)) return never;
+        await clock.sleep(random.int(60_500, 75_000));
+        faults.count("model goes on after it was given up");
+        onText("This comes too late.");
+        return { text: whole, toolCalls, model: "simulated" };
       }
       if (breaks) {
         faults.count("model stops halfway");
@@ -95,10 +105,11 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
     async run(args, { run, signal }) {
       const id = (args.q ?? String(args.note).slice(run.id.length + 1)) as string;
       calls.push({ runId: run.id, worker: worker.name, at: clock.now(), step: id });
-      const breaks = faults.flaky(0.5) ? random.pick(["fails", "goes silent"] as const) : undefined;
+      const breaks = faults.flaky(0.5) ? random.pick(["fails", "goes silent", "never answers"] as const) : undefined;
       await wait(random.int(20, 1500), signal);
-      if (breaks) faults.count(`tool ${breaks}`), note(`the tool ${id} ${breaks}`);
+      if (breaks) faults.count(breaks === "never answers" ? "tool never answers, also not when told to stop" : `tool ${breaks}`), note(`the tool ${id} ${breaks}`);
       if (breaks === "goes silent") await silence(signal);
+      if (breaks === "never answers") return never;
       if (breaks) throw new Error("the tool failed");
       return { result: await answer(args, run.userId) };
     },
@@ -115,7 +126,13 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
         return { remember: note };
       }),
     },
-    opening: async (run) => planOf(run.id, seed).opening,
+    opening: async (run) => {
+      const { opening } = planOf(run.id, seed);
+      if (faults.flaky(0.5)) return faults.count("first tool calls never come"), never;
+      if (!opening.length || !faults.chance(0.3)) return opening;
+      faults.count("first tool calls differ when asked again");
+      return [];
+    },
     maxToolRounds: () => 2,
     describeFailure: () => "Something went wrong. Please try again.",
   };

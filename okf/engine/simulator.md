@@ -5,7 +5,7 @@ description: "Runs the real engine through random failures that a seed decides, 
 resource: ../../sim
 tags: [engine, runs, testing, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:50Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:21:19Z }
 ---
 
 The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
@@ -14,8 +14,9 @@ The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/re
 
 | Command | Does |
 |---------|------|
-| `npm test` | 200 seeds and all deliberate bugs |
-| `npm run sim -- --seeds 10000 --from 1 --jobs 3` | A large run over several processes; writes `src/data/sim-results.json` (`--out` for another file) |
+| `npm test` | 50 seeds, the rules on made-up evidence, and that the deliberate bugs still fit the code |
+| `npm run sim -- --seeds 10000 --from 1 --jobs 3` | A large run over several processes; then the deliberate bugs; writes `src/data/sim-results.json` (`--out` for another file). CI does this for every pull request and keeps the file |
+| `npm run sim:bugs` | Only the deliberate bugs |
 | `npm run sim:replay -- 42` | One seed, with everything that happened in it |
 
 # How a seed runs
@@ -24,7 +25,9 @@ The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/re
 
 In a seed one person asks a question or a few, perhaps from two tabs, perhaps presses Stop or deletes the chat, while things break (`faults.ts` lists every kind). After 8 to 60 simulated seconds the failures stop, every chat is opened again, and all runs have 15 simulated minutes to end.
 
-A process that dies hears nothing more. A frozen one stands still, often just past its lease, and then sends the write it was about to send. A lost connection can leave its statement running in the database, where it lands up to 20 seconds later.
+A process that dies hears nothing more. A frozen one stands still, often just past its lease, and then sends the write it was about to send. A lost connection can leave its statement running in the database, where it lands up to 20 seconds later. Queries, models, tools and `opening()` can also never answer, even when they are told to stop.
+
+The rarest moment is aimed at: a frozen worker is often woken right after another one took its run and before that one wrote anything.
 
 # The rules (`rules.ts`)
 
