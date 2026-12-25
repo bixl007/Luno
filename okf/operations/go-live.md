@@ -82,10 +82,13 @@ The second line answers with that version.
 **B. A database of their own for previews (Neon and Vercel).** Vercel builds a preview of every branch that is pushed, and a preview must never have the live address.
 
 1. **Neon:** make a new project in the same region. The Free plan allows 100 projects.[^neon-plans] Do not use a branch of the live project: it starts as a copy of everyone's messages.
-2. **Laptop**, in the project folder: `git switch luno-next`, `git pull`, `npm ci`, then paste the new project's **direct** address after the first line and press Enter (nothing is shown):
+2. **Laptop**, in the project folder: `git switch luno-next`, `git pull`, `npm ci`, then the first line below. It waits: paste the new project's **direct** address and press Enter (nothing is shown). Then the other two:
 
    ```bash
    read -rs PREVIEW_URL
+   ```
+
+   ```bash
    DATABASE_URL="$PREVIEW_URL" npx prisma migrate deploy
    unset PREVIEW_URL
    ```
@@ -95,7 +98,7 @@ The second line answers with that version.
 
 # Before you start
 
-**Laptop.** All commands are run in one terminal window, in the project folder:
+**Laptop.** All commands are run in one terminal window, in the project folder. Copy one grey block at a time: a block that ends with `read` waits for an address, and anything pasted along with it would be taken for that address.
 
 ```bash
 git switch luno-next
@@ -111,11 +114,14 @@ The last command waits: paste the **direct** address of the live database's owne
 **1. Back up.** Make both, because they protect against different things:
 
 * **Neon console:** **Backup & restore**, **Create snapshot**. The Free plan keeps one manual snapshot.[^neon-backups]
-* **Laptop:** a file, with the program from step A. It does not know `sslaccept`, so paste the direct address again exactly as Neon shows it. The file goes to your home folder, not into the project: it holds everything people wrote.
+* **Laptop:** a file, with the program from step A. It does not know `sslaccept`, so after the first block paste the direct address again, exactly as Neon shows it, and press Enter. The file goes to your home folder, not into the project: it holds everything people wrote.
 
 ```bash
 PG="$(brew --prefix postgresql@17)/bin"
 read -rs DUMP_URL
+```
+
+```bash
 "$PG/pg_dump" -Fc -d "$DUMP_URL" -f ~/luno-before-runs.dump
 unset DUMP_URL
 "$PG/pg_restore" -l ~/luno-before-runs.dump | grep "TABLE DATA"
@@ -262,11 +268,14 @@ Every backup of step 1 is from **before** the migrations, so only the earlier ve
 **The file** is for the case that the Neon project itself is lost:
 
 1. **Neon console:** make a new project with the same Postgres version and region, and in it a database with the same name as the old one, if it is not there already (**Databases**, **Add database**).[^neon-dump]
-2. **Laptop:** paste the new project's **direct** address after the second line. `-O` makes its owner the owner of everything; without it Neon refuses parts of the file.[^neon-ownership]
+2. **Laptop:** after the first block paste the new project's **direct** address and press Enter. `-O` makes its owner the owner of everything; without it Neon refuses parts of the file.[^neon-ownership]
 
    ```bash
    PG="$(brew --prefix postgresql@17)/bin"
    read -rs NEW_URL
+   ```
+
+   ```bash
    "$PG/pg_restore" -v -O -d "$NEW_URL" ~/luno-before-runs.dump
    unset NEW_URL
    ```
