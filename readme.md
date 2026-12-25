@@ -69,6 +69,8 @@ npx prisma generate
 npx prisma migrate deploy
 ```
 
+On a hosted database, let the app connect with a role that cannot change tables: run `prisma/roles.sql` as the role that runs the migrations, set a password for `luno_app`, and use that role in the app's `DATABASE_URL`. Keep the owner's address for migrations. See okf/operations/environment.md.
+
 For active local development where you may create new migrations:
 
 ```bash
@@ -91,7 +93,7 @@ Create a .env file at the project root with the following format:
 # App
 NODE_ENV=development
 
-# Database (PostgreSQL)
+# Database (PostgreSQL). On Neon use the pooled address (-pooler in the host) here and the direct one for migrations.
 DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DB_NAME?schema=public"
 
 # Gemini
