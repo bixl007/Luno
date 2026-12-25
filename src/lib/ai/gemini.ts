@@ -40,6 +40,8 @@ export type Content = { role: string; parts: Part[] };
 export type CallOptions = {
   system: string;
   tools?: unknown[];
+  /** The model has to call one of these tools. */
+  mustCall?: string[];
   thinking: boolean;
   /** Silence allowed before a model counts as hung. Replies about files need longer: reading them takes the model time. */
   timeoutMs?: number;
@@ -167,6 +169,7 @@ async function streamCall(model: string, contents: Content[], options: CallOptio
       systemInstruction: { parts: [{ text: options.system }] },
       contents,
       ...(options.tools ? { tools: options.tools } : {}),
+      ...(options.tools && options.mustCall ? { toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: options.mustCall } } } : {}),
       ...(generationConfig ? { generationConfig } : {}),
     },
     { headers: keyHeader(), responseType: "stream", timeout, signal: hooks.signal }

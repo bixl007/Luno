@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import axios from "axios";
-import { createOpening, tools } from "@/lib/ai/tools";
+import { createOpening, createTools, declarationsFor, finish, removeSource, resultFor, tools } from "@/lib/ai/tools";
+import { numberSources } from "@/lib/ai/citations";
+import type { StepRow } from "@/lib/engine/types";
 import { webSearch } from "@/lib/ai/webSearch";
 import { hang, stubGemini } from "../../helpers/gemini";
 import { createTestDb } from "../../helpers/pglite";
@@ -22,11 +24,6 @@ const METEO = {
   geo: { results: [{ name: "Paris", country: "France", timezone: "Europe/Paris", latitude: 48.8, longitude: 2.3 }] },
   forecast: { current: { time: "2026-11-03T23:15", temperature_2m: 9, apparent_temperature: 7, relative_humidity_2m: 80, precipitation: 0, weather_code: 0, wind_speed_10m: 5 } },
 };
-
-async function opening(text: string, isPrivate = false) {
-  const [question] = await addMessages(db, "ann", chat, [{ text }]);
-  return createOpening({ db })(runFor("ann", chat, question, { isPrivate }));
-}
 
 test("web_search returns what the model reads and the sources to show", async () => {
   stubGemini();
@@ -113,19 +110,79 @@ test("a cancelled place lookup rejects instead of reporting a failure", async ()
   await assert.rejects(lookup, { message: "stopped" });
 });
 
-test("a question about fresh facts opens with a search for it, others with nothing", async () => {
-  assert.deepEqual(await opening("latest news today"), [{ id: "opening", name: "web_search", args: { query: "latest news today" } }]);
-  assert.deepEqual(await opening("explain closures"), []);
-  assert.deepEqual(await opening("what is the weather today in Paris"), [], "place_conditions answers these");
-});
-
 test("a private run looks nothing up", async () => {
   const api = stubGemini({ meteo: METEO });
 
-  assert.deepEqual(await opening("latest news today", true), []);
+  assert.deepEqual(await createOpening({ db })(), []);
+  assert.deepEqual(declarationsFor(context(true).run), []);
+  const all = createTools({ db });
+  for (const [name, args] of [["open_page", { url: "https://a.example/" }], ["remember", { fact: "Likes tea" }]] as const) {
+    const output = await all[name].run(args, context(true));
+    assert.equal(output.failed, true, name);
+    assert.ok(!("memory" in output), name);
+  }
   assert.equal((await tools.web_search.run({ query: "tides" }, context(true))).failed, true);
   assert.equal((await tools.place_conditions.run({ place: "Paris" }, context(true))).failed, true);
 
   assert.equal((axios.get as any).mock.callCount() + (axios.post as any).mock.callCount(), 0);
   assert.equal(api.searchCalls().length, 0);
+});
+
+test("open_page reads a page the person linked or a search found, and nothing else", async () => {
+  const pages = { "https://linked.example/a?id=7": "<title>Linked</title><body><nav>Menu</nav><p>Tides reach 4.2 m.</p><p>High tide is at noon.</p></body>", "https://found.example/": "<p>Found page</p>" };
+  const api = stubGemini({ pages });
+  const [, , question] = await addMessages(db, "ann", chat, [{ text: "hello" }, { text: "I read https://assistant.example/", role: "assistant" }, { text: "What does https://linked.example/a?id=7. say?" }]);
+  await db.query(`UPDATE "Message" SET sources = '[{"title":"F","url":"https://found.example/"}]' WHERE "chatId" = $1::int AND role = 'assistant'`, [chat]);
+  const other = await addChat(db, "bob");
+  await addMessages(db, "bob", other, [{ text: "https://bobs.example/" }]);
+  const open = (url: string) => createTools({ db }).open_page.run({ url }, { run: runFor("ann", chat, question), signal: new AbortController().signal });
+
+  const page = await open("https://linked.example/a?id=7");
+  assert.deepEqual(page.sources, [{ kind: "web", title: "Linked", url: "https://linked.example/a?id=7", site: "linked.example", excerpt: "Tides reach 4.2 m.\nHigh tide is at noon." }]);
+  assert.equal((page.result as { text: string }).text, "Tides reach 4.2 m.\nHigh tide is at noon.");
+  assert.ok(!(await open("https://found.example")).failed);
+
+  for (const url of ["https://linked.example/a?id=8", "https://bobs.example/", "https://assistant.example/", "https://evil.example/?q=secret", "nonsense"]) assert.equal((await open(url)).failed, true, url);
+  assert.deepEqual(api.pageCalls(), ["https://linked.example/a?id=7", "https://found.example/"]);
+});
+
+test("remember hands the fact to the engine, unless the person turned memory off", async () => {
+  const { remember } = createTools({ db });
+  assert.equal(((await remember.run({ fact: "  Likes\n tea " }, context())) as { memory?: string }).memory, "Likes tea");
+
+  const off = context();
+  off.run.input.preferences = { memory: false };
+  assert.equal((await remember.run({ fact: "Likes tea" }, off)).failed, true);
+  assert.ok(!declarationsFor(off.run).some(({ name }) => name === "remember"));
+});
+
+test("the model reads results with their numbers, and the saved sources have the same ones", () => {
+  const hit = (url: string, excerpt: string) => ({ kind: "web" as const, title: `T ${url}`, url, site: new URL(url).hostname, excerpt });
+  const steps: StepRow[] = [
+    { index: 0, kind: "tool", name: "web_search", input: {}, output: { result: { query: "q", summary: "" }, sources: [hit("https://a.example/", "The height is 50 m."), hit("https://b.example/", "one\ntwo")] } },
+    { index: 1, kind: "tool", name: "open_page", input: {}, output: { result: { text: "More" }, sources: [hit("https://b.example/", "More")] } },
+  ];
+  const numbered = numberSources(steps);
+  const read = steps.map(({ name, output }) => JSON.stringify(resultFor(name, output as never, numbered)));
+
+  assert.match(read[0], /- \[1\] \[web\] T https:\/\/a\.example\/ \(a\.example\): The height is 50 m\./);
+  assert.match(read[0], /From \[2\] https:\/\/b\.example\//);
+  assert.match(read[1], /"sources":\["\[2\] T https/);
+  assert.deepEqual(finish(context().run, steps, "It is 50 m high [1].").map(({ n, excerpt, claims }) => [n, excerpt, claims.map((c) => c.status)]), [[1, "The height is 50 m.", ["found"]], [2, "", []]]);
+});
+
+test("a removed source is gone from everything the model reads, and the rest are numbered anew", () => {
+  const hit = (name: string) => ({ kind: "web" as const, title: `Title ${name}`, url: `https://${name}.example/`, site: `${name}.example`, excerpt: `Text ${name}\nmore ${name}` });
+  const steps: StepRow[] = [
+    { index: 0, kind: "tool", name: "web_search", input: {}, output: { result: { query: "q", summary: "Title a, Title b", sources: ["Title a", "Title b"] }, sources: [hit("a"), hit("b")] } },
+    { index: 1, kind: "tool", name: "open_page", input: {}, output: { result: { url: "https://a.example/", text: "Text a" }, sources: [hit("a")] } },
+  ];
+
+  const left = removeSource(steps, 1)!;
+
+  assert.doesNotMatch(JSON.stringify(left), /Title a|Text a|a\.example/);
+  assert.deepEqual(numberSources(left).map(({ n, site }) => [n, site]), [[1, "b.example"]]);
+  assert.equal((left[1].output as { failed?: boolean }).failed, true);
+  assert.equal(removeSource(steps, 3), null);
+  assert.equal(numberSources(steps).length, 2, "the steps given are left alone");
 });

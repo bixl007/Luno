@@ -5,7 +5,7 @@ description: Every environment variable Luno reads, with defaults and what depen
 resource: ../../.env.example
 tags: [config, env, setup]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:09:56Z }
 ---
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
@@ -23,6 +23,7 @@ Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 | `GEMINI_THINKING_LEVEL` | no | `low` | Thinking effort: `low`, `medium` or `high`. Sent to `gemini-3*` models only |
 | `GEMINI_TITLE_MODEL` | no | `gemini-3.1-flash-lite` | Small free model that writes [chat titles](/ai/chat-title.md) |
 | `GEMINI_SEARCH_MODEL` | no | `gemini-2.5-flash-lite` | First model tried for [web search](/ai/web-search.md); it must support Google Search grounding. `gemini-2.5-flash-lite` and `gemini-2.5-flash` are always tried after it, so an outdated value is harmless |
+| `EXA_API_KEY`, `TAVILY_API_KEY` | no | none | Better [web search](/ai/web-search.md): Exa is asked first, then Tavily, then the free sources. Luno searches without either. Read for every search |
 | `DAILY_REPLIES`, `DAILY_RESEARCH` | no | `20`, `1` | Replies, and research answers among them, that one person can ask for on a UTC day through [/api/runs](/api/runs.md). `0` turns them off |
 | `DAILY_RESEARCH_TOTAL` | no | `6` | Research answers a UTC day for everyone together |
 | `FILE_STORAGE_MB` | no | `20` | Megabytes of files one person can keep; uploads over it are refused, nothing is deleted |

@@ -1,11 +1,11 @@
 // What a retry, an edited question or "Restart from here" begins with. Each names a message or a run by an id from the
 // browser, so everything is looked up through its owner, and the new run always stays in the chat it came from.
+import { removeSource } from "@/lib/ai/tools";
 import { cutText } from "@/lib/cutText";
 import { db } from "@/lib/db/sql";
 import type { Send } from "@/lib/engine/store";
 import type { ModelOutput, RunInput, RunStatus, StepRow, ToolOutput } from "@/lib/engine/types";
 import { EXPIRED } from "./chats";
-import { removeSource } from "./sources";
 
 type Origin = { chatId: number; questionId: number; parentId: number | null; role: string; content: string; input: Partial<RunInput>; isPrivate: boolean };
 export type Refusal = { status: number; error: string; runId?: string };

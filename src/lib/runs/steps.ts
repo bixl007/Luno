@@ -1,8 +1,8 @@
-import { tools } from "@/lib/ai/tools";
+import { numberSources } from "@/lib/ai/tools";
+import { pageKey } from "@/lib/ai/search/hit";
 import { db } from "@/lib/db/sql";
 import type { RunStatus, StepRow, ToolCall, ToolOutput } from "@/lib/engine/types";
 import { EXPIRED } from "./chats";
-import { numberSources } from "./sources";
 
 type Row = StepRow & { seconds: number; label: string | null; state: string | null };
 export type ShownStep = {
@@ -36,7 +36,7 @@ export async function readTimeline(runId: string, userId: string): Promise<Timel
     [runId, userId]
   );
   if (!run) return null;
-  const numbers = new Map(numberSources(run.steps).map(({ n, url }) => [url, n]));
+  const numbers = new Map(numberSources(run.steps).map(({ n, url }) => [pageKey(url), n]));
   return { ...run, steps: run.steps.map((step) => show(step, numbers)) };
 }
 
@@ -47,8 +47,7 @@ function show({ index, kind, name, input, output, seconds, label, state }: Row, 
     index,
     kind,
     name,
-    // A step that was copied from another run has no events of its own.
-    label: label ?? (kind === "model" ? "Thinking" : (tools[name]?.label(args) ?? "Using a tool")),
+    label: label ?? name,
     state: state ?? (failed ? "failed" : output ? "finished" : "started"),
     seconds,
   };
@@ -58,7 +57,7 @@ function show({ index, kind, name, input, output, seconds, label, state }: Row, 
     const { stdout, stderr, error } = Object(result);
     if (output) shown.output = { stdout: stdout ?? "", stderr: stderr ?? "", images, ...(error ? { error } : {}) };
   }
-  const read = (sources ?? []).flatMap(({ title, url }) => (numbers.has(url) ? [{ n: numbers.get(url)!, title, url }] : []));
+  const read = (sources ?? []).flatMap(({ title, url }) => (numbers.has(pageKey(url)) ? [{ n: numbers.get(pageKey(url))!, title, url }] : []));
   if (read.length) shown.sources = read;
   return shown;
 }

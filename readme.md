@@ -104,6 +104,10 @@ GEMINI_THINKING_LEVEL="low"
 GEMINI_TITLE_MODEL="gemini-3.1-flash-lite"
 GEMINI_SEARCH_MODEL="gemini-2.5-flash-lite"
 
+# Optional: better web search. Exa is asked first, then Tavily, then free sources that need no key
+EXA_API_KEY=""
+TAVILY_API_KEY=""
+
 # Optional: free Groq key that adds the Llama 4 Scout vision model to the model picker
 GROQ_API_KEY=""
 OPENROUTER_API_KEY=""
@@ -155,7 +159,14 @@ If the chat model is overloaded (503), out of quota (429), retired (404) or just
 
 Free-tier note: Google's free tier allows only about 20 requests per day per model. Each reply uses at least one request, plus one per web search, one per new chat title, and one per hedge. Enable billing on your Google AI project to remove the limit.
 
-Web search: questions that are clearly about today's or recent facts (today, latest, weather, news, prices, scores, recent years) are searched automatically before the model answers, and the model can also call a `web_search` tool itself. Searches run through Google Search grounding on GEMINI_SEARCH_MODEL (gemini-2.5-flash-lite, free up to 500 requests/day; gemini-2.5-flash is no longer served to new API keys and newer models need a paid plan for grounding).
+Web search: questions that are clearly about today's or recent facts (today, latest, weather, news, prices, scores, recent years) are searched automatically before the model answers, and the model can also call a `web_search` tool itself. Searches need no key: Luno asks DuckDuckGo, Bing, Google News and Wikipedia. Two optional keys give better results and are asked first, in this order:
+
+| Service | Key from | Variable | Free allowance (their pages, December 2026) |
+|---------|----------|----------|------------------------------------------------|
+| Exa | https://dashboard.exa.ai | `EXA_API_KEY` | $10 of credit a month; it may ask for a card to verify the account |
+| Tavily | https://app.tavily.com | `TAVILY_API_KEY` | 1,000 searches a month, no card |
+
+When one is out of credit or fails, the next is asked. If nothing is found, Google Search grounding on GEMINI_SEARCH_MODEL is tried, which needs a paid Gemini key.
 
 ### Free vision models (optional)
 
