@@ -101,6 +101,30 @@ for (const [name, ask] of [["Gemini", gemini], ["Groq", groq]] as const) {
   });
 }
 
+test("events that keep coming after the end of a reply do not hold it open", { timeout: 4000 }, async () => {
+  async function* chatter() {
+    yield sseEvent([{ text: "All" }], "STOP");
+    for (;;) {
+      await pause(50);
+      yield sseEvent([]);
+    }
+  }
+  stubGemini({ replies: [{ data: Readable.from(chatter()) }] });
+
+  assert.deepEqual((await gemini()).parts, [{ text: "All" }]);
+});
+
+test("an empty finish reason is not the end of a reply", async () => {
+  for (const [ask, half] of [[gemini, sseEvent([{ text: "Half" }], "")], [groq, compatEvent({ choices: [{ delta: { content: "Half" }, finish_reason: "" }] })]] as const) {
+    const data = new Readable({ read() {} });
+    data.push(half);
+    setTimeout(() => data.destroy(Object.assign(new Error("reset"), { code: "ECONNRESET" })), 5);
+    stubGemini({ replies: [{ data }], compatReplies: [{ data }] });
+
+    await assert.rejects(ask(), { code: "ECONNRESET" });
+  }
+});
+
 /** A 429 whose body starts and then does what `then` says. */
 const limited = (then: (body: Readable) => void = () => {}) => {
   const body = new Readable({ read() {} });

@@ -5,7 +5,7 @@ description: Time limits, Gemini quotas and in-code caps that bound how Luno ans
 resource: ../../src/lib/ai/reply.ts
 tags: [limits, quotas, gemini, performance]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:36Z }
 stale_after: 2027-01-03T00:00:00Z
 sources:
   - id: gemini-pricing
@@ -25,6 +25,7 @@ The repo requires Node 26 (`engines.node` is `>=26`, `.nvmrc`). Vercel's documen
 |-------|-------|-------|
 | Route time limit | 60 s (`maxDuration`) | `src/app/api/chat/route.ts`, `src/app/api/message/route.ts` |
 | Runs | 300 s (`maxDuration`); an event stream closes after 260 s and the browser reconnects | `src/app/api/runs/` |
+| Length of a message sent as a run | 100,000 characters | `MAX_MESSAGE_CHARS`, `src/lib/runs/limits.ts` |
 | Replies, research answers and file storage | per person and day, set by [environment variables](/operations/environment.md) | `src/lib/runs/limits.ts` |
 | Chat model idle timeout | 15 s without data (a streaming reply can run longer in total) | `GEMINI_TIMEOUT_MS`, `src/lib/ai/gemini.ts` |
 | Chat model idle timeout with files | 35 s without data, and a 10 s hedge delay (reading images and PDFs takes longer, and each hedge uploads the files again) | `FILE_TIMEOUT_MS`, `FILE_HEDGE_MS`, `src/lib/ai/reply.ts` |

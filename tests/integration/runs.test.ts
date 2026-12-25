@@ -120,6 +120,39 @@ test("Stop keeps what was written and frees the chat", async () => {
   await send({ chatId });
 });
 
+test("Stop also ends a reply whose conversation the database never delivers", async (t) => {
+  stubGemini();
+  const { runId } = await send();
+  const { query } = db;
+  const unanswered = new Set<string>();
+  db.query = ((sql: string, params?: unknown[]) => {
+    const what = /RECURSIVE line/.test(sql) ? "history" : /SELECT content FROM "Message"/.test(sql) ? "question" : null;
+    if (!what) return query(sql, params);
+    unanswered.add(what);
+    return new Promise(() => {});
+  }) as typeof query;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let done = false;
+    const working = background().then(() => (done = true));
+    const pass = async (enough: () => boolean) => {
+      for (let ms = 0; ms < 20_000 && !enough(); ms += 50) {
+        t.mock.timers.tick(50);
+        for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+      }
+    };
+    await pass(() => unanswered.has("history"));
+    assert.deepEqual([...unanswered], ["question", "history"], "the opening search gave up and the model was asked");
+    await stops.POST(request("POST", `/api/runs/${runId}/stop`), withId(runId));
+    await pass(() => done);
+    assert.ok(done, "the worker is free again");
+    await working;
+  } finally {
+    db.query = query;
+  }
+  assert.equal((await db.query<{ status: string }>(`SELECT status FROM "Run"`))[0].status, "stopped");
+});
+
 test("Stop ends a run that no worker ever took, without asking a model", async () => {
   const api = stubGemini();
   const { runId } = await send();

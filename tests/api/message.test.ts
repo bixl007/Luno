@@ -183,3 +183,15 @@ test("POST uses the saved preferences and the picked model", async () => {
   assert.equal(api.chatCalls()[0].model, picked);
   assert.match(api.chatCalls()[0].body.systemInstruction.parts[0].text, /Call the user "Bix"/);
 });
+
+test("POST answers 404 for a private chat, and asks nobody anything", async () => {
+  const api = stubGemini({ replies: [stream([{ text: "Hello" }])] });
+  const chat = await db.prisma.chat.create({ data: { userId: "user_1", title: "Private", context: "User: a secret", isPrivate: true } });
+
+  assert.equal((await sendWith(chat.id, { content: "What is the news today?", model: "gemini-3.8-flash" })).status, 404);
+  assert.deepEqual(Object.values(api).flatMap((calls): unknown[] => calls()), []);
+  assert.equal(db.messages.length, 0);
+
+  await doneOf(await send((await makeChat()).id, "What is the news today?")); // the same question in a normal chat is recorded
+  assert.ok(api.chatCalls().length > 0 && api.newsAndWikiCalls().length > 0);
+});

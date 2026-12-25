@@ -16,7 +16,7 @@ export type ChatMessage = {
   sources: Source[] | null;
   attachments: AttachmentMeta[] | null;
 };
-export type OpenedChat = { messages: ChatMessage[]; activeRun: { id: string; questionId: number } | null };
+export type OpenedChat = { isPrivate: boolean; messages: ChatMessage[]; activeRun: { id: string; questionId: number } | null };
 
 export const listChats = (userId: string) =>
   db.query<{ id: number; title: string | null; isPrivate: boolean }>(
@@ -32,7 +32,7 @@ const isOld = (message: string) => `${message}."runId" IS NULL AND NOT EXISTS (S
 export async function openChat(chatId: number, userId: string): Promise<OpenedChat | null> {
   const [opened] = await db.query<OpenedChat>(
     `WITH RECURSIVE chat AS (
-       SELECT c.id, COALESCE(c."leafId", (SELECT max(id) FROM "Message" WHERE "chatId" = c.id)) AS leaf
+       SELECT c.id, c."isPrivate", COALESCE(c."leafId", (SELECT max(id) FROM "Message" WHERE "chatId" = c.id)) AS leaf
        FROM "Chat" c WHERE c.id = $1::int AND c."userId" = $2::text AND NOT ${EXPIRED}
      ), branch AS (
        SELECT m.id, m."parentId", m."runId" FROM chat JOIN "Message" m ON m.id = chat.leaf
@@ -44,7 +44,7 @@ export async function openChat(chatId: number, userId: string): Promise<OpenedCh
        SELECT m.id FROM chat JOIN "Message" m ON m."chatId" = chat.id JOIN branch first ON first."parentId" IS NULL AND (m."parentId" IS NULL OR m.id < first.id)
        WHERE ${isOld("first")} AND ${isOld("m")}
      )
-     SELECT
+     SELECT "isPrivate",
        COALESCE((
          SELECT jsonb_agg(jsonb_build_object('id', m.id, 'role', m.role, 'content', m.content, 'createdAt', m."createdAt" AT TIME ZONE 'UTC',
            'parentId', m."parentId", 'runId', m."runId", 'sources', m.sources, 'attachments', m.attachments) ORDER BY m.id)
@@ -55,6 +55,12 @@ export async function openChat(chatId: number, userId: string): Promise<OpenedCh
     [chatId, userId]
   );
   return opened ?? null;
+}
+
+/** Whether this person has the chat and it is not private. A chat never changes from one to the other. */
+export async function isNormalChat(chatId: number, userId: string): Promise<boolean> {
+  const rows = await db.query(`SELECT 1 FROM "Chat" WHERE id = $1::int AND "userId" = $2::text AND NOT "isPrivate"`, [chatId, userId]);
+  return rows.length > 0;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

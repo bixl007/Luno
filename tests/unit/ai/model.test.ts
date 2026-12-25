@@ -487,6 +487,34 @@ test("a private chat leaves out older files, then older messages, to stay within
   }
 });
 
+test("a file full of numbers does not block the private questions after it", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const rows = Array.from({ length: 1500 }, (_, i) => `${100000 + i},${i % 10}.${10 + (i % 90)}`).join("\n");
+  const said: Said[] = [{ text: "Sum these", files: [{ ...file("numbers", "text/csv"), data: Buffer.from(rows.slice(0, 19_330)) }] }, { role: "assistant", text: "Too long" }];
+  const api = stubGemini({ compatReplies: [compatStream("4.")] });
+
+  assert.equal((await ask({ said, question: { text: "Never mind. What is 2+2?" }, input: { isPrivate: true } })).output.text, "4.");
+
+  assert.equal(api.compatCalls().length, 1);
+  assert.doesNotMatch(JSON.stringify(api.compatCalls()[0].body), /100000,/);
+});
+
+test("a private request Groq finds too large is asked once more with only the question and its own files", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [failure(413), compatStream("4.")] });
+  const request = { said: [{ text: "Read", files: [textFile("old", 300)] }, { role: "assistant", text: "Ok" }] as Said[], question: { text: "And this?", files: [textFile("own", 300)] }, input: { isPrivate: true } };
+
+  assert.equal((await ask(request)).output.text, "4.");
+
+  const [, second] = api.compatCalls();
+  assert.equal(second.body.messages!.length, 2);
+  assert.match(second.body.messages![1].content, /own own[\s\S]*And this\?/);
+
+  const refusing = stubGemini({ compatReplies: [failure(413), failure(413), compatStream("Never.")] });
+  await assert.rejects(ask({ ...request, said: [{ text: "Hi" }, { role: "assistant", text: "Hello" }], question: { text: "Why?" } }), (error) => /too long for a private chat/.test(describeFailure(error)));
+  assert.equal(refusing.compatCalls().length, 2);
+});
+
 test("a private question that is too large by itself says so, whether Luno or Groq finds out", async () => {
   process.env.GROQ_API_KEY = "k";
   const api = stubGemini({ compatReplies: [failure(413)] });
