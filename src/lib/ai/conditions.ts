@@ -1,6 +1,7 @@
 // Live time and weather for a place, from Open-Meteo (free, no key, built for servers). A web search cannot answer
 // "what is the weather in X right now": scraped pages are stale or unrelated, so this is its own tool.
 import axios from "axios";
+import { errorSummary } from "@/lib/errorSummary";
 
 const GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
@@ -63,8 +64,8 @@ export async function placeConditions(input: string, now = new Date()): Promise<
       weather_observed_at: `${c.time} local time (updated every 15 minutes)`,
       source: "Open-Meteo",
     };
-  } catch (error: any) {
-    console.warn("Place conditions failed:", error?.response?.status ?? error?.code ?? error?.message);
+  } catch (error) {
+    console.warn("Place conditions failed:", errorSummary(error));
     return null;
   }
 }

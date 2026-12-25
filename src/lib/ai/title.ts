@@ -1,3 +1,4 @@
+import { errorSummary } from "@/lib/errorSummary";
 import { generateContent, textOf } from "./gemini";
 
 // A small free model: titles don't need the chat model, and this keeps them off its quota.
@@ -50,8 +51,8 @@ export async function generateChatTitle(firstMessage: string): Promise<string> {
     );
     const title = cleanTitle(textOf(data.candidates?.[0]?.content?.parts ?? []));
     if (title) return title;
-  } catch (error: any) {
-    console.error("Title generation failed:", error?.response?.data || error.message);
+  } catch (error) {
+    console.error("Title generation failed:", errorSummary(error));
   }
   return fallbackTitle(firstMessage);
 }

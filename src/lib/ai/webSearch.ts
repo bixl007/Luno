@@ -1,6 +1,8 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
+import { errorSummary } from "@/lib/errorSummary";
 import { generateContent } from "./gemini";
+import { canOpen, fetchPublicPage } from "./openPage";
 
 // Search asks four free sources at once (DuckDuckGo's results page, Bing's RSS feed, Google News' RSS feed and the
 // Wikipedia API; none needs a key), merges what they return, and only if all four come back empty falls back to Gemini's
@@ -162,11 +164,6 @@ function ddgHits(html: string): Hit[] {
     .get();
 }
 
-/** Only public web addresses are fetched, never the server's own network. */
-function isPublicHost(hostname: string): boolean {
-  return !/^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|.*\.(local|internal)$)/.test(hostname) && hostname.includes(".");
-}
-
 const DATE_WORDS = /\b(20\d\d|\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{1,2}:\d{2})/i;
 
 /**
@@ -206,18 +203,17 @@ export function excerptOf(html: string, query: string, budget = PAGE_CHARS): str
   return lines.filter((_, index) => picked.has(index)).map((l) => l.text).join("\n");
 }
 
-/** Whether a result is worth opening: a public site that serves readable HTML, not a feed, a document or the server's own network. */
+/** Whether a result is worth opening: a public site that serves readable HTML, not a feed or a document. */
 const canRead = (url: URL) =>
-  isPublicHost(url.hostname) && !UNREADABLE_HOSTS.test(url.hostname) && !/\.(pdf|docx?|xlsx?|zip)$/i.test(url.pathname);
+  canOpen(url) && !UNREADABLE_HOSTS.test(url.hostname) && !/\.(pdf|docx?|xlsx?|zip)$/i.test(url.pathname);
 
 /** Opens a result page and returns its relevant text, or "" if it cannot be read (blocked, not HTML, too large). */
 async function readPage(hit: Hit, query: string): Promise<string> {
   try {
     if (!canRead(new URL(hit.url))) return "";
-    const { data, headers } = await axios.get<string>(hit.url, {
+    const { data, headers } = await fetchPublicPage(hit.url, {
       headers: BROWSER_HEADERS,
       timeout: PAGE_TIMEOUT_MS,
-      responseType: "text",
       maxContentLength: MAX_PAGE_BYTES,
       maxRedirects: 3,
     });
@@ -232,9 +228,9 @@ async function readPage(hit: Hit, query: string): Promise<string> {
 async function attempt(name: string, run: () => Promise<Hit[]>): Promise<Hit[]> {
   try {
     return await run();
-  } catch (error: any) {
-    // The HTTP status first: a block shows as 403 or 429.
-    console.warn(`${name} search failed:`, error?.response?.status ?? error?.code ?? error?.message);
+  } catch (error) {
+    // A block shows as status 403 or 429.
+    console.warn(`${name} search failed:`, errorSummary(error));
     return [];
   }
 }
@@ -247,7 +243,7 @@ const fetchPage = async (url: string, params: Record<string, string | number>, h
  * together and their results interleaved (a few from each), so one blocked source costs nothing.
  */
 export async function webSearch(query: string): Promise<WebSearchResult | null> {
-  console.log(`🔎 Web search: ${query}`);
+  const startedAt = Date.now();
   const lists = await Promise.all([
     attempt("DuckDuckGo", async () => ddgHits(await fetchPage(DDG_URL, { q: query }, BROWSER_HEADERS))),
     attempt("Bing", async () => bingHits(await fetchPage(BING_URL, { format: "rss", q: query }, BROWSER_HEADERS))),
@@ -262,6 +258,7 @@ export async function webSearch(query: string): Promise<WebSearchResult | null> 
   const merged: Hit[] = [];
   for (let i = 0; i < PER_SOURCE; i++) for (const hits of kept) if (hits[i]) merged.push(hits[i]);
   const result = toResult(merged);
+  console.log(`🔎 Web search: ${result?.sources.length ?? 0} results in ${Date.now() - startedAt} ms`);
   if (!result) return searchWithGemini(query);
 
   // Open the best web results (one per site) and add the relevant lines of their text.
@@ -313,8 +310,8 @@ async function searchWithGemini(query: string): Promise<WebSearchResult | null> 
       sources.push({ title: chunk.web?.title || url, url });
     }
     return { summary, sources };
-  } catch (error: any) {
-    console.error("Web search failed:", error?.response?.data || error.message);
+  } catch (error) {
+    console.error("Web search failed:", errorSummary(error));
     return null;
   }
 }

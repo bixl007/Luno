@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-6, at: 2026-12-25T11:51:10Z }
+generated: { by: claude-code/claude-sonnet-5-6, at: 2026-12-25T11:57:42Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -15,6 +15,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | Folder | Proves | Uses |
 |--------|--------|------|
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
+| `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |

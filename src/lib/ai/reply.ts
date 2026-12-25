@@ -1,7 +1,7 @@
+import { errorSummary } from "@/lib/errorSummary";
 import type { StreamEvent } from "@/lib/http/ndjson";
 import {
   GEMINI_MODELS,
-  errorDetail,
   shouldFailOver,
   streamWithFailover,
   textOf,
@@ -227,8 +227,8 @@ export async function generateGeminiResponse(
           const reply = await compatAnswer(first.provider as CompatProvider, first.id, userContent(text.join("\n\n"), images));
           if (reply) return appendSources(reply, sources);
           console.warn(`${name} returned no text, switching to Gemini`);
-        } catch (error: any) {
-          console.error(`${name} error:`, await errorDetail(error));
+        } catch (error) {
+          console.error(`${name} error:`, errorSummary(error));
           if (streamed) throw error;
         }
         emit({ type: "status", text: `${name} is unavailable, switching to Gemini…` });
@@ -284,7 +284,7 @@ export async function generateGeminiResponse(
     if (content) return content;
   } catch (error: any) {
     const status: number | undefined = error?.response?.status;
-    console.error("Gemini API error:", await errorDetail(error));
+    console.error("Gemini API error:", errorSummary(error));
 
     // Text already reached the user, so keep it instead of replacing it with an error.
     if (streamed) return `${streamed.trim()}\n\n_The response was interrupted. Please try again._`;
@@ -301,8 +301,8 @@ export async function generateGeminiResponse(
         );
         const retry = textOf(parts);
         if (retry) return retry;
-      } catch (retryError: any) {
-        console.error("Retry also failed:", await errorDetail(retryError));
+      } catch (retryError) {
+        console.error("Retry also failed:", errorSummary(retryError));
       }
     }
     return fallbackMessage(status, prompt, error?.code);

@@ -1,0 +1,78 @@
+import { test, before, beforeEach, after } from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import React, { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { DEFAULT_PREFERENCES } from "@/lib/preferences";
+
+const { window } = new JSDOM("<!doctype html><body></body>");
+const { document } = window;
+let SettingsDialog: typeof import("@/components/chat/SettingsDialog").SettingsDialog;
+let root: Root;
+
+before(async () => {
+  // tsx compiles the components' JSX to `React.createElement`.
+  Object.assign(globalThis, { React, window, document, IS_REACT_ACT_ENVIRONMENT: true });
+  // jsdom has no modal dialogs; only whether one is open matters here.
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  ({ SettingsDialog } = await import("@/components/chat/SettingsDialog"));
+});
+beforeEach(() => {
+  document.body.innerHTML = "<div id=root></div>";
+  root = createRoot(document.getElementById("root")!);
+});
+after(() => window.close());
+
+const show = (onDeleteAccount: () => Promise<void>, onClose = () => {}) =>
+  act(async () => root.render(createElement(SettingsDialog, { open: true, preferences: DEFAULT_PREFERENCES, onClose, onSave: async () => {}, onDeleteAccount })));
+const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === label)!;
+const click = (label: string) => act(async () => button(label).click());
+const confirmation = () => button("Delete account").closest("dialog")!;
+
+test("deleting the account asks first, and says what is deleted and that it is final", async () => {
+  let deletions = 0;
+  await show(async () => void deletions++);
+
+  assert.equal(confirmation().open, false);
+  await click("Delete my account");
+  assert.equal(confirmation().open, true);
+  assert.match(confirmation().textContent!, /chats.*messages.*settings.*can't be undone/);
+  assert.equal(document.getElementById(confirmation().getAttribute("aria-labelledby")!)!.textContent, "Delete your account?");
+
+  await click("Cancel");
+  await click("Delete my account");
+  assert.equal(deletions, 0);
+  await click("Delete account");
+  assert.equal(deletions, 1);
+  await act(async () => root.unmount());
+});
+
+test("Escape closes the confirmation and leaves the settings open", async () => {
+  let closed = 0;
+  await show(async () => {}, () => void closed++);
+  await click("Delete my account");
+
+  // What browsers send for Escape.
+  await act(async () => void confirmation().dispatchEvent(new window.Event("cancel", { cancelable: true })));
+
+  assert.equal(confirmation().open, false);
+  assert.equal(closed, 0);
+  await act(async () => root.unmount());
+});
+
+test("the buttons are off while the account is being deleted, and a failure is shown with a way to try again", async () => {
+  let fail = (_: Error) => {};
+  await show(() => new Promise((_, reject) => { fail = reject; }));
+  await click("Delete my account");
+  await click("Delete account");
+
+  assert.equal(button("Deleting…").disabled, true);
+  assert.equal(button("Delete my account").disabled, true);
+
+  await act(async () => fail(new Error("Your account wasn't deleted.")));
+  assert.equal(document.querySelector("[role=alert]")!.textContent, "Your account wasn't deleted.");
+  assert.equal(confirmation().open, false);
+  assert.equal(button("Delete my account").disabled, false);
+  await act(async () => root.unmount());
+});

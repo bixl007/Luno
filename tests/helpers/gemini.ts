@@ -124,7 +124,7 @@ export function stubGemini(options: { replies?: unknown[]; compatReplies?: unkno
     }
     const model = /models\/([^:]+):/.exec(url)![1];
     const kind: Kind = url.includes(":streamGenerateContent") ? "chat" : model.startsWith("gemini-2.5") ? "search" : "title";
-    calls.push({ kind, model, body, signal: config.signal, url, timeout: config.timeout });
+    calls.push({ kind, model, body, signal: config.signal, url, headers: config.headers, timeout: config.timeout });
 
     if (kind === "search") return grounded;
     if (kind === "title") {

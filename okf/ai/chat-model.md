@@ -5,7 +5,7 @@ description: "gemini-3.8-flash streams replies over streamGenerateContent, fails
 resource: ../../src/lib/ai/gemini.ts
 tags: [gemini, model, config, failover]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:52:19Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -22,7 +22,7 @@ sources:
 | Idle timeout | 15 seconds without data per attempt | not configurable |
 | Hedge delay | 2.5 seconds of silence before the next model starts alongside, see [failover](/ai/failover.md) | `GEMINI_HEDGE_MS` |
 
-Requests go to `streamGenerateContent` (server-sent events) through `geminiEndpoint(model, true)` in `src/lib/ai/gemini.ts`, authenticated with `BOT_API` as a query parameter. The system prompt is sent in the `systemInstruction` field, see [system prompt](/ai/system-prompt.md). Why this model: [decision](/decisions/gemini-model-and-search.md). How text reaches the browser: [streaming](/ai/streaming.md).
+Requests go to `streamGenerateContent` (server-sent events) through `geminiEndpoint(model, true)` in `src/lib/ai/gemini.ts`, authenticated with `BOT_API` in the `x-goog-api-key` header. The system prompt is sent in the `systemInstruction` field, see [system prompt](/ai/system-prompt.md). Why this model: [decision](/decisions/gemini-model-and-search.md). How text reaches the browser: [streaming](/ai/streaming.md).
 
 # Failover
 
@@ -42,7 +42,7 @@ After a tool round the model is *pinned*: the echoed turn carries thought signat
 | anything else, or an empty reply | Generic "technical problem" message pointing to the creator's website |
 | stream broke after text had been sent | The text received so far plus a short "interrupted" note |
 
-If the user's prompt asks about the creator or developer, a short creator blurb is appended to the fallback. Error bodies of streamed requests arrive as streams, so they are read before being logged.
+If the user's prompt asks about the creator or developer, a short creator blurb is appended to the fallback. Failures are logged with `errorSummary` (`src/lib/errorSummary.ts`): error name, code and HTTP status. The body of a `429` is read to tell a daily quota from a per-minute one.
 
 # Tests
 

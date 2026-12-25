@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { deleteUserData } from '@/lib/db/deleteUser'
 import prisma from '@/lib/db/prisma'
+import { errorSummary } from '@/lib/errorSummary'
 import { Webhook } from 'svix'
 
 export async function POST(req: NextRequest) {
@@ -22,6 +24,17 @@ export async function POST(req: NextRequest) {
     })
   } catch (err) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
+  }
+  if (evt.type === 'user.deleted') {
+    if (!evt.data?.id) return NextResponse.json({ error: 'Missing user id' }, { status: 400 })
+    try {
+      await deleteUserData(evt.data.id)
+    } catch (error) {
+      console.error('Deleting user data failed:', errorSummary(error))
+      // Anything but a 2xx makes Clerk send the event again.
+      return NextResponse.json({ error: 'Could not delete the user' }, { status: 500 })
+    }
+    return NextResponse.json({ status: 'deleted' })
   }
   if (evt.type !== 'user.created') return NextResponse.json({ status: 'ignored' })
   const user = evt.data

@@ -1,6 +1,6 @@
 "use client";
 
-import { UserButton, useUser } from "@clerk/nextjs";
+import { UserButton, useClerk, useUser } from "@clerk/nextjs";
 import { PanelLeft, PanelRight } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -29,6 +29,7 @@ const iconButton =
 
 export default function Chat({ models }: { models: ModelOption[] }) {
   const { user } = useUser();
+  const { signOut } = useClerk();
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -196,6 +197,14 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       notify.error("Couldn't save your settings. Please try again.", 3000);
       throw error;
     }
+  }
+
+  async function deleteAccount() {
+    const failed = "Couldn't delete your account. Please try again.";
+    const res = await fetch("/api/account", { method: "DELETE" }).catch(() => null);
+    if (!res?.ok) throw new Error((await res?.json().catch(() => null))?.error ?? failed);
+    // The account is already gone, so leave the dashboard even if ending its session fails.
+    await signOut({ redirectUrl: "/" }).catch(() => window.location.assign("/"));
   }
 
   function changeModel(id: string) {
@@ -412,7 +421,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
       <ContextPanel open={isContextPanelOpen} chat={selectedChat} messages={messages} onClose={() => setIsContextPanelOpen(false)} />
 
-      <SettingsDialog open={isSettingsOpen} preferences={preferences} onClose={() => setIsSettingsOpen(false)} onSave={savePreferences} />
+      <SettingsDialog open={isSettingsOpen} preferences={preferences} onClose={() => setIsSettingsOpen(false)} onSave={savePreferences} onDeleteAccount={deleteAccount} />
 
       <ConfirmDialog
         open={pendingDelete !== null}

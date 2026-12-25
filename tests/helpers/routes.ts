@@ -10,10 +10,22 @@ import { createFakeDb } from "./db";
 export function mockServerDeps() {
   const db = createFakeDb();
   const session = { userId: null as string | null };
-  mock.module("@clerk/nextjs/server", { exports: { getAuth: () => ({ userId: session.userId }) } });
+  const deletedAccounts: string[] = [];
+  const clerk = { failWith: null as Error | null };
+  const users = {
+    deleteUser: async (id: string) => {
+      if (clerk.failWith) throw clerk.failWith;
+      deletedAccounts.push(id);
+    },
+  };
+  mock.module("@clerk/nextjs/server", { exports: { getAuth: () => ({ userId: session.userId }), clerkClient: async () => ({ users }) } });
   mock.module("../../src/lib/db/prisma", { exports: { default: db.prisma } });
   return {
     db,
+    /** Clerk accounts deleted so far. */
+    deletedAccounts,
+    /** Set `clerk.failWith` to make Clerk refuse to delete an account. */
+    clerk,
     /** Signs requests in as this user, or signs out with `null`. */
     signInAs: (userId: string | null) => {
       session.userId = userId;

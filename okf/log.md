@@ -3,6 +3,12 @@
 ## 2026-12-25
 
 * **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
+* **Creation**: Added browser headers in `next.config.ts`, with a report-only Content-Security-Policy. See [authentication](/auth.md).
+* **Update**: Gemini requests send the API key in the `x-goog-api-key` header. See [chat model](/ai/chat-model.md).
+* **Update**: Result pages are opened through one shared fetch helper, `src/lib/ai/openPage.ts`. See [web search](/ai/web-search.md).
+* **Update**: Images in replies are shown as links, in the [chat interface](/ui/chat-ui.md) and so in the PDF export.
+* **Creation**: Added [/api/account](/api/account.md) and "Delete my account" in the settings dialog. The [Clerk webhook](/api/clerk-webhook.md) now also handles `user.deleted`, which has to be subscribed in the Clerk dashboard.
+* **Update**: Log lines now hold ids, counts, timings, status codes and error codes, through one helper (`src/lib/errorSummary.ts`). See [chat model](/ai/chat-model.md) and [web search](/ai/web-search.md).
 
 ## 2026-11-03
 * **Update**: Fixed "list the upcoming Indian cricket matches" failing with "I couldn't find dates": search now opens the best two result pages and adds their relevant lines (table rows, dated lines) to what the model reads, and the prompt says to list only events after today. See [web search](/ai/web-search.md).
