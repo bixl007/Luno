@@ -11,6 +11,7 @@ mock.module("@clerk/nextjs/server", { exports: { clerkMiddleware: () => () => cl
 beforeEach(() => {
   process.env.LAB_SECRET = "a-test-secret-of-at-least-32-characters";
   process.env.LAB_CRASH = "exit";
+  process.env.NEXT_RUNTIME = "nodejs";
   delete process.env.LAB_ENABLED;
 });
 
@@ -19,13 +20,22 @@ const visit = async (path: string) => {
   return (await middleware(new NextRequest(new URL(path, "http://localhost")), {} as never)) as Response;
 };
 
-test("a Lab without its secret refuses to start; any other server does not need one", () => {
+test("a Lab without its secret ends at once and says why; any other server does not need one", () => {
+  const said: string[] = [];
+  const log = mock.method(console, "error", (text: string) => void said.push(text));
+  const exit = mock.method(process, "exit", (() => {}) as never);
   delete process.env.LAB_SECRET;
-  assert.doesNotThrow(register);
+  register();
+  assert.equal(exit.mock.callCount(), 0);
   process.env.LAB_ENABLED = "1";
-  assert.throws(register, /LAB_SECRET/);
+  register();
+  assert.deepEqual(exit.mock.calls.map((call) => call.arguments), [[1]]);
+  assert.match(said.join(), /LAB_SECRET must be/);
   process.env.LAB_SECRET = "a-test-secret-of-at-least-32-characters";
-  assert.doesNotThrow(register);
+  register();
+  assert.equal(exit.mock.callCount(), 1);
+  exit.mock.restore();
+  log.mock.restore();
 });
 
 test("a server that is not the Lab asks Clerk about every address, the Lab's included", async () => {

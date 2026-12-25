@@ -44,7 +44,7 @@ These steps are for the owner. They were written from the code and have not been
 7. **First check of the crash:** start a question, wait for some text, press the button. It works when the log shows the crash, a takeover by a process with another name, and "Identical" at the end. The function log should also show that the process exited. Whether Vercel lets a function end its own process is not documented. If the page never shows a takeover, or a process with the same name goes on, set `LAB_CRASH` to `halt` and deploy again: the worker then stops without cleaning up, the process stays, and the page says exactly that.
 8. **Check the cap:** set `LAB_DAILY_RUNS` to `0`, deploy, and pick a question: the page must show the run from step 7, labelled "Recorded". Set the number back and deploy.
 
-If the site shows an error on every address of the Lab, a setting is missing or wrong: the server refuses to start and its log names the setting.
+If the Lab shows an error on every address, a setting is missing or wrong: the server ends itself as it starts, and its log names the setting.
 
 # On a laptop
 

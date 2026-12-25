@@ -21,7 +21,7 @@ The Lab runs the [engine](/engine/index.md) and its reader unchanged, with four 
 
 # Visitors
 
-A visitor is a random id in the cookie `lab_visitor`, signed with `LAB_SECRET` (HMAC-SHA256) and given with the first run. It is `HttpOnly`, `SameSite=Strict` and lasts a day. The server does not start without a secret of at least 32 characters, or without a valid `LAB_CRASH` (`src/instrumentation.ts`). A visitor finds and crashes only runs of their own. In the database they are a [User](/data/user.md) `lab-<id>`.
+A visitor is a random id in the cookie `lab_visitor`, signed with `LAB_SECRET` (HMAC-SHA256) and given with the first run. It is `HttpOnly`, `SameSite=Strict` and lasts a day. A server without a secret of at least 32 characters, or without a valid `LAB_CRASH`, ends itself as it starts (`src/instrumentation.ts`). A visitor finds and crashes only runs of their own. In the database they are a [User](/data/user.md) `lab-<id>`.
 
 All visitors together have `LAB_DAILY_RUNS` runs a UTC day, counted in [Usage](/data/usage.md) under the key `lab`. After that the page replays a real earlier run from its log, at its own speed and labelled "Recorded": the newest one that crashed and was finished, of the same question if there is one. "Watch a recording" shows the newest one at any time, for example when the AI does not answer.
 

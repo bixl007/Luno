@@ -44,17 +44,18 @@ if (globSync(["src/**/*", "public/**/*", "next.config.ts", "package-lock.json"])
 }
 
 const servers = new Map();
+const reached = new Set();
 let stopping = false;
 function start(port) {
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", String(port)], { env, stdio: ["ignore", "ignore", "inherit"] });
-  const startedAt = Date.now();
   servers.set(port, server);
+  reached.delete(port);
   console.log(`Server ${port} is process ${server.pid}`);
   server.on("exit", (code, signal) => {
     if (stopping) return;
     console.log(`Server ${port}, process ${server.pid}, ended (${signal ?? `exit code ${code}`})`);
-    if (Date.now() - startedAt < 1000) stop(1); // it cannot start at all
-    else start(port);
+    if (reached.has(port)) start(port);
+    else stop(1); // nobody has used it, so it was not a crash: it cannot start
   });
 }
 function stop(code) {
@@ -68,14 +69,16 @@ ports.forEach(start);
 /** Connects to a server that listens, starting with the next in turn. */
 let turn = 0;
 function reach(use, giveUp, tries = 100) {
-  const socket = connect(ports[turn++ % ports.length], "127.0.0.1");
-  socket.once("connect", () => use(socket)).once("error", () => (tries ? setTimeout(reach, 100, use, giveUp, tries - 1) : giveUp()));
+  const port = ports[turn++ % ports.length];
+  const socket = connect(port, "127.0.0.1");
+  socket.once("connect", () => use(socket, port)).once("error", () => (tries ? setTimeout(reach, 100, use, giveUp, tries - 1) : giveUp()));
 }
 createServer((browser) => {
   browser.on("error", () => {}); // the browser left
   browser.pause();
   reach(
-    (server) => {
+    (server, port) => {
+      reached.add(port);
       server.on("error", () => {}).on("close", () => browser.destroy());
       browser.on("close", () => server.destroy());
       browser.pipe(server).pipe(browser);
@@ -84,4 +87,9 @@ createServer((browser) => {
   );
 })
   .on("error", (error) => (console.error(`Port ${port}: ${error.code}. Set LAB_PORT to another one.`), stop(1)))
-  .listen(port, "127.0.0.1", () => reach((socket) => (socket.destroy(), console.log(`\nThe Crash Lab is at http://localhost:${port}/lab`)), () => {}));
+  .listen(port, "127.0.0.1", async () => {
+    // Asked directly: a server listens a moment before it has checked its settings.
+    const ready = () => fetch(`http://127.0.0.1:${ports[0]}/lab`).then((res) => res.ok, () => false);
+    while (!(await ready())) await new Promise((resolve) => setTimeout(resolve, 200));
+    console.log(`\nThe Crash Lab is at http://localhost:${port}/lab`);
+  });
