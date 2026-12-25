@@ -57,4 +57,4 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # What the tests do not cover
 
-The browser UI (`Chat.tsx` rendering and `readReply`) has no automated tests, and the live tests are not run automatically.
+The browser UI has few automated tests (deleting the account, and how messages render; `readReply` and sending have none), and the live tests are not run automatically.
