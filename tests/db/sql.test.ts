@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createTestDb } from "../helpers/pglite";
+import { PrismaClient } from "@/generated/prisma";
 import { withMigratedDatabase } from "../helpers/testDatabase";
 
 test("db gives the same rows as PGlite, on which the engine is tested", () =>
@@ -35,5 +36,25 @@ test("db gives the same rows as PGlite, on which the engine is tested", () =>
     } finally {
       await pglite.close();
       await client.$disconnect();
+    }
+  }));
+
+test("after the server closed its connections db works again at once", () =>
+  withMigratedDatabase(async (url) => {
+    // The app's own client belongs to the database of the test above.
+    const client = new PrismaClient({ datasourceUrl: url.href });
+    const admin = new PrismaClient({ datasourceUrl: url.href });
+    const { queriesOf } = await import("@/lib/db/sql");
+    const db = queriesOf(client);
+    try {
+      await Promise.all(Array.from({ length: 4 }, () => db.query(`SELECT pg_sleep(0.05)::text AS slept`)));
+      await admin.$queryRawUnsafe(`SELECT count(pg_terminate_backend(pid))::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()`);
+      const from = performance.now();
+      await assert.rejects(db.query(`SELECT 1 AS one`));
+      assert.deepEqual(await db.query(`SELECT 1 AS one`), [{ one: 1 }]);
+      assert.ok(performance.now() - from < 3000);
+    } finally {
+      await client.$disconnect();
+      await admin.$disconnect();
     }
   }));

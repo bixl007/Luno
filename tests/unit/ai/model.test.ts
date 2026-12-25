@@ -186,12 +186,18 @@ test("another model gets the results as notes, never the first model's turns", a
   assert.doesNotMatch(JSON.stringify(other.body), /SIG|functionCall/);
   assert.equal(other.body.tools, undefined);
   assert.match(JSON.stringify(api.compatCalls()[0].body.messages), /Facts about a\./);
+  assert.equal(api.compatCalls()[0].body.tools, undefined);
 });
 
 test("a tool call made when no tools were offered is not passed on", async () => {
   stubGemini({ replies: [stream([{ text: "Fine." }, searchCall("a")])] });
 
   assert.deepEqual((await ask({ toolsAllowed: false })).output, { text: "Fine.", toolCalls: [], model: GEMINI_MODELS[0] });
+
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [compatToolStream("a")], replies: [stream([{ text: "Gemini." }])] });
+  assert.equal((await ask({ toolsAllowed: false })).output.text, "Gemini.", "a call and no text is no answer");
+  assert.equal(api.compatCalls().length, 1);
 });
 
 test("malformed arguments become an empty call, which the tool answers", async () => {
@@ -236,6 +242,52 @@ test("a continuation that returns nothing is an answer the engine decides on, an
 });
 
 // Failing
+
+test("an answer the provider stops for its content says so and asks nobody else", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const filtered = raw(compatEvent({ choices: [{ delta: { content: "Hm" }, finish_reason: "content_filter" }] }));
+  const api = stubGemini({ compatReplies: [filtered], replies: [raw(sseEvent([], "SAFETY"))] });
+
+  await assert.rejects(ask(), (error) => /declined/.test(describeFailure(error)));
+  assert.equal(api.chatCalls().length, 0);
+  await assert.rejects(ask({ input: { model: GEMINI_MODELS[0] } }), (error) => /declined/.test(describeFailure(error)));
+  assert.equal(api.chatCalls().length, 1);
+});
+
+test("a refused call to a fast provider closes its connection", async () => {
+  process.env.GROQ_API_KEY = "k";
+  for (const isPrivate of [false, true]) {
+    const refused = failure(429);
+    stubGemini({ compatReplies: [refused], replies: [stream([{ text: "Ok." }])] });
+
+    await ask({ input: { isPrivate } }).catch(() => {});
+
+    assert.ok(refused.response.data.destroyed);
+  }
+});
+
+test("a picked model that is out of requests after a tool turn is not asked again at once", async () => {
+  const output = { text: "", toolCalls: [{ id: "x", name: "web_search", args: {} }], model: GEMINI_MODELS[1], raw: [searchCall("a")] };
+  const request = { steps: [modelStep(0, output), toolStep(1, found("a"))], input: { model: GEMINI_MODELS[1] } };
+
+  let api = stubGemini({ replies: [failure(429), failure(429)] });
+  await assert.rejects(ask(request), (error) => /rate limit/.test(describeFailure(error)));
+  assert.equal(api.chatCalls().length, 1);
+
+  api = stubGemini({ replies: [failure(400), failure(400), failure(400)] });
+  await assert.rejects(ask(request));
+  assert.equal(api.chatCalls().length, 2, "its own turn, then the results as notes");
+});
+
+test("a request Groq would surely refuse for its size goes straight to Gemini", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ replies: [stream([{ text: "Ok." }])] });
+
+  await ask({ question: { text: "Sum up", files: [{ ...file("long", "text/plain"), data: Buffer.alloc(45_000, "word ") }] } });
+
+  assert.equal(api.compatCalls().length, 0);
+  assert.equal(api.chatCalls().length, 1);
+});
 
 test("a provider that fails before its first word is replaced; one that fails after it is not", async () => {
   process.env.GROQ_API_KEY = "k";
@@ -288,6 +340,10 @@ test("a refused request is tried once more with only the question", async () => 
   const { body } = api.chatCalls()[1];
   assert.deepEqual(texts(body.contents), ["user: Why?"]);
   assert.equal(body.tools ?? body.generationConfig, undefined);
+
+  const continuing = stubGemini({ replies: [failure(400), stream([{ text: "Never." }])] });
+  await assert.rejects(ask({ soFar: "Because" }));
+  assert.equal(continuing.chatCalls().length, 1, "not while continuing: the answer so far belongs to the whole conversation");
 });
 
 test("failures are described in friendly words without upstream detail", async () => {
@@ -322,6 +378,17 @@ test("a cancelled call rejects with the reason, passes on no more text and asks 
     assert.ok(pieces.length <= 1);
     assert.equal(api.chatCalls().length, 0);
   }
+});
+
+test("a cancelled private call rejects with the reason too", async () => {
+  process.env.GROQ_API_KEY = "k";
+  stubGemini({ compatReplies: [hang()] });
+  const controller = new AbortController();
+
+  const reply = ask({ input: { isPrivate: true }, signal: controller.signal });
+  setTimeout(() => controller.abort(new Error("stopped")), 30);
+
+  await assert.rejects(reply, { message: "stopped" });
 });
 
 test("cancelling closes the connection", { timeout: 5000 }, async (t) => {
@@ -401,4 +468,83 @@ test("a file a private chat cannot read does not block the questions after it", 
   await ask({ said: [{ text: "Read", files: [file("doc", "application/pdf")] }, { role: "assistant", text: "I can't" }], input: { isPrivate: true } });
 
   assert.equal(api.compatCalls()[0].body.messages![1].content, "Read\n(Attached: doc.bin)");
+});
+
+/** A careful count of what Groq's free plan, 8,000 tokens a minute, would charge for a request. */
+const tokensOf = (body: any) => {
+  const parts = body.messages.flatMap((m: any) => (typeof m.content === "string" ? [{ text: m.content }] : m.content));
+  return parts.reduce((sum: number, part: any) => sum + (part.image_url ? 2048 : Buffer.byteLength(part.text) / 3), 0);
+};
+const textFile = (id: string, size: number) => ({ ...file(id, "text/plain"), data: Buffer.alloc(size, `${id} `) });
+
+test("a private chat leaves out older files, then older messages, to stay within what Groq accepts", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const old: Said[] = [{ text: "First words" }, { role: "assistant", text: "Noted" }];
+  const cases: { said: Said[]; question?: Said; sent: RegExp; left: RegExp }[] = [
+    { said: [...old, { text: "Read", files: [textFile("big", 39_600)] }, { role: "assistant", text: "Too long" }], sent: /First words/, left: /big big/ },
+    { said: [...old, { text: "Read", files: [textFile("one", 12_000)] }, { role: "assistant", text: "Ok" }, { text: "And", files: [textFile("two", 12_000)] }, { role: "assistant", text: "Ok" }], sent: /two two/, left: /one one/ },
+    { said: [...old, { text: "Tell" }, { role: "assistant", text: "x".repeat(8000) }], question: { text: "These?", files: ["1", "2", "3"].map((id) => file(id, "image/png")) }, sent: /These\?/, left: /First words/ },
+  ];
+  for (const { said, question, sent, left } of cases) {
+    const api = stubGemini({ compatReplies: [compatStream("Ok.")] });
+
+    assert.equal((await ask({ said, question, input: { isPrivate: true } })).output.text, "Ok.");
+
+    const { body } = api.compatCalls()[0];
+    assert.ok(tokensOf(body) <= 8000, String(tokensOf(body)));
+    assert.match(JSON.stringify(body), sent);
+    assert.doesNotMatch(JSON.stringify(body), left);
+    await db.reset();
+    chat = await addChat(db, "ann");
+  }
+});
+
+test("a file full of numbers does not block the private questions after it", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const rows = Array.from({ length: 1500 }, (_, i) => `${100000 + i},${i % 10}.${10 + (i % 90)}`).join("\n");
+  const said: Said[] = [{ text: "Sum these", files: [{ ...file("numbers", "text/csv"), data: Buffer.from(rows.slice(0, 19_330)) }] }, { role: "assistant", text: "Too long" }];
+  const api = stubGemini({ compatReplies: [compatStream("4.")] });
+
+  assert.equal((await ask({ said, question: { text: "Never mind. What is 2+2?" }, input: { isPrivate: true } })).output.text, "4.");
+
+  assert.equal(api.compatCalls().length, 1);
+  assert.doesNotMatch(JSON.stringify(api.compatCalls()[0].body), /100000,/);
+});
+
+test("a private request Groq finds too large is asked once more with only the question and its own files", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [failure(413), compatStream("4.")] });
+  const request = { said: [{ text: "Read", files: [textFile("old", 300)] }, { role: "assistant", text: "Ok" }] as Said[], question: { text: "And this?", files: [textFile("own", 300)] }, input: { isPrivate: true } };
+
+  assert.equal((await ask(request)).output.text, "4.");
+
+  const [, second] = api.compatCalls();
+  assert.equal(second.body.messages!.length, 2);
+  assert.match(second.body.messages![1].content, /own own[\s\S]*And this\?/);
+
+  const refusing = stubGemini({ compatReplies: [failure(413), failure(413), compatStream("Never.")] });
+  await assert.rejects(ask({ ...request, said: [{ text: "Hi" }, { role: "assistant", text: "Hello" }], question: { text: "Why?" } }), (error) => /too long for a private chat/.test(describeFailure(error)));
+  assert.equal(refusing.compatCalls().length, 2);
+});
+
+test("a private question that is too large by itself says so, whether Luno or Groq finds out", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [failure(413)] });
+  const why = (question: Said) => ask({ question, input: { isPrivate: true } }).then(() => assert.fail("expected a failure"), describeFailure);
+
+  assert.match(await why({ text: "Read", files: [textFile("big", 39_600)] }), /too long for a private chat[\s\S]*no other provider/);
+  assert.equal(api.compatCalls().length, 0);
+  assert.match(await why({ text: "Why?" }), /too long for a private chat/);
+});
+
+test("a private chat counts only the question's own images against the limit", async () => {
+  process.env.GROQ_API_KEY = "k";
+  const api = stubGemini({ compatReplies: [compatStream("Ok.")] });
+  const images = (...ids: string[]) => ids.map((id) => file(id, "image/png"));
+
+  await ask({ said: [{ text: "One", files: images("a", "b") }, { role: "assistant", text: "" }], question: { text: "Two", files: images("c", "d") }, input: { isPrivate: true } });
+
+  const sent = api.compatCalls()[0].body.messages!.at(-1)!.content.flatMap((p: any) => (p.image_url ? [atob(p.image_url.url.split(",")[1])] : []));
+  assert.deepEqual(sent.slice(0, 2), ["c", "d"]);
+  assert.ok(sent.length <= 3);
 });

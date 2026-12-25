@@ -67,18 +67,19 @@ export async function createWorld(pg: Awaited<ReturnType<typeof createTestDb>>) 
   };
 }
 
-export type Fault = "refused" | "answer lost" | "dies before" | "dies after" | "freezes" | number | (() => Promise<unknown>);
+export type Fault = "refused" | "answer lost" | "dies before" | "dies after" | "is slow" | "freezes" | number | (() => Promise<unknown>);
 
 /**
- * A database and a clock for one worker, that go wrong at its `at`-th query (from 1). A dead worker never hears back.
+ * A database and a clock for one worker, that go wrong at its `at`-th query (from 1). A dead worker never hears back,
+ * a frozen one does nothing at all for 30 seconds, and a slow query takes 30 seconds while the worker goes on.
  * A number is a connection that drops while its statement goes on in the database and lands that many ms later.
  * A function is something that happens just before that query.
  */
 export function faulty({ db, clock }: { db: Db; clock: Clock }, fault?: Fault, at = 0) {
   const never = new Promise<never>(() => {});
-  const worker = { calls: 0, dead: false, texts: [] as string[], late: Promise.resolve() as Promise<unknown> };
+  const worker = { calls: 0, dead: false, thawed: undefined as Promise<void> | undefined, texts: [] as string[], late: Promise.resolve() as Promise<any> };
   return Object.assign(worker, {
-    clock: { now: clock.now, sleep: (ms, signal) => (worker.dead ? never : clock.sleep(ms, signal).then(() => (worker.dead ? never : undefined))) } as Clock,
+    clock: { now: clock.now, sleep: (ms, signal) => (worker.dead ? never : clock.sleep(ms, signal).then(() => (worker.dead ? never : worker.thawed))) } as Clock,
     db: {
       query: async (sql, params) => {
         if (worker.dead) return never;
@@ -91,7 +92,9 @@ export function faulty({ db, clock }: { db: Db; clock: Clock }, fault?: Fault, a
           throw new Error("the connection was lost");
         }
         if (hit && typeof fault === "function") await fault();
-        if (hit && fault === "freezes") await clock.sleep(30_000);
+        if (hit && fault === "is slow") return worker.late = clock.sleep(30_000).then(() => db.query<any>(sql, params));
+        if (hit && fault === "freezes") worker.thawed = clock.sleep(30_000);
+        await worker.thawed;
         const rows = await db.query<any>(sql, params);
         if (worker.dead) return never;
         if (hit && fault === "answer lost") throw new Error("the connection was lost");

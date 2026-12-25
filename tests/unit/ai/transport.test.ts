@@ -1,5 +1,6 @@
 import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { Readable } from "node:stream";
 import { streamCompat } from "@/lib/ai/compat";
 import { GEMINI_MODELS, streamWithFailover, type CallOptions } from "@/lib/ai/gemini";
@@ -34,8 +35,8 @@ test("a Gemini reply that ends without a finish reason and without text is tried
   assert.equal(api.chatCalls().length, 2);
 });
 
-test("a Gemini reply stopped by the length limit is accepted, one stopped by a filter is not", async () => {
-  stubGemini({ replies: [raw(sseEvent([{ text: "Long" }], "MAX_TOKENS")), raw(sseEvent([{ text: "Blocked" }], "SAFETY"))] });
+test("a Gemini reply stopped by the length limit is accepted, one stopped for an unknown reason is not", async () => {
+  stubGemini({ replies: [raw(sseEvent([{ text: "Long" }], "MAX_TOKENS")), raw(sseEvent([{ text: "Odd" }], "OTHER"))] });
 
   assert.deepEqual((await gemini()).parts, [{ text: "Long" }]);
   await assert.rejects(gemini(), { code: "ERR_UNFINISHED" });
@@ -54,13 +55,133 @@ test("an OpenAI-compatible reply needs a finish reason or [DONE]", async () => {
   assert.equal((await groq()).text, "All");
   assert.equal((await groq()).text, "All");
   assert.equal((await groq()).text, "Cut");
-  await assert.rejects(groq(), { code: "ERR_UNFINISHED" });
+  await assert.rejects(groq(), { code: "ERR_BLOCKED" });
 });
 
 test("an error in the middle of an OpenAI-compatible stream is a failure even when [DONE] follows", async () => {
   stubGemini({ compatReplies: [raw(": keep-alive\n\n", words("Half"), compatEvent({ error: { code: 429, message: "x" }, choices: [{ delta: { content: "" }, finish_reason: "error" }] }), DONE)] });
 
   await assert.rejects(groq(), { code: "ERR_UNFINISHED", status: 429 });
+});
+
+test("an error event without a finish reason is a failure too", async () => {
+  stubGemini({ compatReplies: [raw(words("Half"), compatEvent({ error: { code: 502, message: "x" } }), DONE)] });
+
+  await assert.rejects(groq(), { code: "ERR_UNFINISHED", status: 502 });
+});
+
+test("a reply the provider stops for its content is refused once: no other model is asked and none is held to be unhealthy", async () => {
+  const blocked = `data: ${JSON.stringify({ promptFeedback: { blockReason: "SAFETY" } })}\n\n`;
+  for (const reply of [raw(blocked), raw(sseEvent([], "RECITATION")), raw(sseEvent([{ text: "Half" }], "SAFETY"))]) {
+    const api = stubGemini({ replies: [reply, stream([{ text: "Never." }])] });
+
+    await assert.rejects(gemini(), { code: "ERR_BLOCKED" });
+
+    assert.equal(api.chatCalls().length, 1);
+    assert.deepEqual(orderByHealth(GEMINI_MODELS), GEMINI_MODELS);
+  }
+});
+
+const LAST = { Gemini: sseEvent([{ text: "All" }], "STOP"), Groq: words("All", "stop") };
+for (const [name, ask] of [["Gemini", gemini], ["Groq", groq]] as const) {
+  test(`${name}: a complete answer stays complete when the connection then breaks or stays open`, { timeout: 5000 }, async () => {
+    for (const ending of ["break", "silence"]) {
+      const data = new Readable({ read() {} });
+      data.push(LAST[name]);
+      if (ending === "break") setTimeout(() => data.destroy(Object.assign(new Error("reset"), { code: "ECONNRESET" })), 5);
+      stubGemini({ replies: [{ data }], compatReplies: [{ data }] });
+      const pieces: string[] = [];
+
+      await ask({}, (text) => pieces.push(text));
+
+      assert.deepEqual(pieces, ["All"]);
+      assert.ok(data.destroyed);
+    }
+  });
+}
+
+test("events that keep coming after the end of a reply do not hold it open", { timeout: 4000 }, async () => {
+  async function* chatter() {
+    yield sseEvent([{ text: "All" }], "STOP");
+    for (;;) {
+      await pause(50);
+      yield sseEvent([]);
+    }
+  }
+  stubGemini({ replies: [{ data: Readable.from(chatter()) }] });
+
+  assert.deepEqual((await gemini()).parts, [{ text: "All" }]);
+});
+
+test("an empty finish reason is not the end of a reply", async () => {
+  for (const [ask, half] of [[gemini, sseEvent([{ text: "Half" }], "")], [groq, compatEvent({ choices: [{ delta: { content: "Half" }, finish_reason: "" }] })]] as const) {
+    const data = new Readable({ read() {} });
+    data.push(half);
+    setTimeout(() => data.destroy(Object.assign(new Error("reset"), { code: "ECONNRESET" })), 5);
+    stubGemini({ replies: [{ data }], compatReplies: [{ data }] });
+
+    await assert.rejects(ask(), { code: "ECONNRESET" });
+  }
+});
+
+/** A 429 whose body starts and then does what `then` says. */
+const limited = (then: (body: Readable) => void = () => {}) => {
+  const body = new Readable({ read() {} });
+  body.push('{"error":');
+  then(body);
+  return { body, error: Object.assign(failure(429), { response: { status: 429, data: body } }) };
+};
+
+test("a refusal whose body breaks or stalls still moves on to the next model", { timeout: 5000 }, async () => {
+  for (const then of [undefined, (body: Readable) => void setTimeout(() => body.destroy(new Error("reset")), 5)]) {
+    const { body, error } = limited(then);
+    stubGemini({ replies: [error, stream([{ text: "Whole." }])] });
+
+    assert.equal((await gemini({ hedgeMs: 60_000 })).model, GEMINI_MODELS[1]);
+    assert.ok(body.destroyed);
+  }
+});
+
+test("cancelling closes a refusal's body that is still being read", async () => {
+  const { body, error } = limited();
+  stubGemini({ replies: [error] });
+  const controller = new AbortController();
+
+  const reply = gemini({ signal: controller.signal });
+  await pause(5);
+  controller.abort(new Error("stopped"));
+
+  await assert.rejects(reply, { message: "stopped" });
+  assert.ok(body.destroyed);
+});
+
+test("a call leaves no timer and no listener behind, however it ends", async () => {
+  await pause(5); // for what the test before this one left
+  const timers = () => process.getActiveResourcesInfo().filter((kind) => kind === "Timeout").length;
+  const before = timers();
+  for (const reply of [stream([{ text: "Whole." }]), failure(403), hang()]) {
+    stubGemini({ replies: [reply] });
+    const controller = new AbortController();
+
+    const done = gemini({ signal: controller.signal, hedgeMs: 60_000, timeoutMs: 60_000 }).catch(() => {});
+    if (typeof reply === "function") setImmediate(() => controller.abort());
+    await done;
+
+    assert.equal(timers(), before);
+    assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+  }
+});
+
+test("a stream that only sends keep-alive comments is given up", { timeout: 5000 }, async () => {
+  async function* waiting() {
+    for (;;) {
+      await pause(10);
+      yield ": PROCESSING\n\n";
+    }
+  }
+  stubGemini({ replies: [{ data: Readable.from(waiting()) }, stream([{ text: "Whole." }])] });
+
+  assert.equal((await gemini({ timeoutMs: 50, hedgeMs: 60_000 })).model, GEMINI_MODELS[1]);
 });
 
 test("a stream that falls silent in the middle is given up", async () => {

@@ -106,7 +106,7 @@ export default function PrivacyPage() {
 
         <Section title="Who receives your data">
           <p>
-            Usually one AI service answers. You can choose it in the message box, but if it is busy another one may take over. Your personal
+            Usually one AI service answers. You can choose it in the message box, but if it is busy, or your message is too long for it, another one may take over. Your personal
             settings are sent with every message, in private chats too.
           </p>
           <ul className="space-y-3">
@@ -128,7 +128,7 @@ export default function PrivacyPage() {
         <Section title="Private chat">
           <p>You can make a new chat private with the Private button in the message box. Then:</p>
           <List>
-            <li>Only one AI service, Groq, is used. If Groq is not available, Luno tells you and sends your message to nobody else.</li>
+            <li>Only one AI service, Groq, is used. If Groq is busy or your message is too long for it, Luno tells you and asks no other AI.</li>
             <li>There is no web search, no weather lookup and no title written by AI.</li>
             <li>
               24 hours after its last message, Luno stops showing the chat. It is then deleted the next time Luno cleans up, which happens when

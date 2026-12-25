@@ -5,7 +5,7 @@ description: How one step of a run is written, what history, files and tool resu
 resource: ../../src/lib/ai/model.ts
 tags: [models, runs, history, tools, private]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:46:42Z }
 ---
 
 `src/lib/ai/model.ts`, `history.ts` and `tools.ts` give Luno's models and tools the shape of `src/lib/engine/types.ts`. `src/lib/runs/deps.ts` hands them to the [engine](/engine/index.md).
@@ -26,7 +26,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
 
 # Which model answers
 
-The picked model, or on Auto the fast provider and then the Gemini chain with [failover and hedging](/ai/failover.md). After a tool turn the model that asked goes first; if it fails, the others answer from notes without tools. The fast providers are skipped when a turn has a file they cannot read or more than 3 images, and get at most the 3 newest images of the conversation. A request refused with `400` is sent once more with only the question. Once text was passed on, no other model starts over: the call rejects.
+The picked model, or on Auto the fast provider and then the Gemini chain with [failover and hedging](/ai/failover.md). After a tool turn the model that asked goes first; if it fails, the others answer from notes without tools. If the person picked one Gemini model and it answers `429` after a tool turn, it is not asked again. The fast providers are skipped when a turn has a file they cannot read or more than 3 images, and get at most the 3 newest images of the conversation. Groq is also skipped when a request is surely over the 8,000 tokens its free plan accepts. A request refused with `400` is sent once more: after a tool turn with the results as notes, otherwise with only the question. An answer the provider stops for its content is not tried elsewhere, and the reply says that the provider declined. Once text was passed on, no other model starts over: the call rejects.
 
 # Continuing
 
@@ -34,7 +34,7 @@ When a step already has text, the model gets the conversation, that text as its 
 
 # Private chats
 
-A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no Gemini, no OpenRouter, no tools, no automatic search and no fallback. Its [system prompt](/ai/system-prompt.md) says that it cannot look things up. If Groq has no key, fails, or cannot read the question's files, the reply says that. Whoever makes [titles](/ai/chat-title.md) must skip private chats: titles come from Gemini.
+A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no Gemini, no OpenRouter, no tools, no automatic search and no fallback. Its [system prompt](/ai/system-prompt.md) says that it cannot look things up. A request is kept within Groq's 8,000 tokens (counted with care: 3 bytes a token, every digit a token, 2,048 an image) by leaving out older files first and then older turns. If Groq still answers `413`, it is asked once more with only the question and its own files. If Groq has no key, fails, cannot read the question's own files, or the question alone is too large, the reply says which. Whoever makes [titles](/ai/chat-title.md) must skip private chats: titles come from Gemini.
 
 # Tests
 

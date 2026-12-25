@@ -4,6 +4,7 @@ import { cutText } from "@/lib/cutText";
 import { errorSummary } from "@/lib/errorSummary";
 import { generateContent } from "./gemini";
 import { canOpen, fetchPublicPage } from "./openPage";
+import { within } from "./timeLimit";
 
 // Search asks four free sources at once (DuckDuckGo's results page, Bing's RSS feed, Google News' RSS feed and the
 // Wikipedia API; none needs a key), merges what they return, and only if all four come back empty falls back to Gemini's
@@ -215,8 +216,7 @@ async function readPage(hit: Hit, query: string, signal?: AbortSignal): Promise<
     if (!canRead(new URL(hit.url))) return "";
     const { data, headers } = await fetchPublicPage(hit.url, {
       headers: BROWSER_HEADERS,
-      timeout: PAGE_TIMEOUT_MS,
-      signal,
+      signal: within(PAGE_TIMEOUT_MS, signal),
       maxContentLength: MAX_PAGE_BYTES,
       maxRedirects: 3,
     });
@@ -239,7 +239,7 @@ async function attempt(name: string, run: () => Promise<Hit[]>): Promise<Hit[]> 
 }
 
 const fetchPage = async (url: string, params: Record<string, string | number>, headers: Record<string, string>, signal?: AbortSignal) =>
-  (await axios.get(url, { params, headers, signal, timeout: FETCH_TIMEOUT_MS, responseType: url === WIKI_URL ? "json" : "text" })).data;
+  (await axios.get(url, { params, headers, signal: within(FETCH_TIMEOUT_MS, signal), responseType: url === WIKI_URL ? "json" : "text" })).data;
 
 /**
  * Searches the web; returns null when every source fails, so callers can degrade gracefully. The free sources are asked
@@ -295,7 +295,7 @@ async function searchWithGemini(query: string, signal?: AbortSignal): Promise<We
         tools: [{ google_search: {} }],
       },
       SEARCH_TIMEOUT_MS,
-      signal
+      within(2 * SEARCH_TIMEOUT_MS, signal)
     );
 
     const candidate = data.candidates?.[0];

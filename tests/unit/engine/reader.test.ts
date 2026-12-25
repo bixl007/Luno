@@ -1,10 +1,10 @@
 import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { followRun } from "@/lib/engine/reader";
-import { append, claim, finishRun, release, type Position, type Progress } from "@/lib/engine/store";
+import { append, claim, finishRun, release, type Position } from "@/lib/engine/store";
 import type { RunEvent } from "@/lib/engine/types";
 import { createTestDb } from "../../helpers/pglite";
-import { accepted, addPerson } from "../../helpers/engine";
+import { accepted, addPerson, text, working } from "../../helpers/engine";
 import { createWorld } from "../../helpers/world";
 
 let pg: Awaited<ReturnType<typeof createTestDb>>;
@@ -20,11 +20,6 @@ beforeEach(async () => {
 });
 after(() => pg.close());
 
-const text = (text: string): Progress => ({ type: "text", data: { step: 0, text } });
-const working = async () => {
-  const run = (await claim(world.db, (await accepted(world.db)).id))!;
-  return { runId: run.id, epoch: 1, seq: 0 } as Position;
-};
 const finish = (at: Position) => finishRun(world.db, at, { status: "done", content: "abc", sources: [], events: [] });
 
 /** Follows a run in the background and notes what came at which time. */
@@ -44,12 +39,12 @@ function follow(runId: string, after = 0) {
 }
 
 test("a reader gets what is saved, then new events within 250 ms, and ends after the end", async () => {
-  const at = await working();
-  await append(world.db, at, [text("a"), text("b")]);
+  const { at } = await working(world.db);
+  await append(world.db, at, [text(0, "a"), text(0, "b")]);
   const reader = follow(at.runId);
   await world.pass(100);
   assert.deepEqual(reader.seen.map((e) => e.seq), [1, 2]);
-  await append(world.db, { ...at, seq: 2 }, [text("c")]);
+  await append(world.db, { ...at, seq: 2 }, [text(0, "c")]);
   await world.pass(200);
   await finish({ ...at, seq: 3 });
   await world.until(reader.done);
@@ -60,8 +55,8 @@ test("a reader gets what is saved, then new events within 250 ms, and ends after
 });
 
 test("a reader that comes back gets only what it has not seen", async () => {
-  const at = await working();
-  await append(world.db, at, [text("a"), text("b"), text("c")]);
+  const { at } = await working(world.db);
+  await append(world.db, at, [text(0, "a"), text(0, "b"), text(0, "c")]);
   await finish({ ...at, seq: 3 });
   for (const [after, seqs] of [[0, [1, 2, 3, 4]], [2, [3, 4]], [4, []]] as const) {
     const reader = follow(at.runId, after);
@@ -71,7 +66,7 @@ test("a reader that comes back gets only what it has not seen", async () => {
 });
 
 test("a waiting run is looked at once a second", async () => {
-  const at = await working();
+  const { at } = await working(world.db);
   await pg.query(`UPDATE "Run" SET status = 'waiting', "leaseUntil" = '2026-01-01T12:02:00Z'`);
   const reader = follow(at.runId);
   await world.pass(300);
@@ -106,7 +101,7 @@ test("a reader says when the run needs a worker: queued, handed over, or its lea
 });
 
 test("a reader stops when its run is deleted or it is told to", async () => {
-  const at = await working();
+  const { at } = await working(world.db);
   const deleted = follow(at.runId);
   const left = follow(at.runId);
   await world.pass(100);

@@ -1,8 +1,8 @@
 import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { execute } from "@/lib/engine/execute";
-import { claim, loadRun, loadSteps, readEvents, requestStop } from "@/lib/engine/store";
-import type { EngineDeps, RunEvent, Tool } from "@/lib/engine/types";
+import { append, claim, loadRun, loadSteps, readEvents, requestStop } from "@/lib/engine/store";
+import type { EngineDeps, Model, RunEvent, Tool } from "@/lib/engine/types";
 import { createTestDb } from "../../helpers/pglite";
 import { accepted, addPerson, everything } from "../../helpers/engine";
 import { createWorld, depsWith, faulty, scripted, slowTool, type Act } from "../../helpers/world";
@@ -69,9 +69,11 @@ test("text is saved in pieces of about 200 ms", async () => {
 test("the opening calls run first, then the model's, together, and each result is saved as it comes", async () => {
   const slow = slowTool(world.clock, 5000, async ({ q }) => ({ result: `slow ${q}` }));
   const fast = slowTool(world.clock, 1000, async ({ q }) => ({ result: `fast ${q}` }));
+  let asked = 0;
   const { run, requests, log } = await reply([["Let me look.", { calls: [["slow", { q: "a" }], ["fast", { q: "b" }]] }], ["Done"]], {
     tools: { slow: slow.tool, fast: fast.tool },
-    opening: async () => [{ id: "opening", name: "fast", args: { q: "first" } }],
+    // Another answer the second time would move the model's step.
+    opening: async () => (asked++ ? [] : [{ id: "opening", name: "fast", args: { q: "first" } }]),
   });
   assert.deepEqual(short(log), [
     "0 tool started",
@@ -149,8 +151,8 @@ test("a model that fails after some text is asked to go on from there, in the sa
 });
 
 test("text that was not saved yet when the model failed is kept too", async () => {
-  const { requests } = await reply([["Quick", down], [" and good."]]);
-  assert.equal(requests[1].soFar, "Quick");
+  const { requests } = await reply([["The quick brown fox jumps", down], [" and good."]]);
+  assert.equal(requests[1].soFar, "The quick brown fox jumps");
 });
 
 test("the start of a continuation is held back until it can be joined", async () => {
@@ -171,22 +173,39 @@ test("a model that starts again, or says nothing, has its step written afresh", 
   }
 });
 
+test("a text that is too short to be recognised is written again instead of continued", async () => {
+  for (const saved of ["The capital of", "ha ha ha ha ha ha ha ha ha"]) {
+    const { run, requests, log } = await reply([[saved, 300, down], ["The capital of France is Paris."]]);
+    assert.deepEqual(requests.map((r) => r.soFar), ["", ""]);
+    assert.deepEqual(short(log).slice(1, 4), [`0:${saved}`, "reset", "0:The capital of France is Paris."]);
+    assert.equal((await answerOf(run.id)).message.content, "The capital of France is Paris.");
+  }
+});
+
 test("a continuation that only calls a tool keeps the text", async () => {
   const look = slowTool(world.clock, 1, async () => ({ result: 1 }));
-  const { run, log } = await reply([["Let me check that", 300, down], [{ calls: [["look", {}]] }], ["Done"]], { tools: { look: look.tool } });
+  const { run, log } = await reply([["Let me check that for you", 300, down], [{ calls: [["look", {}]] }], ["Done"]], { tools: { look: look.tool } });
   assert.ok(!short(log).includes("reset"));
-  assert.equal((await answerOf(run.id)).message.content, "Let me check that\n\nDone");
+  assert.equal((await answerOf(run.id)).message.content, "Let me check that for you\n\nDone");
 });
 
 test("a step that fails three times ends the run, keeping the text and adding a friendly line", async () => {
   // The second try writes enough to be joined; the third does not, so its text is dropped.
   const more = " and more".repeat(25);
-  const { run, requests, log } = await reply([["Half", 300, down], [more, 300, down], ["Half", 300, down]]);
+  const { run, requests, log } = await reply([["Half an answer to that", 300, down], [more, 300, down], ["Half", 300, down]]);
   assert.equal(requests.length, 3);
   assert.deepEqual(short(log).slice(-3), ["0 model failed", `1:${SORRY}`, "end failed"]);
   const { status, message } = await answerOf(run.id);
-  assert.deepEqual([status, message.content], ["failed", `Half${more}\n\n${SORRY}`]);
+  assert.deepEqual([status, message.content], ["failed", `Half an answer to that${more}\n\n${SORRY}`]);
   assert.doesNotMatch(JSON.stringify(log), /provider\.example/);
+});
+
+test("a reply that the provider stopped because of its content is not asked for again", async () => {
+  const blocked = Object.assign(new Error("blocked"), { code: "ERR_BLOCKED" });
+  const { run, requests } = await reply([["The first part", blocked]]);
+  assert.equal(requests.length, 1);
+  const { status, message } = await answerOf(run.id);
+  assert.deepEqual([status, message.content], ["failed", `The first part\n\n${SORRY}`]);
 });
 
 test("an answer that is empty or only blanks is a failed try, and leaves no text", async () => {
@@ -197,10 +216,10 @@ test("an answer that is empty or only blanks is a failed try, and leaves no text
 });
 
 test("a model that is silent for 60 seconds is stopped and tried again, one that keeps writing is not", async () => {
-  const { requests, run } = await reply([["Slow", 59_000, " but", 59_000, " alive", 61_000, "never read"], [" again"]]);
+  const { requests, run } = await reply([["Slow and quiet", 59_000, " but still", 59_000, " alive", 61_000, "never read"], [" again"]]);
   assert.equal(requests.length, 2);
   assert.equal(requests[0].signal.aborted, true);
-  assert.equal((await answerOf(run.id)).message.content, "Slow but alive again");
+  assert.equal((await answerOf(run.id)).message.content, "Slow and quiet but still alive again");
 });
 
 test("a silent worker keeps its run", async () => {
@@ -273,14 +292,64 @@ test("a stopped run without a worker is ended by the next one, without asking th
   }
 });
 
+test("text that a model still writes after Stop is not added", async () => {
+  const run = await accepted(world.db);
+  const model: Model = {
+    stream: async ({ signal }, onText) => {
+      onText("Some text");
+      await world.clock.sleep(100_000, signal);
+      onText(" too late");
+      throw signal.reason;
+    },
+  };
+  const work = start(run.id, depsWith(world, { model }));
+  await world.pass(3000);
+  await requestStop(world.db, run.id, "ann");
+  await world.until(work);
+  assert.equal((await answerOf(run.id)).message.content, "Some text");
+});
+
+test("the worker waits for every tool to stop before it is done", async () => {
+  const run = await accepted(world.db);
+  let running = 0;
+  const windingDown = (ms: number): Tool => ({
+    effect: "read",
+    label: () => "Working",
+    run: async (_, { signal }) => {
+      running++;
+      await world.clock.sleep(100_000, signal);
+      await world.clock.sleep(ms);
+      running--;
+      throw signal.reason;
+    },
+  });
+  const { model } = scripted(world.clock, [[{ calls: [["quick", {}], ["slow", {}]] }]]);
+  const work = start(run.id, depsWith(world, { model, tools: { quick: windingDown(0), slow: windingDown(5000) } }));
+  await world.pass(3000);
+  await requestStop(world.db, run.id, "ann");
+  await world.until(work);
+  assert.equal(running, 0);
+});
+
+test("a worker does not end while one of its writes is still running", async () => {
+  const run = await accepted(world.db);
+  const worker = faulty(world, () => world.clock.sleep(4000), 6); // ending the run takes long enough for a renewal
+  const { model } = scripted(world.clock, [["Hi"]]);
+  let calls = 0;
+  await world.until(start(run.id, depsWith(worker, { model })).then(() => void (calls = worker.calls)));
+  await world.pass(5000);
+  assert.ok(worker.calls > 6);
+  assert.equal(calls, worker.calls);
+});
+
 // Handing over
 
 test("270 seconds after its function started a worker hands the run over, and the next one goes on from the text", async () => {
   const run = await accepted(world.db);
-  const first = scripted(world.clock, [Array.from({ length: 400 }, (_, i) => [`${i} `, 1000]).flat()]);
+  const first = scripted(world.clock, [[900, ...Array.from({ length: 400 }, (_, i) => [`${i} `, 1000]).flat()]]);
   const began = world.clock.now();
-  await world.until(execute(run.id, depsWith(world, { model: first.model }), { startedAt: began - 100_000 }));
-  assert.equal(world.clock.now() - began, 170_000);
+  await world.until(execute(run.id, depsWith(world, { model: first.model }), { startedAt: began - 100_050 }));
+  assert.equal(world.clock.now() - began, 169_950); // 50 ms after a piece of text that was not saved yet
   assert.deepEqual([(await loadRun(world.db, run.id))!.status, first.requests[0].signal.aborted], ["queued", true]);
   assert.deepEqual(await world.busy(), { sleepers: 0, queries: 0 });
 
@@ -338,7 +407,9 @@ test("a run that is handed over for ever ends as failed after 20 claims", async 
   await pg.query(`UPDATE "Run" SET epoch = 19`);
   await world.until(execute(run.id, depsWith(world, { model: scripted(world.clock, [["a ", 200_000]]).model }), { startedAt: world.clock.now() - 240_000 }));
   assert.equal((await loadRun(world.db, run.id))!.status, "queued");
-  await world.until(start(run.id, depsWith(world, { model: scripted(world.clock, []).model })));
+  const { model, requests } = scripted(world.clock, []);
+  await world.until(start(run.id, depsWith(world, { model })));
+  assert.equal(requests.length, 0);
   const { status, message } = await answerOf(run.id);
   assert.deepEqual([status, message.content], ["failed", `a \n\n${SORRY}`]);
 });
@@ -371,6 +442,40 @@ test("a worker that is replaced while it sleeps stops the model and writes nothi
   assert.deepEqual(await world.busy(), { sleepers: 0, queries: 0 });
 });
 
+test("a replaced worker stops at its next write, whatever the new one has saved by then", async () => {
+  for (const saved of [0, 1]) {
+    const run = await accepted(world.db);
+    const { model, requests } = scripted(world.clock, [["Old", 5000, "er", 100_000]]);
+    const work = start(run.id, depsWith(world, { model }));
+    await world.pass(4900);
+    await pg.query(`UPDATE "Run" SET "leaseUntil" = engine_now() - interval '1 second' WHERE id = $1`, [run.id]);
+    const next = (await claim(world.db, run.id))!;
+    // As many events as the old worker is about to save, so that the numbers alone look right.
+    if (saved) await append(world.db, { runId: run.id, epoch: next.epoch, seq: next.seq }, [{ type: "takeover", data: { epoch: 2 } }]);
+    const from = world.clock.now();
+    await world.until(work);
+    assert.ok(world.clock.now() - from <= 2200, String(world.clock.now() - from));
+    assert.equal(requests[0].signal.aborted, true);
+  }
+});
+
+test("a database call that never returns does not keep a worker from handing over or stopping", async () => {
+  const never = new Promise<never>(() => {});
+  for (const stop of [false, true]) {
+    const run = await accepted(world.db);
+    let calls = 0;
+    const stuck = { ...world, db: { query: async (sql: string, params?: unknown[]) => (++calls === 6 ? never : world.db.query<any>(sql, params)) } };
+    const { model, requests } = scripted(world.clock, [["Some text", 400_000]]);
+    const work = execute(run.id, depsWith(stuck, { model }), { startedAt: world.clock.now() - 230_000 });
+    await world.pass(6000);
+    if (stop) await requestStop(world.db, run.id, "ann");
+    await world.until(work);
+    assert.equal(requests[0].signal.aborted, true);
+    assert.deepEqual([(await loadRun(world.db, run.id))!.status, (await loadRun(world.db, run.id))!.epoch], [stop ? "stopped" : "queued", 1]);
+    assert.deepEqual(short(await events(run.id)).slice(0, 2), ["0 model started", "0:Some text"]);
+  }
+});
+
 test("when the chat or the account is deleted the worker stops quietly and nothing comes back", async () => {
   for (const [what, left] of [[`DELETE FROM "Chat"`, 2], [`DELETE FROM "User" WHERE id = 'ann'`, 1]] as const) {
     const run = await accepted(world.db);
@@ -389,7 +494,7 @@ test("a worker that cannot reach the database gives up, and the run can be conti
   const run = await accepted(world.db);
   let down = false;
   const flaky = { ...world, db: { query: async (sql: string, params?: unknown[]) => (down ? Promise.reject(new Error("no database")) : world.db.query<any>(sql, params)) } };
-  const { model, requests } = scripted(world.clock, [["Hello", 100_000]]);
+  const { model, requests } = scripted(world.clock, [["Hello to all of you", 100, " out there", 100_000]]);
   const work = start(run.id, depsWith(flaky, { model }));
   await world.pass(3000);
   down = true;
@@ -400,7 +505,7 @@ test("a worker that cannot reach the database gives up, and the run can be conti
   assert.deepEqual(await world.busy(), { sleepers: 0, queries: 0 });
 
   await world.until(start(run.id, depsWith(world, { model: scripted(world.clock, [[" again"]]).model })));
-  assert.equal((await answerOf(run.id)).message.content, "Hello again");
+  assert.equal((await answerOf(run.id)).message.content, "Hello to all of you out there again");
 });
 
 test("a database that refuses for a few seconds loses nothing", async () => {

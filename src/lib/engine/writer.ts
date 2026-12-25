@@ -1,5 +1,5 @@
 import { append, loadRun, type Position, type Progress, type Written } from "./store";
-import type { EngineDeps, RunEventBody, RunRow } from "./types";
+import type { Db, EngineDeps, RunEventBody, RunRow } from "./types";
 
 /** How long text is collected before it is saved, and so shown. */
 const COLLECT_MS = 200;
@@ -8,8 +8,27 @@ const RETRY_MS = 250;
 /** How long a worker tries to reach the database. After that the run is left to another one. */
 const PATIENCE_MS = 20_000;
 
+/** Short enough to try again before the lease of 8 seconds, renewed every 2, runs out. */
+const ANSWER_MS = 5000;
+
 /** The worker no longer has the run, or cannot know: it must stop at once and write nothing more. */
 class RunLost extends Error {}
+
+/** A database whose queries fail when no answer comes in time. What such a query did, or still does, is not known. */
+export const withTimeLimit = ({ db, clock }: Pick<EngineDeps, "db" | "clock">): Db => ({
+  query: async (sql, params) => {
+    const answered = new AbortController();
+    const timeOut = async () => {
+      await clock.sleep(ANSWER_MS, answered.signal);
+      throw new Error("The database did not answer in time");
+    };
+    try {
+      return await Promise.race([db.query<any>(sql, params), timeOut()]);
+    } finally {
+      answered.abort();
+    }
+  },
+});
 
 export type Writer = ReturnType<typeof createWriter>;
 
@@ -63,9 +82,14 @@ export function createWriter(run: RunRow, { db, clock }: Pick<EngineDeps, "db" |
    * Saves the text collected so far and then `events`, in one statement: `send` may save more with them. `extra` is
    * how many events that statement adds by itself.
    */
-  function write(events: Progress[] = [], send: (at: Position, events: Progress[]) => Promise<Partial<Written> | null> = (at, events) => append(db, at, events), extra = 0): Promise<void> {
+  function write<E extends Progress[] = []>(
+    events: [...E] = [] as unknown as [...E],
+    send: (at: Position, events: [...Progress[], ...E]) => Promise<Partial<Written> | null> = (at, events) => append(db, at, events),
+    extra = 0,
+  ): Promise<void> {
     const written = queue.then(async () => {
-      const batch: Progress[] = said ? [{ type: "text", data: said }, ...events] : events;
+      const text: Progress[] = said ? [{ type: "text", data: said }] : [];
+      const batch: [...Progress[], ...E] = [...text, ...events];
       said = undefined;
       await save(batch.length + extra, (at) => send(at, batch));
       log.push(...batch);

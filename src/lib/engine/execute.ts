@@ -1,8 +1,8 @@
-import { HELD_CHARACTERS, joinContinuation } from "./continuation";
+import { HELD_CHARACTERS, isRecognisable, joinContinuation } from "./continuation";
 import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, type Progress } from "./store";
 import { textOf } from "./transcript";
 import type { EngineDeps, ModelOutput, RunRow, Source, StepRow, ToolCall, ToolOutput } from "./types";
-import { createWriter, type Writer } from "./writer";
+import { createWriter, withTimeLimit, type Writer } from "./writer";
 
 /** The host ends a function after 300 seconds; the rest is for handing over. */
 const WORK_MS = 270_000;
@@ -20,7 +20,8 @@ const MAX_SOURCES = 6;
  * `startedAt` is when the function this runs in started. It rejects only when the run could not be claimed because the
  * database failed. The model and the tools must settle soon after their signal is aborted, because it waits for them.
  */
-export async function execute(runId: string, deps: EngineDeps, { startedAt }: { startedAt: number }): Promise<void> {
+export async function execute(runId: string, given: EngineDeps, { startedAt }: { startedAt: number }): Promise<void> {
+  const deps = { ...given, db: withTimeLimit(given) };
   const { db, clock } = deps;
   const workFor = startedAt + WORK_MS - clock.now();
   if (workFor <= 0) return;
@@ -29,14 +30,11 @@ export async function execute(runId: string, deps: EngineDeps, { startedAt }: { 
 
   const writer = createWriter(run, deps);
   const closed = new AbortController();
-  let timeIsUp = false;
   const timer = clock.sleep(workFor, closed.signal).then(() => {
-    if (closed.signal.aborted) return;
-    timeIsUp = true;
-    writer.halt();
+    if (!closed.signal.aborted) writer.halt();
   });
   try {
-    await work(run, deps, writer, () => timeIsUp);
+    await work(run, deps, writer);
   } catch (error) {
     if (!writer.lost) throw error;
   } finally {
@@ -46,7 +44,7 @@ export async function execute(runId: string, deps: EngineDeps, { startedAt }: { 
   }
 }
 
-async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () => boolean): Promise<void> {
+async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void> {
   const { db } = deps;
   const steps: StepRow[] = [];
   // As a write that saves nothing, so that a failed read is tried again and a lost run is noticed.
@@ -65,12 +63,7 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () 
     const turn = steps.findLast((step) => step.kind === "model" && step.output);
     const calls = (turn?.output as ModelOutput | undefined)?.toolCalls;
     if (calls?.length === 0) return end("done");
-    if (writer.stopRequested) return end("stopped");
-    if (timeIsUp()) {
-      await writer.write();
-      if (writer.stopRequested) continue;
-      return writer.write([], async (at) => ((await release(db, at)) ? {} : null));
-    }
+    if (writer.signal.aborted || writer.stopRequested) break;
     if (run.takeovers > MAX_TAKEOVERS || run.epoch > MAX_CLAIMS) return end("failed", new Error("This reply was interrupted too often"));
 
     try {
@@ -83,10 +76,13 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () 
       else await runModel(begun?.index ?? first + wanted.length);
     } catch (error) {
       if (writer.lost) throw error;
-      // Otherwise the work was told to stop, and the next round sees why.
+      // Otherwise the work was told to stop, which ends the loop.
       if (!writer.signal.aborted) return end("failed", error);
     }
   }
+  if (!writer.stopRequested) await writer.write(); // time is up: save the text, and look for a stop once more
+  if (writer.stopRequested) return end("stopped");
+  await writer.write([], async (at) => ((await release(db, at)) ? {} : null));
 
   async function begin(step: Omit<StepRow, "output">, label: string) {
     await writer.write([mark(step, label, "started")], (at, events) => startStep(db, at, step, events));
@@ -127,19 +123,25 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () 
     const rounds = done.filter(({ kind, output }) => kind === "model" && (output as ModelOutput).toolCalls.length).length;
     const toolsAllowed = rounds < deps.maxToolRounds(run, done);
     const written = (events: Progress[] = []) => textOf([...writer.log, ...events].filter((event) => event.type !== "end" && event.type !== "takeover" && event.data.step === index));
+    const reset = () => writer.write([{ type: "reset", data: { step: index } }]);
     await begin(step, label);
 
     for (let failures = 0; ; ) {
-      const soFar = written();
+      const saved = written();
+      // Too short to notice if the model repeats it, so it is written again.
+      const soFar = isRecognisable(saved) ? saved : "";
+      if (saved && !soFar) await reset();
       try {
         const result = await attempt(index, soFar, done, toolsAllowed);
         if (result === "restart") {
-          await writer.write([{ type: "reset", data: { step: index } }]);
+          await reset();
           continue;
         }
         return await finish(step, label, "finished", (events) => ({ ...result, text: written(events) }));
       } catch (error) {
-        if (writer.signal.aborted || ++failures > MAX_FAILURES) throw error;
+        // A provider that refuses the content would refuse it again.
+        const refused = Object(error).code === "ERR_BLOCKED";
+        if (writer.signal.aborted || refused || ++failures > MAX_FAILURES) throw error;
         await writer.write(); // so that the next try goes on from all of its text
       }
     }
