@@ -1,5 +1,7 @@
 import { test, before, beforeEach, after, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import axios from "axios";
 import { createOpening, tools } from "@/lib/ai/tools";
 import { webSearch } from "@/lib/ai/webSearch";
@@ -7,6 +9,7 @@ import { hang, stubGemini } from "../../helpers/gemini";
 import { createTestDb } from "../../helpers/pglite";
 import { addChat, addMessages, runFor } from "../../helpers/runs";
 
+const realGet = axios.get.bind(axios);
 let db: Awaited<ReturnType<typeof createTestDb>>;
 let chat: number;
 before(async () => { db = await createTestDb(); });
@@ -78,6 +81,25 @@ test("a cancelled search stops its requests and does not go on to the next sourc
   assert.equal(signals.length, 4);
   assert.ok(signals.every((signal) => signal?.aborted));
   assert.equal(api.searchCalls().length, 0);
+});
+
+test("a source or page that never finishes sending is left out", { timeout: 5000 }, async (t) => {
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  mock.method(AbortSignal, "timeout", () => timeout(60));
+  const server = createServer((request, response) => {
+    const drip = setInterval(() => response.write(" "), 10);
+    response.on("close", () => clearInterval(drip));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const slow = (config: object) => realGet(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, { ...config, params: {}, httpAgent: undefined, headers: {} });
+  stubGemini({ meteo: METEO });
+  mock.method(axios, "get", async (url: string, config: object) =>
+    url.includes("bing.com") ? { data: `<rss><channel><item><title>tides</title><link>https://a.example/tides</link></item></channel></rss>` } : slow(config)
+  );
+
+  assert.deepEqual((await webSearch("tides"))?.sources, [{ title: "tides", url: "https://a.example/tides" }]);
+  assert.equal((await tools.place_conditions.run({ place: "Paris" }, context())).failed, true);
 });
 
 test("a cancelled place lookup rejects instead of reporting a failure", async () => {

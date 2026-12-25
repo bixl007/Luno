@@ -106,6 +106,12 @@ test("files outlive the text of their turn when a long answer pushes it out", as
   assert.equal(turns[0].text, "(Earlier messages were left out.)");
 });
 
+test("in a joined turn the question's own files come first", async () => {
+  const turns = await historyOf([{ text: "One", files: [file("early")] }, answer("")], { text: "Two", files: [file("own")] });
+
+  assert.deepEqual(names(turns), [["own.txt", "early.txt"]]);
+});
+
 test("a file of another person or another chat is never loaded", async () => {
   const other = await addChat(db, "bob");
   await addMessages(db, "bob", other, [{ text: "x", files: [file("bobs")] }]);
