@@ -3,6 +3,8 @@
 ## 2026-12-25
 * **Update**: Deleting a chat or an account is one statement; the database deletes what belongs to it. See [/api/chat](/api/chat.md) and [/api/account](/api/account.md).
 * **Creation**: Added the tables for [runs](/data/run.md), [files](/data/file.md), [memories](/data/memory.md) and [usage](/data/usage.md), new fields on [Chat](/data/chat.md) and [Message](/data/message.md) (migration `20261225120000_add_runs`), and schema tests on PGlite, see [testing](/operations/testing.md). The migration has to be applied before this version is deployed.
+* **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
+* **Creation**: Added browser headers in `next.config.ts`, with a report-only Content-Security-Policy. See [authentication](/auth.md).
 * **Update**: Gemini requests send the API key in the `x-goog-api-key` header. See [chat model](/ai/chat-model.md).
 * **Update**: Result pages are opened through one shared fetch helper, `src/lib/ai/openPage.ts`. See [web search](/ai/web-search.md).
 * **Update**: Images in replies are shown as links, in the [chat interface](/ui/chat-ui.md) and so in the PDF export.
