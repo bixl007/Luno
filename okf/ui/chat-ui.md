@@ -40,5 +40,5 @@ Sidebar (recent chats, new chat), a slim header (chat title, theme toggle, conte
 * **Steady speed:** text arrives in groups, and each group is revealed over about 400 ms, redrawn every 60 ms (drawing every word made the screen flicker). With `prefers-reduced-motion` it is shown as it arrives. At the end the whole message is shown at once.
 * **After a `reset`** the old text stays on screen until new text replaces it.
 * **Dropped connection:** `EventSource` reconnects by itself. After an error response it never does, so the follower waits (1 s, doubling up to 15 s), renews the Clerk session, asks for the status of the address and opens it again after the last event seen. On `204` (ended), `400` and `404` it stops, and the chat is loaded again.
-* **Status line:** the label of the tool that is running, "Luno is thinking…", "Picking up where it left off…" after another server took over, or "Reconnecting…".
+* **Status line:** the label of the tool that is running, "Luno is thinking…" (also when text stands still for 2.5 s), "Picking up where it left off…" after another server took over, or "Reconnecting…".
 * Leaving the chat or the page closes the stream and every timer.

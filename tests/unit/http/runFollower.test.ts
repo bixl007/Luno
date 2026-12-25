@@ -240,7 +240,19 @@ test("the status says what is happening while no text is arriving", async () => 
   assert.equal(await status(3, step(2, "tool", "started", "Checking the weather in Oslo")), "Checking the weather in Oslo…");
   assert.equal(await status(4, step(2, "tool", "finished")), "Searching the web…");
   assert.equal(await status(5, { type: "takeover", data: { epoch: 2 } }), "Picking up where it left off…");
-  assert.equal(await status(6, step(1, "tool", "finished")), "Luno is thinking…");
+  assert.equal(await status(6, step(3, "model", "started")), "Picking up where it left off…", "until there is text again");
   assert.equal(await status(7, text(3, "Here it is")), null);
   assert.equal(await status(8, step(3, "model", "finished")), null);
+});
+
+test("a reply that stands still in the middle of its text says that it is not finished", async () => {
+  follow(false);
+  streams[0].send(1, text(0, "Half a sent"));
+  await pass(1000);
+  assert.equal(views.at(-1)!.status, null);
+  await pass(2000);
+  assert.deepEqual(views.at(-1), { text: "Half a sent", status: "Luno is thinking…" });
+  streams[0].send(2, text(0, "ence."));
+  await pass(100);
+  assert.deepEqual(views.at(-1), { text: "Half a sentence.", status: null });
 });

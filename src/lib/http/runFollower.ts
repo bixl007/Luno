@@ -37,6 +37,8 @@ const LONGEST_WAIT_MS = 15_000;
 const TICK_MS = 60;
 // Text arrives in groups a few hundred milliseconds apart; each group is spread over about that time.
 const REVEAL_MS = 400;
+// Text that stops for this long looks finished, for example while another server takes over.
+const QUIET_MS = 2500;
 
 /** Follows one reply from its first event until it ends, across lost connections and expired sign-ins. */
 export class RunFollower {
@@ -48,6 +50,8 @@ export class RunFollower {
   private reconnecting = false;
   private closed = false;
   private retryTimer?: ReturnType<typeof setTimeout>;
+  private quiet = false;
+  private quietTimer?: ReturnType<typeof setTimeout>;
 
   private target = "";
   private shown = "";
@@ -64,6 +68,7 @@ export class RunFollower {
     this.closed = true;
     this.stream.close();
     clearTimeout(this.retryTimer);
+    clearTimeout(this.quietTimer);
     clearTimeout(this.tick);
   }
 
@@ -121,6 +126,12 @@ export class RunFollower {
       else this.runningTools.delete(event.data.step);
     } else if (event.type === "takeover") this.runningTools.clear();
     this.events.push(event);
+    this.quiet = false;
+    clearTimeout(this.quietTimer);
+    this.quietTimer = setTimeout(() => {
+      this.quiet = true;
+      this.scheduleTick();
+    }, QUIET_MS);
     this.scheduleTick();
   }
 
@@ -157,8 +168,8 @@ export class RunFollower {
     const tool = [...this.runningTools.values()].at(-1);
     if (tool) return `${tool}…`;
     const last = this.events.at(-1);
-    if (last?.type === "takeover") return "Picking up where it left off…";
+    if (this.events.findLast((event) => event.type !== "step")?.type === "takeover") return "Picking up where it left off…";
     const writing = last?.type === "text" || (last?.type === "step" && last.data.kind === "model" && last.data.state === "finished");
-    return writing && this.shown.trim() ? null : THINKING;
+    return writing && !this.quiet && this.shown.trim() ? null : THINKING;
   }
 }
