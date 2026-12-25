@@ -27,6 +27,12 @@
 * **Update**: Images in replies are shown as links, in the [chat interface](/ui/chat-ui.md) and so in the PDF export.
 * **Creation**: Added [/api/account](/api/account.md) and "Delete my account" in the settings dialog. The [Clerk webhook](/api/clerk-webhook.md) now also handles `user.deleted`, which has to be subscribed in the Clerk dashboard.
 * **Update**: Log lines now hold ids, counts, timings, status codes and error codes, through one helper (`src/lib/errorSummary.ts`). See [chat model](/ai/chat-model.md) and [web search](/ai/web-search.md).
+* **Creation**: Added the [privacy page](/ui/privacy-page.md) and "Download my data" in Settings ([/api/account/export](/api/account-export.md)), with notes in the settings dialog and under the file button.
+* **Update**: `prisma/roles.sql` refuses a `luno_app` that already has rights it should not have, and a query waits up to 20 seconds for a Neon database to wake. See [environment](/operations/environment.md).
+* **Deletion**: Removed the previous way of answering: the `POST` methods of [/api/chat](/api/chat.md) and [/api/message](/api/message.md), `src/lib/ai/reply.ts` (its concept, the reply loop, is now [models in a run](/ai/run-model.md)) and `src/lib/http/ndjson.ts`. Every reply is a [run](/request-flow.md). Model streams that end early are now always refused ([failover](/ai/failover.md)).
+* **Update**: The [chat interface](/ui/chat-ui.md) sends with `POST /api/runs` and follows the reply's events (`src/lib/http/runFollower.ts`): it survives a refresh, a lost connection and an expired sign-in, can be stopped, keeps one draft per chat, and can start a private chat.
+* **Update**: The [worker](/engine/worker.md) pauses 1 and then 2 seconds before it asks a failed model again, hands errors to an optional `log`, and marks every unfinished step when a run fails.
+* **Creation**: Added `npm run move-messages` (`scripts/move-old-messages.ts`), which gives messages from before runs their `parentId` and moves their source lists into `sources`, `prisma/sources-into-text.sql`, which puts the lists back, and the steps for [going live and going back](/operations/go-live.md).
 
 ## 2026-11-03
 * **Update**: Fixed "list the upcoming Indian cricket matches" failing with "I couldn't find dates": search now opens the best two result pages and adds their relevant lines (table rows, dated lines) to what the model reads, and the prompt says to list only events after today. See [web search](/ai/web-search.md).
