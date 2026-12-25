@@ -1,10 +1,10 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.
 * **Creation**: Added `prisma/roles.sql` (a database role for the app that cannot change tables), `src/lib/db/connection.ts` (a Neon host's certificate is always checked) and `src/lib/db/sql.ts` (plain SQL through Prisma). See [environment](/operations/environment.md).
 * **Update**: Request bodies and chat ids are checked before they reach the database (`readBody`, `readId`), looking a person up in Clerk takes 5 seconds at most, and deleting an account clears the person's data once more at the end. See [API](/api/index.md), [authentication](/auth.md) and [/api/account](/api/account.md).
 * **Update**: Removed 17 packages that nothing imports from `package.json`. `bun.lock` was not regenerated.
-
 * **Update**: Deleting a chat or an account is one statement; the database deletes what belongs to it. See [/api/chat](/api/chat.md) and [/api/account](/api/account.md).
 * **Creation**: Added the tables for [runs](/data/run.md), [files](/data/file.md), [memories](/data/memory.md) and [usage](/data/usage.md), new fields on [Chat](/data/chat.md) and [Message](/data/message.md) (migration `20261225120000_add_runs`), and schema tests on PGlite, see [testing](/operations/testing.md). The migration has to be applied before this version is deployed.
 * **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
