@@ -16,14 +16,17 @@ export type Results = {
   takeovers: number;
   /** How often each kind of failure happened, by its name. */
   faults: Record<string, number>;
+  /** Bugs put into a copy of the engine on purpose, and whether the simulator noticed. */
+  bugs?: { found: boolean }[];
 };
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 
-/** The simulator's result file. Null when there is none, or when a part is missing: the page then shows no results. */
+/** The simulator's result file. Null when there is none, when a part is missing, or when it lists reasons why its run proves nothing. */
 export async function readResults(file = join(process.cwd(), "src/data/sim-results.json")): Promise<Results | null> {
   try {
-    const found: Results = JSON.parse(await readFile(file, "utf8"));
+    const found: Results & { kind: string; problems: unknown[] } = JSON.parse(await readFile(file, "utf8"));
+    if (found.kind !== "simulated" || found.problems.length > 0 || !(found.bugs ?? []).every((bug) => typeof bug.found === "boolean")) return null;
     const counts = [found.seeds, found.runs, found.violations, found.resets, found.takeovers, ...Object.values(found.faults)];
     return counts.every(isCount) && Date.parse(found.date) > 0 && typeof found.commit === "string" && typeof found.dirty === "boolean" ? found : null;
   } catch {

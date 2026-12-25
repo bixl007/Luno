@@ -24,6 +24,8 @@ export function Lab({ crashMode, initial, children }: { crashMode: CrashMode; in
   const [crashSeenAt, setCrashSeenAt] = useState<number | null>(null);
   const heardAt = useRef(0);
   const [problem, setProblem] = useState("");
+  /** Why a recording is shown although a live run was asked for. */
+  const [notice, setNotice] = useState("");
   const stage = useRef<HTMLHeadingElement>(null);
 
   const live = run && !recording ? run.id : null;
@@ -89,6 +91,7 @@ export function Lab({ crashMode, initial, children }: { crashMode: CrashMode; in
       setCrashSeenAt(null);
       setConnected(true);
       setRecording(body.recording ?? null);
+      setNotice(body.error ?? "");
       setRun(next);
       requestAnimationFrame(() => {
         stage.current?.focus({ preventScroll: true });
@@ -115,7 +118,7 @@ export function Lab({ crashMode, initial, children }: { crashMode: CrashMode; in
       return setRun((run) => run && { ...run, crashedAt });
     }
     setCrashing(false);
-    setProblem("The crash came too late or too early: nobody was writing this answer at that moment.");
+    setProblem("That came too late or too early: nobody was writing this answer at that moment.");
   }
 
   const busy = starting || (run !== null && !ended);
@@ -166,6 +169,7 @@ export function Lab({ crashMode, initial, children }: { crashMode: CrashMode; in
             run={run}
             events={events}
             recorded={recording !== null}
+            notice={notice}
             connected={connected}
             crashing={crashing}
             crashSeenAt={crashSeenAt}
@@ -215,7 +219,7 @@ function Explanation({ crashMode }: { crashMode: CrashMode }) {
               <strong className="font-semibold text-foreground">The crash, with one difference.</strong> Here the server process itself keeps running. The button makes the worker inside it stop for good: instead of its next write it notes the time, then it saves nothing, hands nothing over and stops renewing its claim. Another worker takes over, possibly in the same process.
             </li>
           )}
-          <li><strong className="font-semibold text-foreground">The numbers.</strong> All times are the database&rsquo;s own and are measured during your run.</li>
+          <li><strong className="font-semibold text-foreground">The numbers.</strong> All times in the log are the database&rsquo;s own, and the seconds are measured between them. Only the stopwatch that runs while you wait is your browser&rsquo;s.</li>
           <li><strong className="font-semibold text-foreground">The speed is not.</strong> Text is slowed down to reading speed, so that there is time to press the button. The recovery is not slowed down.</li>
           <li>
             {crashMode === "exit"

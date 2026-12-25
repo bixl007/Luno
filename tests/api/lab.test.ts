@@ -170,6 +170,19 @@ test("anyone can watch the newest recording, also while there are live runs left
   assert.deepEqual(await db.query(`SELECT count FROM "Usage" WHERE key = 'lab'`), [{ count: 2 }], "watching is not counted");
 });
 
+test("a run whose crash left nothing to write is not a recording", async () => {
+  const { id } = await visit();
+  await write(id);
+  await db.query(`DELETE FROM "RunEvent" WHERE type = 'text' AND epoch = 2`);
+  assert.equal((await (await watch()).json()).recording, null);
+});
+
+test("a recording is kept for a moment by whoever stands in between, its absence is not", async () => {
+  assert.equal((await watch()).headers.get("cache-control"), "no-store");
+  await write((await visit()).id);
+  assert.equal((await watch()).headers.get("cache-control"), "public, max-age=10, s-maxage=60");
+});
+
 test("a visitor follows their own run, with who wrote each event and when", async () => {
   const { id, cookie } = await visit();
   await write(id);

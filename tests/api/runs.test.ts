@@ -111,6 +111,59 @@ test("bad input is answered 400 and nothing is saved", async () => {
   assert.deepEqual([await count("Run"), await count("Chat"), await count("Usage"), left.length], [0, 0, 0, 0]);
 });
 
+test("a message can be 100,000 characters long, and a longer one is answered 413", async () => {
+  const res = await post({ content: "a".repeat(100_001) });
+  assert.equal(res.status, 413);
+  assert.match((await res.json()).error, /100,000 characters/);
+  assert.deepEqual([await count("Run"), await count("Chat"), await count("Usage"), left.length], [0, 0, 0, 0]);
+  await sent({ content: "a".repeat(100_000) });
+});
+
+test("a private message is refused in a normal chat, and accepted in a private one", async () => {
+  const normal = await sent();
+  await end(normal.runId);
+  const secret = await sent({ isPrivate: true });
+  await end(secret.runId);
+  left.length = 0;
+  const rows = await everything(db);
+
+  const res = await post({ chatId: normal.chatId, isPrivate: true });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /private/);
+  assert.equal(left.length, 0);
+  assert.deepEqual(await everything(db), rows);
+  signInAs("bob");
+  assert.equal((await post({ chatId: normal.chatId, isPrivate: true })).status, 404, "nothing is said about someone else's chat");
+  signInAs("ann");
+  await sent({ chatId: secret.chatId, isPrivate: true });
+});
+
+test("work is timed from the start of the request, however late it begins", async (t) => {
+  const START = Date.parse("2026-01-01T12:00:00Z");
+  let now = START;
+  t.mock.method(Date, "now", () => now);
+  /** The answer to a request, after which 5 seconds pass before what it left is done. */
+  const late = async (request: () => Promise<Response>) => {
+    now = START;
+    worked.length = left.length = 0;
+    const res = await request();
+    now += 5_000;
+    await background();
+    return res;
+  };
+  const clientKey = randomUUID();
+  const { runId, chatId } = await sent({ clientKey });
+  for (const request of [() => post({ clientKey }), () => post({ chatId }), () => stop(runId)]) {
+    await late(request);
+    assert.deepEqual(worked, [{ runId, startedAt: START }]);
+  }
+
+  await expireLease(runId); // so that the next send, which has a run of its own, finds it abandoned
+  const second = await (await late(() => post({}))).json();
+  assert.deepEqual(worked.map((w) => w.runId).sort(), [runId, second.runId].sort());
+  assert.deepEqual(worked.map((w) => w.startedAt), [START, START]);
+});
+
 test("a repeated send finds the first one, counts once and continues it", async () => {
   const clientKey = randomUUID();
   const first = await sent({ clientKey });

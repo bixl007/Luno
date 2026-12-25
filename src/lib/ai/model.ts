@@ -16,7 +16,7 @@ const MAX_IMAGES = 3;
 // shortcut: the same for every GROQ_MODELS entry and plan, change it when another one is used.
 const GROQ_MAX_TOKENS = 8000;
 const GROQ_IMAGE_TOKENS = 2048;
-// English takes about 4 bytes a token, code and most other scripts about 3.
+// English takes about 4 bytes a token, code and most other scripts about 3. Every digit is a token of its own.
 const LIKELY_BYTES = 4;
 const CAREFUL_BYTES = 3;
 // The fast providers' free tiers allow few input tokens a minute, and every round sends the whole conversation again.
@@ -146,7 +146,8 @@ function groqTokens(messages: CompatMessage[], bytesPerToken: number): number {
     if (key !== "image_url") return value;
     images++;
   });
-  return images * GROQ_IMAGE_TOKENS + Buffer.byteLength(text) / bytesPerToken;
+  const digits = text.match(/\d/g)?.length ?? 0;
+  return images * GROQ_IMAGE_TOKENS + digits + (Buffer.byteLength(text) - digits) / bytesPerToken;
 }
 
 /** The same conversation, smaller each time: without its older files, oldest first, and then without its older turns. */
@@ -231,12 +232,18 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
     const questionFiles = run.input.fileIds.length;
     if (!compatCanRead(turns.at(-1)!.files.slice(0, questionFiles))) throw new ReplyError(PRIVATE_FILES);
     const gathered = gather(steps);
-    const messages = smaller(withNotes(gathered), questionFiles)
-      .map((conversation) => messagesOf(conversation, gathered, false))
-      .find((candidate) => groqTokens(candidate, CAREFUL_BYTES) <= GROQ_MAX_TOKENS);
-    if (!messages) throw new ReplyError(soFar ? INTERRUPTED : PRIVATE_TOO_LONG);
+    const sizes = [...smaller(withNotes(gathered), questionFiles)];
+    const fitting = sizes.find((conversation) => groqTokens(messagesOf(conversation, gathered, false), CAREFUL_BYTES) <= GROQ_MAX_TOKENS);
+    if (!fitting) throw new ReplyError(soFar ? INTERRUPTED : PRIVATE_TOO_LONG);
+    const askGroq = (conversation: Turn[]) => askCompat(groq, gathered, false, messagesOf(conversation, gathered, false));
     try {
-      return await askCompat(groq, gathered, false, messages);
+      return await askGroq(fitting).catch((error) => {
+        // The count is an estimate. What Groq still finds too large is asked with only the question and its own files.
+        const smallest = sizes.at(-1)!;
+        if (error.response?.status !== 413 || fitting === smallest) throw error;
+        closeBody(error);
+        return askGroq(smallest);
+      });
     } catch (error: any) {
       closeBody(error);
       signal.throwIfAborted();

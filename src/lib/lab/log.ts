@@ -22,9 +22,11 @@ export function readLog({ crashedAt }: LabRun, events: LabEvent[]) {
   const after = events.filter((event) => Date.parse(event.at) > crash);
   const before = events.slice(0, events.length - after.length);
   const epoch = before.at(-1)?.epoch ?? 0;
-  const next = after.find((event) => event.type === "text" && event.epoch > epoch);
   const answer = textOf(events);
   const last = events.at(-1);
+  // A failed answer ends with a friendly line, which is not a continuation.
+  const apology = last?.type === "end" && last.data.status === "failed" ? last.seq - 1 : null;
+  const next = after.find((event) => event.type === "text" && event.epoch > epoch && event.seq !== apology);
   return {
     answer,
     rows: [...before, ...(crashedAt === null ? [] : ["crash" as const]), ...after],

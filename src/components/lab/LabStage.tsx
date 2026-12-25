@@ -12,6 +12,8 @@ type Props = {
   run: LabRun;
   events: LabEvent[];
   recorded: boolean;
+  /** Why a recording is shown although a live run was asked for. */
+  notice: string;
   connected: boolean;
   crashing: boolean;
   crashSeenAt: number | null;
@@ -23,23 +25,24 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const timeOf = (at: string) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3 });
 
 /** One answer: what is happening, the numbers, the answer and its log beside it. */
-export function LabStage({ run, events, recorded, connected, crashing, crashSeenAt, onCrash, headingRef }: Props) {
+export function LabStage({ run, events, recorded, notice, connected, crashing, crashSeenAt, onCrash, headingRef }: Props) {
   const { answer, rows, crashed, recoveryMs, matches } = readLog(run, events);
   const last = events.at(-1);
   const writers = events.filter((event, i) => event.epoch !== events[i - 1]?.epoch).map((event) => event.worker);
   const writer = last && `process ${last.worker}`;
   const waiting = run.crashedAt !== null && recoveryMs === null && last?.type !== "end";
   // Its own last note is all the log knows of a crash.
-  const crashNote = run.crashMode === "exit" ? `Process ${crashed}: told to crash, ending now` : `Worker in process ${crashed}: told to crash, stopping now`;
+  const crashNote = run.crashMode === "exit" ? `Process ${crashed}: told to crash, ending now` : `Worker in process ${crashed}: told to stop without cleaning up`;
+  const crash = run.crashMode === "exit" ? "crash" : "stop"; // no process crashes when only its worker stops
 
   const status = (() => {
     if (last?.type === "end") {
       if (last.data.status !== "done") return "The answer ended with an error, which its text describes. You can watch a recorded run instead.";
-      return recoveryMs === null ? "The answer is finished. Nobody crashed it." : `The answer is finished, by ${writer}.`;
+      return run.crashedAt === null && writers.length === 1 ? "The answer is finished. Nobody interrupted it." : `The answer is finished, by ${writer}.`;
     }
     if (waiting && last?.type === "takeover") return `${capital(writer!)} took over. It has read what was saved and is writing on.`;
-    if (waiting) return `Nothing has come from process ${crashed} since it was told to crash. Its claim runs out 8 seconds after its last sign of life. Then another worker can take over.`;
-    if (crashing && run.crashedAt === null) return "The crash is ordered. It happens instead of the next write.";
+    if (waiting) return `Nothing has come from process ${crashed} since it was told to ${crash}. Its claim runs out 8 seconds after its last sign of life. Then another worker can take over.`;
+    if (crashing && run.crashedAt === null) return `The ${crash} is ordered. It happens instead of the next write.`;
     if (!connected) return "The connection broke. Connecting to a server again…";
     if (!last) return "Waiting for a worker to begin…";
     if (last.type === "takeover") return `${capital(writer!)} took over: the worker before it had not renewed its claim.`;
@@ -53,7 +56,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 empty:hidden">
             {recorded && <Badge>Recorded</Badge>}
-            {run.standIn && <Badge>Stand-in text, real crash and recovery</Badge>}
+            {run.standIn && <Badge>Stand-in text, real {crash} and recovery</Badge>}
           </div>
           <h2 id="lab-stage" ref={headingRef} tabIndex={-1} className="mt-1 text-2xl font-semibold text-balance outline-none">
             {QUESTIONS[run.question]}
@@ -76,15 +79,16 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
 
       {(recorded || run.standIn) && (
         <p className="text-base leading-relaxed text-muted-foreground">
+          {recorded && notice && `${notice} `}
           {recorded && events[0] && `This is not live. It is the log of a real run from ${new Date(events[0].at).toLocaleDateString("en-GB", { dateStyle: "long" })}, at the speed at which it happened. `}
-          {run.standIn && "No AI wrote this text: it was prepared in advance. The crash, the log and the recovery are real."}
+          {run.standIn && `No AI wrote this text: it was prepared in advance. The ${crash}, the log and the recovery are real.`}
         </p>
       )}
 
       <dl className="grid gap-3 sm:grid-cols-3">
         <Fact label="Written by process">{writers.join(" → ") || "–"}</Fact>
-        <Fact label={recoveryMs === null ? "Since the crash" : "From the crash to the next words"} strong={recoveryMs !== null}>
-          {recoveryMs !== null ? seconds(recoveryMs) : waiting && crashSeenAt !== null ? <Stopwatch since={crashSeenAt} /> : "–"}
+        <Fact label={recoveryMs === null ? `Since the ${crash}` : `From the ${crash} to the next words`} strong={recoveryMs !== null}>
+          {recoveryMs !== null ? seconds(recoveryMs) : waiting && crashSeenAt !== null ? <Stopwatch since={crashSeenAt} /> : run.crashedAt !== null && last?.type === "end" && last.data.status === "done" ? "Nothing was left to write" : "–"}
         </Fact>
         <Fact label="Saved answer and log">
           {matches === null ? "–" : matches ? (

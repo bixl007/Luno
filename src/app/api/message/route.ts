@@ -41,7 +41,8 @@ export const POST = route(async (req) => {
     prisma.chat.findUnique({ where: { id } }),
     prisma.user.findUnique({ where: { id: userId } })
   ]);
-  if (!chat || chat.userId !== userId) return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
+  // A private chat is only answered through /api/runs, which keeps its messages with one provider.
+  if (!chat || chat.userId !== userId || chat.isPrivate) return NextResponse.json({ error: 'Chat not found' }, { status: 404 });
 
   return ndjsonResponse(async (send) => {
     if (attachments.length) send({ type: 'status', text: 'Reading your files…' });

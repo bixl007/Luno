@@ -23,6 +23,11 @@ test("text of the worker that crashed never counts as recovery", () => {
   assert.equal(readLog(run(100), whole.slice(0, 2)).recoveryMs, null);
 });
 
+test("the friendly line of an answer that failed is not taken for its recovery", () => {
+  const failed = log([0, 1, text("Hel")], [8400, 2, takeover], [9000, 2, text("Sorry.")], [9000, 2, { type: "end", data: { status: "failed", message: { content: "Hel\n\nSorry." } as never } }]);
+  assert.equal(readLog(run(400), failed).recoveryMs, null);
+});
+
 test("the saved answer is compared with the text in the log", () => {
   assert.deepEqual([readLog(run(400), whole).answer, readLog(run(400), whole).matches], ["Hello world", true]);
   assert.equal(readLog(run(400), whole.slice(0, 5)).matches, null, "nothing to compare before the end");

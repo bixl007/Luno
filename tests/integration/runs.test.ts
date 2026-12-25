@@ -120,6 +120,39 @@ test("Stop keeps what was written and frees the chat", async () => {
   await send({ chatId });
 });
 
+test("Stop also ends a reply whose conversation the database never delivers", async (t) => {
+  stubGemini();
+  const { runId } = await send();
+  const { query } = db;
+  const unanswered = new Set<string>();
+  db.query = ((sql: string, params?: unknown[]) => {
+    const what = /RECURSIVE line/.test(sql) ? "history" : /SELECT content FROM "Message"/.test(sql) ? "question" : null;
+    if (!what) return query(sql, params);
+    unanswered.add(what);
+    return new Promise(() => {});
+  }) as typeof query;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let done = false;
+    const working = background().then(() => (done = true));
+    const pass = async (enough: () => boolean) => {
+      for (let ms = 0; ms < 20_000 && !enough(); ms += 50) {
+        t.mock.timers.tick(50);
+        for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+      }
+    };
+    await pass(() => unanswered.has("history"));
+    assert.deepEqual([...unanswered], ["question", "history"], "the opening search gave up and the model was asked");
+    await stops.POST(request("POST", `/api/runs/${runId}/stop`), withId(runId));
+    await pass(() => done);
+    assert.ok(done, "the worker is free again");
+    await working;
+  } finally {
+    db.query = query;
+  }
+  assert.equal((await db.query<{ status: string }>(`SELECT status FROM "Run"`))[0].status, "stopped");
+});
+
 test("Stop ends a run that no worker ever took, without asking a model", async () => {
   const api = stubGemini();
   const { runId } = await send();
@@ -156,6 +189,29 @@ test("reading a run whose worker is gone continues it, also when that reader lea
   const asked = api.chatCalls().map((call) => call.model);
   assert.equal(new Set(asked).size, asked.length, "one worker asked, however often the reader looked");
   assert.match(JSON.stringify(api.chatCalls()[0].body.contents), /Tea is a drink that people make/);
+});
+
+test("a page whose database stops answering is told to connect again within seconds", async (t) => {
+  const { runId } = await send();
+  left.length = 0;
+  await claim(db, runId); // somebody works on it, so this page only reads
+  const { query } = db;
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  try {
+    const page = await follow(runId);
+    await page.until(() => true);
+    db.query = (() => new Promise(() => {})) as typeof query;
+    let closed = false;
+    void page.until().then(() => (closed = true));
+    let waited = 0;
+    for (; waited < 20_000 && !closed; waited += 50) {
+      t.mock.timers.tick(50);
+      for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    }
+    assert.ok(closed && waited < 6000, `closed after ${waited} ms`);
+  } finally {
+    db.query = query;
+  }
 });
 
 test("a private reply contacts only Groq, from the question to its end", async () => {

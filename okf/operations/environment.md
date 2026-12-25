@@ -5,7 +5,7 @@ description: Every environment variable Luno reads, with defaults and what depen
 resource: ../../.env.example
 tags: [config, env, setup]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:37:09Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:18:49Z }
 ---
 
 Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
@@ -35,7 +35,7 @@ Copy `.env.example` to `.env` and fill it in. Never commit `.env`.
 | `LAB_SECRET` | for the Lab | none | Signs the Lab's visitor cookies; at least 32 random characters, or the server does not start |
 | `LAB_CRASH` | for the Lab | none | What a crash does: `exit` ends the server process, `halt` only stops the worker, without cleaning up |
 | `LAB_DAILY_RUNS` | no | `20` | Live runs a UTC day for all visitors of the Lab together |
-| `LAB_DATABASE_URL`, `LAB_PORT` | for `npm run lab` | none, `4000` | The local database and the port of the [Lab on a laptop](/operations/crash-lab.md) |
+| `LAB_DATABASE_URL`, `LAB_PORT` | for `npm run lab` | none, `4000` | The local database and the port of the [Lab on a laptop](/operations/crash-lab.md). Read from the command or the terminal only, not from `.env` |
 | `NEXT_DIST_DIR` | no | `.next` | Build output folder. `npm run build:check` sets it to `.next-check` so a check build never overwrites a running dev server's files; `npm run lab` sets it to `.next-lab` |
 | `NODE_ENV` | no | set by Next.js | Caches the Prisma client across reloads outside production |
 

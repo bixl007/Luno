@@ -24,7 +24,7 @@ const text = (value: string) => ({ type: "text", data: { step: 0, text: value } 
 const log = [event(1, 1, 1, text("Sun")), event(2, 10, 2, { type: "takeover", data: { epoch: 2 } }), event(3, 10.4, 2, text("light")), event(4, 11, 2, { type: "end", data: { status: "done", message: { content: "Sunlight" } } })];
 
 const show = (props: Partial<Parameters<typeof LabStage>[0]> = {}) => {
-  const $ = cheerio.load(renderToStaticMarkup(createElement(LabStage, { run, events: log.slice(0, 1), recorded: false, connected: true, crashing: false, crashSeenAt: null, onCrash() {}, ...props })));
+  const $ = cheerio.load(renderToStaticMarkup(createElement(LabStage, { run, events: log.slice(0, 1), notice: "", recorded: false, connected: true, crashing: false, crashSeenAt: null, onCrash() {}, ...props })));
   return { $, page: $.root().text(), status: $("[role=status]").text(), button: $("button") };
 };
 
@@ -35,6 +35,16 @@ test("a recording is labelled and cannot be crashed", () => {
   assert.match(page, /1 January 2026/);
   assert.equal(button.length, 0);
   assert.doesNotMatch(show().page, /Recorded|not live/);
+  assert.match(show({ recorded: true, notice: "Today's live runs are used up." }).page, /Today's live runs are used up\. This is not live/, "with the reason why it is shown");
+});
+
+test("a crash in the last moment, after which no text was left to write, is still a crash", () => {
+  const late = [log[0], event(2, 10, 2, { type: "takeover", data: { epoch: 2 } }), event(3, 10.1, 2, { type: "end", data: { status: "done", message: { content: "Sun" } } })];
+  const { status, page } = show({ run: crashed, events: late });
+  assert.match(status, /finished, by process 200-abc/);
+  assert.match(page, /Nothing was left to write/);
+  assert.match(show({ events: log.slice(0, 1).concat(event(2, 3, 1, { type: "end", data: { status: "done", message: { content: "Sun" } } })) }).status, /Nobody interrupted it/);
+  assert.doesNotMatch(show({ events: late }).status, /Nobody/, "another visitor's crash took its worker");
 });
 
 test("stand-in text is labelled, and an AI's answer is not", () => {
@@ -63,12 +73,19 @@ test("the page says who is gone, who took over, and how long it took by the log"
   assert.match(show({ run: crashed, events: [...log.slice(0, 3), event(4, 11, 2, { type: "end", data: { status: "done", message: { content: "Sun" } } })] }).page, /Different/);
 });
 
+test("what search results and link previews say is true for both kinds of crash", async () => {
+  const { metadata } = await import("@/app/lab/page");
+  assert.doesNotMatch(String(metadata.description), /server|process/i);
+});
+
 test("a worker that is only stopped is never called an ended server", () => {
   const halted = { ...crashed, crashMode: "halt" as const };
   const { page, button } = show({ run: halted });
-  assert.match(page, /Worker in process 100-abc: told to crash, stopping now/);
+  assert.match(page, /Worker in process 100-abc: told to stop without cleaning up/);
   assert.match(button.text(), /Stop the worker/);
-  assert.doesNotMatch(page, /Crash the server|ending|ended/);
+  assert.doesNotMatch(page, /Crash the server|ending|ended|real crash|The crash/);
+  assert.match(show({ run: { ...halted, standIn: true } }).page, /Stand-in text, real stop and recovery/);
+  for (const events of [log.slice(0, 1), log.slice(0, 2), log]) assert.doesNotMatch(show({ run: { ...halted, standIn: true }, events }).page, /crash/i);
   const whole = (crashMode: "exit" | "halt") => renderToStaticMarkup(createElement(Page, { crashMode }));
   assert.match(whole("halt"), /the server process itself keeps running/);
   assert.doesNotMatch(whole("halt"), /Crash the server|ends the server process/);

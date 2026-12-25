@@ -3,7 +3,7 @@ import type { Results } from "@/lib/lab/results";
 const count = (value: number) => value.toLocaleString("en");
 
 /** The simulator's last result, as its file has it. */
-export function LabResults({ results: { date, commit, dirty, seeds, runs, violations, resets, takeovers, faults } }: { results: Results }) {
+export function LabResults({ results: { date, commit, dirty, seeds, runs, violations, resets, takeovers, faults, bugs = [] } }: { results: Results }) {
   const kinds = Object.entries(faults).sort(([, a], [, b]) => b - a);
   const facts = [
     ["Simulated histories", seeds],
@@ -13,6 +13,7 @@ export function LabResults({ results: { date, commit, dirty, seeds, runs, violat
     ["Texts started again", resets],
     ["Broken rules", violations],
   ] as const;
+  const missed = bugs.filter((bug) => !bug.found).length;
   return (
     <section aria-labelledby="lab-results" className="mt-14 border-t border-border pt-10">
       <h2 id="lab-results" className="font-display text-3xl">The same engine in a simulator</h2>
@@ -29,6 +30,11 @@ export function LabResults({ results: { date, commit, dirty, seeds, runs, violat
           </div>
         ))}
       </dl>
+      {bugs.length > 0 && (
+        <p className="mt-4 text-lg">
+          <span className="font-semibold">Planted bugs found</span> {bugs.length - missed} of {bugs.length}. To show that the simulator notices mistakes, some were put into a copy of the engine on purpose.
+        </p>
+      )}
       <h3 className="mt-6 text-base font-semibold">Failures by kind</h3>
       <ul className="mt-2 grid gap-x-10 text-base sm:grid-cols-2">
         {kinds.map(([kind, times]) => (

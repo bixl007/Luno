@@ -102,18 +102,20 @@ test("only the owner can read a run, and not in an expired private chat", async 
   assert.deepEqual(followed, []);
 });
 
-test("a run without a worker is continued, once at a time, and goes on when the browser leaves", async () => {
+test("a run without a worker is continued, once at a time, and goes on when the browser leaves", async (t) => {
   let done = () => {};
   working = new Promise((resolve) => (done = resolve));
   let options!: Options;
   follow = async function* (_id, _after, given) { options = given; await aborted(given.signal); };
-  const before = Date.now();
+  let now = Date.parse("2026-01-01T12:00:00Z");
+  const start = now;
+  t.mock.method(Date, "now", () => now);
   const res = await open();
 
+  now += 60_000;
   options.onClaimable();
   options.onClaimable();
-  assert.deepEqual(worked.map((w) => w.runId), [runId]);
-  assert.ok(worked[0].startedAt >= before);
+  assert.deepEqual(worked, [{ runId, startedAt: start }], "timed from the start of the request");
   await res.body!.cancel();
   assert.equal(options.signal.aborted, true);
   assert.equal(left.length, 1, "the server is kept until the work is done");
@@ -137,6 +139,20 @@ test("a quiet stream sends comments, and closes itself before the server's time 
   const { comments, events } = parseSse(await reading);
   assert.ok(comments.length >= 4, `${comments.length} comments`);
   assert.deepEqual(events, []);
+});
+
+test("the stream closes in time also when the reader never comes back", async (t) => {
+  follow = async function* () { yield text(1, "Hi"); await new Promise(() => {}); };
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const reading = (await open()).text();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(260_000);
+
+  const late = new Promise((resolve) => setImmediate(() => setImmediate(() => resolve("still open"))));
+  const read = await Promise.race([reading, late]);
+  assert.notEqual(read, "still open");
+  assert.deepEqual(parseSse(read as string).events, [text(1, "Hi")]);
+  t.mock.timers.tick(600_000); // nothing writes to it any more
 });
 
 test("nothing is left running after the browser leaves", async (t) => {

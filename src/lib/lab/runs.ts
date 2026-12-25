@@ -1,10 +1,10 @@
 // The Lab's runs in the database. Each function finds only what belongs to the visitor it is given, except `recording`.
 import { randomUUID } from "node:crypto";
-import { db } from "@/lib/db/sql";
 import { createRun } from "@/lib/engine/store";
 import type { RunStatus } from "@/lib/engine/types";
 import { isUuid } from "@/lib/runs/chats";
 import { labSettings } from "./config";
+import { db } from "./db";
 import type { LabEvent, LabRun, Recording } from "./log";
 import { promptFor, QUESTIONS } from "./questions";
 
@@ -82,7 +82,7 @@ export async function writerOf(runId: string, seq: number): Promise<Pick<LabEven
   return { ...writer, at: writer.at.toISOString() };
 }
 
-/** The log of a real run that crashed in the middle of its text and was finished by another worker: the newest one of this question, or else of any. */
+/** The log of a real run that crashed in the middle of its text and was continued by another worker: the newest one of this question, or else of any. */
 export async function recording(question = -1): Promise<Recording | null> {
   const [found] = await db.query<Recording>(
     `SELECT ${RUN} AS run, (
@@ -90,7 +90,8 @@ export async function recording(question = -1): Promise<Recording | null> {
        FROM "RunEvent" e WHERE e."runId" = r.id
      ) AS events
      FROM "LabRun" l JOIN "Run" r ON r.id = l."runId"
-     WHERE r.status = 'done' AND r.takeovers > 0 AND EXISTS (SELECT 1 FROM "RunEvent" e WHERE e."runId" = r.id AND e.type = 'text' AND e."createdAt" <= l."crashedAt")
+     WHERE r.status = 'done' AND r.takeovers > 0 AND EXISTS (SELECT 1 FROM "RunEvent" e WHERE e."runId" = r.id AND e.type = 'text' AND e.epoch = l."crashEpoch")
+       AND EXISTS (SELECT 1 FROM "RunEvent" e WHERE e."runId" = r.id AND e.type = 'text' AND e.epoch > l."crashEpoch")
      ORDER BY (l.question = $1::int) DESC, r."endedAt" DESC LIMIT 1`,
     [question],
   );

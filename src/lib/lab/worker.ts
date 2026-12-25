@@ -1,13 +1,12 @@
 // The engine as the Crash Lab runs it: the same worker as everywhere, given a database that can tell it to crash.
 import { randomBytes } from "node:crypto";
-import { setTimeout as wait } from "node:timers/promises";
 import { createModel, describeFailure } from "@/lib/ai/model";
-import { db } from "@/lib/db/sql";
 import { HELD_CHARACTERS } from "@/lib/engine/continuation";
 import { execute } from "@/lib/engine/execute";
 import type { Clock, Db, Model } from "@/lib/engine/types";
 import { errorSummary } from "@/lib/errorSummary";
 import type { CrashMode } from "./config";
+import { clock, db } from "./db";
 import { STAND_IN_ANSWERS } from "./questions";
 
 // An answer lasts about 25 seconds at this speed. Fast models would be done before anyone could press the button.
@@ -80,7 +79,7 @@ names.labProcess ??= randomBytes(3).toString("hex");
 
 const here = {
   db,
-  clock: { now: Date.now, sleep: (ms, signal) => wait(ms, undefined, { signal }).catch(() => {}) } as Clock,
+  clock,
   name: names.labProcess,
   end: (): void => process.exit(1),
 };

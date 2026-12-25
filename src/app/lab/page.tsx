@@ -11,7 +11,7 @@ import { VISITOR_COOKIE, visitorOf } from "@/lib/lab/visitor";
 // Whether the page exists depends on the server's settings, so it must not be decided at build time.
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Crash Lab", description: "Crash the server in the middle of an answer and watch another process finish it." };
+export const metadata: Metadata = { title: "Crash Lab", description: "Interrupt an answer while it is being written, and watch another worker finish it from what was saved." };
 
 export default async function LabPage() {
   if (!labEnabled()) notFound();
