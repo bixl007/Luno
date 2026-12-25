@@ -5,10 +5,10 @@ description: "A file sent with a message, stored in the database."
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, attachments]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
-The table exists; uploads are not stored in it yet, see [models and files](/ai/models-and-files.md).
+Written by [/api/runs](/api/runs.md), up to `FILE_STORAGE_MB` a person. Files sent through the older routes are not stored, see [models and files](/ai/models-and-files.md).
 
 | Field | Type | Notes |
 |-------|------|-------|
