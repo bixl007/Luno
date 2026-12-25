@@ -15,7 +15,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | Folder | Proves | Uses |
 |--------|--------|------|
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
-| `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, and an upgrade of a database that has rows | PGlite, a Postgres that runs inside the test process |
+| `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, an upgrade of a database that has rows, and [moving old messages](/operations/go-live.md) | PGlite, a Postgres that runs inside the test process |
 | `tests/unit/engine/` | The [run store](/engine/store.md), the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [transcript](/engine/transcript.md), and a reply broken at every database call | PGlite, a clock the test sets, a scripted model |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
