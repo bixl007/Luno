@@ -1,0 +1,73 @@
+---
+type: Tool
+title: Crash simulator
+description: "Runs the real engine through random failures that a seed decides, and checks six rules on what the database holds and what each page received."
+resource: ../../sim
+tags: [engine, runs, testing, recovery]
+status: stable
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:50Z }
+---
+
+The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
+
+# Running
+
+| Command | Does |
+|---------|------|
+| `npm test` | 200 seeds and all deliberate bugs |
+| `npm run sim -- --seeds 10000 --from 1 --jobs 3` | A large run over several processes; writes `src/data/sim-results.json` (`--out` for another file) |
+| `npm run sim:replay -- 42` | One seed, with everything that happened in it |
+
+# How a seed runs
+
+`scheduler.ts` owns every wait. A sleep, a statement on its way to the database, its answer and a message to the browser are all items with a time; one item runs, everything that follows from it comes to rest, and the next one is picked. All chance comes from the seed, so **the same seed on the same commit gives the same run**, down to a hash of all that happened and of all rows at the end. The large run does one seed in 100 twice and compares.
+
+In a seed one person asks a question or a few, perhaps from two tabs, perhaps presses Stop or deletes the chat, while things break (`faults.ts` lists every kind). After 8 to 60 simulated seconds the failures stop, every chat is opened again, and all runs have 15 simulated minutes to end.
+
+A process that dies hears nothing more. A frozen one stands still, often just past its lease, and then sends the write it was about to send. A lost connection can leave its statement running in the database, where it lands up to 20 seconds later.
+
+# The rules (`rules.ts`)
+
+1. Every accepted run ends, exactly once.
+2. Event numbers have no gaps or repeats, and the end is last.
+3. One worker at a time: nothing is written by a worker after another one took over.
+4. A finished step never runs again.
+5. Every reader ends with the text of the saved message, and that is the text the model wrote.
+6. A saved memory is saved once.
+
+They do not trust the engine. They read the tables, what each page received, and what the model and the tools were asked. Who wrote what comes from triggers in the simulated database (`journal.ts`), which note the connection of every change. The text of a reply is put together by separate code and compared with `textOf`.
+
+A run counts only if every kind of failure happened and every rule looked at something. Otherwise it fails, also without a violation.
+
+# Deliberate bugs (`bugs.ts`)
+
+Each is a small change to a temporary copy of the engine, for example a write that does not check the epoch. The simulator has to report the rule that the bug breaks within 200 seeds. When the engine's code changes so that a bug no longer fits, the test says so.
+
+# The result file
+
+Written by the run itself, never by hand. `Results` in `results.ts` is the format:
+
+| Field | Meaning |
+|-------|---------|
+| `kind` | `simulated` or `real processes` |
+| `date`, `commit`, `dirty` | When, on which commit, and whether files were changed |
+| `seeds`, `from` | How many seeds, and the first one |
+| `runs`, `endings` | Replies that were started, and how those that were not deleted ended (`done`, `failed`, `stopped`) |
+| `statements`, `seconds` | Statements sent to the database, and real time |
+| `takeovers`, `resets` | How often a dead worker was replaced, and how often a half-written step was written anew |
+| `faults` | How often each kind of failure happened, by its name |
+| `violations` | How often a rule was broken |
+| `rules` | For each rule: `rule`, `checked` (comparisons made), `violations` |
+| `replayed`, `different` | Seeds that were run twice, and those that went differently |
+| `bugs` | For each deliberate bug: `bug`, `rule`, `found`, `seeds` (how many it took) |
+| `examples` | The first 20 violations: `seed`, `rule`, `what` |
+| `problems` | Why the run proves nothing; empty when it counts |
+| `notes` | What the run cannot show |
+
+# What it cannot show
+
+* PGlite has one connection. Statements are interleaved in many orders but never run at the same moment.
+* The engine has no tool yet that saves a [memory](/data/memory.md). The simulator adds the memory to the engine's own statement that finishes a step; the real tool will need its own test.
+* The engine cannot yet pause a run for the browser. The simulator puts the run into `waiting`, and the engine has to take it back.
+* The API routes and the page are not part of it. The browser here is a model of them.
+* A worker that was replaced can still finish the tool call it is in the middle of. Its result is thrown away; tools that only read allow that.

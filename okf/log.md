@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added the [crash simulator](/engine/simulator.md) (`sim/`, `npm run sim`, `npm run sim:replay`), which runs the engine through random failures decided by a seed, checks six rules, and has to find ten deliberate bugs.
 * **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
 * **Update**: `src/lib/db/sql.ts` opens new connections as soon as the server closed the old ones. Prisma went on using them for 15 seconds (measured).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.

@@ -228,10 +228,12 @@ npm run lint
 - npm run build: generate Prisma client and build app (do not run while `npm run dev` is running; it overwrites the dev server's files)
 - npm run build:check: the same build into .next-check, safe while the dev server runs
 - npm run start: start production server
-- npm run lint: run ESLint over src and tests
+- npm run lint: run ESLint over src, tests and sim
 - npm run typecheck: run the TypeScript compiler without emitting
 - npm test: unit, api and integration tests (offline, no API key needed)
 - npm run test:db: database tests; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
+- npm run sim -- --seeds 10000 --jobs 3: crash simulator, random failures decided by a seed (offline, no API key needed)
+- npm run sim:replay -- 42: one seed of it, with everything that happened
 - npm run test:live: opt-in tests against the real Gemini API (uses a little free-tier quota)
 - npm run okf:check: validate the okf/ knowledge bundle
 - npm run check: lint, typecheck, tests and okf check in one go

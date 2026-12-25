@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:50Z }
 ---
 
 ```
@@ -37,6 +37,7 @@ tests/
   db/                  Against a real Postgres on this machine (`npm run test:db`)
   live/                Opt-in, hits the real Gemini API
   helpers/             Shared stubs and fakes
+sim/                   The crash simulator (`npm run sim`)
 scripts/               Dev tooling (okf-check.mjs)
 prisma/                Schema, migrations and roles.sql (the app's database role)
 okf/                   This knowledge bundle

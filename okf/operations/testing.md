@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:50Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -17,6 +17,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
 | `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, and an upgrade of a database that has rows | PGlite, a Postgres that runs inside the test process |
 | `tests/unit/engine/` | The [run store](/engine/store.md), the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [transcript](/engine/transcript.md), and a reply broken at every database call | PGlite, a clock the test sets, a scripted model |
+| `tests/unit/sim/` | The [crash simulator](/engine/simulator.md): its rules on made-up evidence, 200 seeds of the real engine, and that it finds deliberate bugs | PGlite, a simulated clock, network, model and browser |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
@@ -28,8 +29,9 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 | Command | Runs |
 |---------|------|
-| `npm test` | unit, api and integration (offline, about a second) |
+| `npm test` | unit, api and integration (offline, under a minute; the simulator takes most of it) |
 | `npm run test:db` | the database tests, one file at a time; needs `TEST_DATABASE_URL` on `localhost` or `127.0.0.1` and a user that may create databases |
+| `npm run sim` | the [crash simulator](/engine/simulator.md) over many seeds, for example `-- --seeds 10000 --jobs 3` |
 | `npm run test:live` | the live tests; they skip themselves without `BOT_API` and read `.env` if present |
 | `npm run check` | lint, typecheck, `npm test` and `npm run okf:check` |
 

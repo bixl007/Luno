@@ -9,13 +9,15 @@
     "start": "next start",
     "postinstall": "prisma generate",
     "prepare": "husky || true",
-    "lint": "next lint --dir src --dir tests",
+    "lint": "next lint --dir src --dir tests --dir sim",
     "typecheck": "tsc --noEmit",
     "test": "tsx --import ./tests/setup.ts --disable-warning=ExperimentalWarning --test --experimental-test-module-mocks tests/unit/*/*.test.ts tests/api/*.test.ts tests/integration/*.test.ts",
     "test:db": "tsx --import ./tests/setup.ts --test --test-concurrency=1 tests/db/*.test.ts",
     "test:live": "tsx --env-file-if-exists=.env --test tests/live/*.test.ts",
     "okf:check": "node scripts/okf-check.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run okf:check"
+    "check": "npm run lint && npm run typecheck && npm test && npm run okf:check",
+    "sim": "tsx sim/cli.ts",
+    "sim:replay": "tsx sim/cli.ts replay"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.22.0",
