@@ -20,9 +20,9 @@ src/
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
     ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
-    db/                prisma.ts (client singleton), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
+    db/                prisma.ts (client singleton), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
     engine/            Replies as runs: types, transcript, store. Imports nothing from the other folders
-    http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper and body reader for API routes)
+    http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper, body and id readers for API routes)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
     cutText.ts         Cuts text to a length without splitting an emoji (pure, shared)
     errorSummary.ts    What log lines say about an error: name, code, status (pure, shared)
@@ -38,7 +38,7 @@ tests/
   live/                Opt-in, hits the real Gemini API
   helpers/             Shared stubs and fakes
 scripts/               Dev tooling (okf-check.mjs)
-prisma/                Schema and migrations
+prisma/                Schema, migrations and roles.sql (the app's database role)
 okf/                   This knowledge bundle
 ```
 
