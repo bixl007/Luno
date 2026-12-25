@@ -140,27 +140,39 @@ DATABASE_URL="$OWNER_URL" npx prisma migrate status
 
 The first ends with `All migrations have been successfully applied.` (or `No pending migrations to apply.` if you repeat it), the second with `Database schema is up to date!`.
 
-If the first ends with `P3018` or `P3009`, or it was interrupted, or the connection was lost, the database has kept either all of the migration or nothing of it. Wait a minute, then ask which:
+**If it did not end like that**, because it showed an error, was interrupted or lost the connection: wait a minute and run the first command again. Often it now ends well. If it shows `P3009` or `P3018`, it names one migration, after `The` or after `Migration name:`. The database has kept either all of that migration or nothing of it, and one of its tables shows which:
 
-```bash
-npx prisma migrate diff --from-url "$OWNER_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
-```
+| Migration it names | Table |
+|--------------------|-------|
+| `20261225120000_add_runs` | `Run` |
+| `20261225180000_add_lab_runs` | `LabRun` |
+| `20261225200000_add_send_keys` | `SendKey` |
 
-* It answers `No difference detected.`: all of it was kept. Tell Prisma, then go on with `migrate status` above:
+1. Ask for the table of the migration that was named. This is the line for `Run`; for another one, change only that word:
 
-  ```bash
-  DATABASE_URL="$OWNER_URL" npx prisma migrate resolve --applied 20261225120000_add_runs
-  ```
+   ```bash
+   npx prisma db execute --url "$OWNER_URL" --stdin <<< 'SELECT 1 FROM "Run" LIMIT 1;'
+   ```
 
-* It lists differences (`Added tables` and so on): nothing was kept. Tell Prisma, wait for a quieter moment, and start this step again:
+2. Tell Prisma, with the name of the migration that was named at the end of the line:
 
-  ```bash
-  DATABASE_URL="$OWNER_URL" npx prisma migrate resolve --rolled-back 20261225120000_add_runs
-  ```
+   * `Script executed successfully.`: it was kept.
 
-* It answers with an error instead: it could not reach the database. Try it again.
+     ```bash
+     DATABASE_URL="$OWNER_URL" npx prisma migrate resolve --applied 20261225120000_add_runs
+     ```
 
-If `resolve` says that the migration is not in a failed state (`P3008` or `P3012`), there is nothing to repair: start this step again.
+   * `P1014`, the table `does not exist`: nothing was kept. Wait for a quieter moment first.
+
+     ```bash
+     DATABASE_URL="$OWNER_URL" npx prisma migrate resolve --rolled-back 20261225120000_add_runs
+     ```
+
+   * Any other error: the database could not be reached. Ask again.
+
+3. Start step 2 again from its first command. If it names a migration again, the same one or the next, repeat this: an interrupted command can still finish in the database after you asked.
+
+Do not look for the name in `migrate status`: while other migrations are still to come it lists only those and does not say that one has failed. If `resolve` answers `P3008` or `P3012`, there is nothing to repair: start step 2 again.
 
 **3. Make the app's database role (laptop)** and give it a password:
 
@@ -171,13 +183,15 @@ npx prisma db execute --url "$OWNER_URL" --stdin <<< "ALTER ROLE luno_app LOGIN 
 echo "$APP_PASSWORD"
 ```
 
-Both `prisma` commands answer `Script executed successfully.` Do not make the role in the Neon console: roles made there get the rights of an administrator.[^neon-roles]
+Both `prisma` commands answer `Script executed successfully.` The role may read and write the rows of every table, those of later migrations included, as long as the same owner applies them. Do not make the role in the Neon console: roles made there get the rights of an administrator.[^neon-roles]
 
 **4. Settings of the new version (Vercel).** Change these in the project's settings and do **not** redeploy: a deployment keeps the values it was made with,[^vercel-variables] so the running version stays as it is and the deployment of step 7 is the first with the new ones. That also keeps the way back open: on the Hobby plan Vercel can only return to the deployment just before the current one.[^vercel-rollback]
 
 * **Environment Variables**, for **Production** only:
   * `DATABASE_URL`: the **pooled** address of the live database, with the user `luno_app` and the password from step 3 instead of the owner's.
   * `GROQ_API_KEY`: a free key from https://console.groq.com/keys. Private chats use Groq only, so without it they cannot answer.
+  * `TAVILY_API_KEY` and `EXA_API_KEY` are optional. Luno searches the web without them, and better with one, above all if the free sources refuse Vercel's servers. According to their own pages Tavily's free plan needs no card, and Exa may ask for one to verify the account.
+  * `LAB_ENABLED` must **never** be set here, not even to try it: it turns the whole site into the public [Crash Lab](/operations/crash-lab.md), which is a Vercel project of its own.
   * The daily limits need nothing: 20 replies and 1 research answer for each person, 6 research answers for everyone, 20 MB of files for each person. `DAILY_REPLIES`, `DAILY_RESEARCH`, `DAILY_RESEARCH_TOTAL` and `FILE_STORAGE_MB` change them.
 * **Settings**, **Functions**, **Function Regions**: the region of the database, because every reply asks the database many times. The Hobby plan runs functions in one region, and new projects start in Washington (`iad1`).[^vercel-regions] The database's region is in the Neon console on the project's overview, and in the host, just before `.aws.neon.tech`:[^neon-regions]
 
@@ -215,11 +229,12 @@ It ends with `Done.` If it ends with `Stopped`, for example because the connecti
 1. **The database.** Sign in and open an old chat. If nothing loads and the logs show `PrismaClientInitializationError`, the site cannot reach the database: a wrong address or password, or Neon's certificate was not accepted. The new version checks that certificate strictly, and this has never been tried from Vercel. Go back, then look for the cause.
 2. **The first reply.** Send a message in the old chat and in a new one. Both have to be answered.
 3. **A refresh during a reply.** Ask for something long and reload the page while it is being written. The question has to be there and the answer has to go on to its end.
-4. **An old answer that had sources** still shows them.
+4. **A closed tab.** Send another long question and close the tab at once. Open the chat again after two minutes: the finished answer has to be there.
+5. **An old answer that had sources** still shows them.
 
 If something is wrong that you cannot explain, [go back](#going-back).
 
-**9. Second move (laptop)**, right after the check. Messages that the earlier version saved after step 6 only get their place now, and until then the AI does not see what was said before them:
+**9. Second move (laptop)**, right after the check. Messages that the earlier version saved after step 6 only get their place now, and until then the AI does not see what was said before them. Retry and Edit also work in an old chat only once its messages were moved:
 
 ```bash
 DATABASE_URL="$OWNER_URL" npm run move-messages -- --yes
@@ -231,7 +246,7 @@ Run it once more, and again the next day, for browser windows that were still op
 
 # Going back
 
-The migrations stay. The earlier version works with them, and removing them would delete what the new version saved.
+The migrations stay, all three of them. The earlier version works with them: they add tables and columns it does not know and does not need. Removing them would delete what the new version saved.
 
 1. **Laptop: delete the Private chats.** The earlier version does not know them: it would list them like any other chat, keep them for ever and send them to any AI provider. This cannot be undone.
 
@@ -297,7 +312,12 @@ Measured on a laptop with the database on the same machine, 200,000 messages in 
 
 # What was rehearsed
 
-On 2026-12-25, on a local Postgres 18 filled as the earlier version fills it: step 2, with a migration that the server cancelled and with one that was interrupted, and the recovery of both; steps 3, 5, 6 and 9; steps 1 and 2 of going back; and going forward again, with messages saved by the earlier version's database client in between.
+On 2026-12-25, on a local Postgres 18:
+
+* Step 2 and its repair, with the first and with the last migration: cancelled by the server (nothing kept), and interrupted while it waited (all of it kept, but recorded as failed). Also asking for the table too early, while the interrupted command was still waiting in the database. The migration in the middle was not made to fail; it follows the same rule.
+* Step 3 after all migrations and before the last one: the role gets the rows of the new tables both times.
+* Steps 5, 6 and 9, steps 1 and 2 of going back, and going forward again, with messages saved by the earlier version's database client in between. This was before the last two migrations, which do not touch chats or messages.
+* The earlier version's database client on the database with all migrations: it makes, reads and deletes chats and an account.
 
 **Not rehearsed:** making a backup and using one, step A included, because `pg_dump` is not on the computer this was written on; and everything done in Neon, Vercel and GitHub. What this page says about those comes from their documentation, read on 2026-12-25. The move was not measured against Neon.
 

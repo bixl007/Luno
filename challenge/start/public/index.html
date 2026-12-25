@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Small chatbot</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 0 auto; padding: 1rem; }
+      .message { white-space: pre-wrap; padding: 0.5rem 0.75rem; border-radius: 0.5rem; margin: 0.5rem 0; }
+      .user { background: #e6eefc; }
+      .assistant { background: #f2f2f2; }
+      #error { color: #a40000; }
+      form { display: flex; gap: 0.5rem; }
+      input { flex: 1; font: inherit; padding: 0.5rem; }
+      button { font: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Small chatbot</h1>
+    <main id="messages" aria-live="polite"></main>
+    <p id="error" role="alert"></p>
+    <form id="form">
+      <input id="input" aria-label="Your message" placeholder="Ask something" autocomplete="off" required />
+      <button id="send">Send</button>
+      <button id="new" type="button">New chat</button>
+    </form>
+    <script type="module">
+      import { ChatClient } from "./chat.js";
+
+      const $ = (id) => document.getElementById(id);
+      const chat = new ChatClient({ onChange: show });
+
+      function show() {
+        $("messages").replaceChildren(
+          ...chat.messages.map(({ role, content }) => {
+            const element = document.createElement("div");
+            element.className = `message ${role}`;
+            element.textContent = content;
+            return element;
+          }),
+        );
+        $("error").textContent = chat.error ?? "";
+        $("send").disabled = $("new").disabled = chat.busy;
+      }
+
+      async function newChat() {
+        location.hash = await chat.newChat();
+      }
+
+      $("new").onclick = newChat;
+      $("form").onsubmit = (event) => {
+        event.preventDefault();
+        if (chat.busy) return;
+        chat.send($("input").value);
+        $("input").value = "";
+      };
+
+      // The chat id is in the address, so that loading the page again shows the same chat.
+      const saved = Number(location.hash.slice(1));
+      await (saved ? chat.open(saved).catch(newChat) : newChat());
+    </script>
+  </body>
+</html>
