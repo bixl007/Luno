@@ -28,14 +28,29 @@ export function createFakeDb() {
     $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
     user: {
       findUnique: async ({ where }: Row) => users.get(where.id) ?? null,
+      findUniqueOrThrow: async ({ where }: Row) => {
+        if (!users.has(where.id)) throw Object.assign(new Error("Not found"), { name: "PrismaClientKnownRequestError", code: "P2025" });
+        return users.get(where.id)!;
+      },
       create: async ({ data }: Row) => {
         const row = { createdAt: now(), ...data };
         users.set(data.id, row);
         return row;
       },
+      /** As with `skipDuplicates`: a row whose id or email is taken is left out. */
+      createMany: async ({ data }: Row) => {
+        for (const row of data) {
+          if (![...users.values()].some((user) => user.id === row.id || user.email === row.email)) users.set(row.id, { createdAt: now(), ...row });
+        }
+      },
       upsert: async ({ where, update, create }: Row) => {
         const existing = users.get(where.id);
         const row = existing ? { ...existing, ...update } : { createdAt: now(), ...create };
+        users.set(where.id, row);
+        return row;
+      },
+      update: async ({ where, data }: Row) => {
+        const row = { ...users.get(where.id)!, ...data };
         users.set(where.id, row);
         return row;
       },

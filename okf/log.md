@@ -1,8 +1,10 @@
 # Luno Update Log
 
 ## 2026-12-25
-
 * **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
+* **Update**: Generated titles, provisional titles and long file names are cut without splitting an emoji (`src/lib/cutText.ts`). See [chat titles](/ai/chat-title.md).
+* **Update**: User rows are found or created through one helper, `ensureUser`, which asks Clerk before creating one. See [authentication](/auth.md).
+* **Update**: Every API route is wrapped in `route()` (`src/lib/http/route.ts`), which logs and answers failures the same way everywhere. See [API](/api/index.md).
 * **Creation**: Added browser headers in `next.config.ts`, with a report-only Content-Security-Policy. See [authentication](/auth.md).
 * **Update**: Gemini requests send the API key in the `x-goog-api-key` header. See [chat model](/ai/chat-model.md).
 * **Update**: Result pages are opened through one shared fetch helper, `src/lib/ai/openPage.ts`. See [web search](/ai/web-search.md).

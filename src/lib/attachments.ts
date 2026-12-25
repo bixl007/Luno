@@ -1,5 +1,7 @@
 // Files sent with a message. Pure rules shared by the composer (which prepares files) and the API (which checks them).
 
+import { cutText } from "@/lib/cutText";
+
 export const MAX_ATTACHMENTS = 4;
 /** Total size of all files before base64 (which adds a third). Keeps the request under common 4.5 MB platform limits. */
 export const MAX_TOTAL_BYTES = 3_000_000;
@@ -53,7 +55,7 @@ export function parseAttachments(input: unknown): { attachments: Attachment[] } 
     if (!BASE64.test(data)) return { error: `${name} could not be read.` };
     total += bytesOf(data);
     if (total > MAX_TOTAL_BYTES) return { error: "Those files are too large. Keep them under 3 MB in total." };
-    attachments.push({ name: name.trim().slice(0, 120), mimeType, data });
+    attachments.push({ name: cutText(name.trim(), 120), mimeType, data });
   }
   return { attachments };
 }

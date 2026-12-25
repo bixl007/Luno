@@ -34,6 +34,13 @@ test("fallbackTitle keeps short messages and trims long ones at a word", () => {
   assert.equal(fallbackTitle("Line one\n\nLine two"), "Line one Line two");
 });
 
+test("titles are never cut in the middle of an emoji", () => {
+  for (const pad of [28, 29, 30]) assert.ok(fallbackTitle(`${"a".repeat(pad)}😀 tail of the message`).isWellFormed(), `fallback ${pad}`);
+  for (const pad of [58, 59, 60]) assert.ok(cleanTitle(`${"a".repeat(pad)}😀😀`).isWellFormed(), `clean ${pad}`);
+  assert.equal(fallbackTitle(`${"a".repeat(29)}😀 tail`), `${"a".repeat(29)}…`);
+  assert.equal(fallbackTitle(`${"a".repeat(28)}😀 tail`), `${"a".repeat(28)}😀…`);
+});
+
 test("generateChatTitle returns the cleaned model title", async () => {
   const api = stubGemini({ title: '"Trip Planning Ideas."' });
 
