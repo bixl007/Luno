@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:40:57Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -16,7 +16,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 |--------|--------|------|
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
 | `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, an upgrade of a database that has rows, and [moving old messages](/operations/go-live.md) | PGlite, a Postgres that runs inside the test process |
-| `tests/unit/engine/` | The [run store](/engine/store.md) and the [transcript](/engine/transcript.md), with a clock the test sets | PGlite |
+| `tests/unit/engine/` | The [run store](/engine/store.md), the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [transcript](/engine/transcript.md), and a reply broken at every database call | PGlite, a clock the test sets, a scripted model |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
@@ -44,6 +44,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 * `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies, and `openEndedServer(...)`, a real local server for showing that cancelling closes a connection.
 * `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
 * `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
+* `world.ts`: `createWorld()` gives the engine and PGlite one clock that jumps to the next sleeper when nothing else goes on; `faulty()` breaks one worker's database at a chosen call; `scripted()` and `slowTool()` are a model and a tool.
 * `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
 * `engine.ts`: `send()` and `accepted()` make sends and runs, `everything()` reads all rows, to show that a refused write changed nothing.
 * `testDatabase.ts`: `localDatabaseUrl()` refuses any `TEST_DATABASE_URL` that is not on this machine; `withMigratedDatabase(run)` creates a uniquely named database, applies the migrations, passes its URL to `run` and drops it.

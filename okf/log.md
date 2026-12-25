@@ -2,6 +2,8 @@
 
 ## 2026-12-25
 * **Creation**: Added `npm run move-messages` (`scripts/move-old-messages.ts`), which gives messages from before runs their `parentId` and moves their source lists into `sources`, `prisma/sources-into-text.sql`, which puts the lists back, and the steps for [going live and going back](/operations/go-live.md).
+* **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
+* **Update**: When the server closed its connections, `src/lib/db/sql.ts` replaces the Prisma client for the whole process and does not wait for the old one. Prisma went on using closed connections for 15 seconds (measured).
 * **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
 * **Creation**: Added the models, history and tools that [runs](/data/run.md) will use, see [models in a run](/ai/run-model.md). No route uses them yet.
 * **Update**: Model calls and searches can be cancelled, a model stream that falls silent is given up, and a stream that ends without a finish reason can be refused. See [failover](/ai/failover.md) and [web search](/ai/web-search.md).

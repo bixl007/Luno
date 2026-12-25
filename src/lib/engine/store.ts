@@ -7,18 +7,22 @@ import type { Db, ModelOutput, RunEvent, RunEventBody, RunInput, RunRow, RunStat
 export type Position = { runId: string; epoch: number; seq: number };
 /** What a worker can add to the log. Only `finishRun` writes the `end`, so nothing can follow it. */
 export type Progress = Exclude<RunEventBody, { type: "end" }>;
+/** A write that changes more than the log needs an event of its own: its number shows whether the write was saved. */
+type WithEvent = [...Progress[], Progress];
 export type Written = { seq: number; stopRequested: boolean };
 
 const LEASE = `engine_now() + interval '8 seconds'`;
 const RUN = `id, "chatId", "userId", "questionId", status, epoch, takeovers, seq, "stopRequested", input`;
 const CLAIMABLE = `(status = 'queued' OR (status IN ('running', 'waiting') AND "leaseUntil" < engine_now()) OR (status = 'waiting' AND "stopRequested"))`;
 
-/**
- * JSON that Postgres accepts: it refuses the null character and halves of surrogate pairs. JSON.stringify writes both
- * as escapes, and only those; `\\` is matched so that an escaped backslash before "u0000" is not taken for one.
- */
+/** Without what Postgres refuses to store: null characters and halves of surrogate pairs. */
+const clean = (text: string) => text.toWellFormed().replaceAll("\0", "");
 const json = (value: unknown) =>
-  JSON.stringify(value).replace(/\\(u0000|ud[89a-f][0-9a-f]{2}|.)/g, (found, code: string) => (code === "u0000" ? "" : code.length > 1 ? "\ufffd" : found));
+  JSON.stringify(value, (_, part) => {
+    if (typeof part === "string") return clean(part);
+    if (!part || typeof part !== "object" || Array.isArray(part)) return part;
+    return Object.fromEntries(Object.entries(part).map(([key, item]) => [clean(key), item]));
+  });
 
 export type Limits = {
   replies: number;
@@ -59,23 +63,31 @@ export type CreateResult =
 // one person never both act on the same view. The loser saves nothing and is tried again. Allowances shared by everyone
 // are not covered by that lock: when one is used up in between, `counted` sets a null, which fails the whole statement.
 const CREATE_RUN = `
-WITH clock AS MATERIALIZED (
+WITH clock AS (
+  -- One time for the whole statement, and the UTC day it falls on.
   SELECT now, (now AT TIME ZONE 'UTC')::timestamp(3) AS utc, (now AT TIME ZONE 'UTC')::date AS day FROM (SELECT engine_now() AS now) c
-), seen AS MATERIALIZED (
+), seen AS (
+  -- The person's row as this statement sees it. xmin changes with every update of it.
   SELECT xmin::text AS version, preferences FROM "User" WHERE id = $2::text
-), existing AS MATERIALIZED (
+), existing AS (
+  -- The run this send already made, if it is a repeat.
   SELECT ${RUN} FROM "Run" WHERE "userId" = $2::text AND "clientKey" = $3::text
-), target AS MATERIALIZED (
+), target AS (
+  -- The chat to add to, if it is this person's and, when private, not past its day.
   SELECT c.id FROM "Chat" c, clock WHERE c.id = $4::int AND c."userId" = $2::text AND NOT (c."isPrivate" AND c."updatedAt" <= clock.utc - interval '24 hours')
-), active AS MATERIALIZED (
+), active AS (
+  -- A reply that is still being made in that chat.
   SELECT r.id FROM "Run" r, target WHERE r."chatId" = target.id AND r.status IN ('queued', 'running', 'waiting')
-), files AS MATERIALIZED (
+), files AS (
+  -- The files, as bytes.
   SELECT f->>'id' AS id, f->>'name' AS name, f->>'mimeType' AS "mimeType", decode(f->>'data', 'base64') AS data
   FROM jsonb_array_elements($5::jsonb->'files') f
-), allowance AS MATERIALIZED (
+), allowance AS (
+  -- What the send uses up, in a fixed order, with what was used today.
   SELECT a.ord, a.item->>'which' AS which, a.item->>'key' AS key, a.item->>'userId' AS "userId", (a.item->>'limit')::int AS "limit", COALESCE(u.count, 0) AS used
-  FROM clock, jsonb_array_elements($6::jsonb) WITH ORDINALITY AS a(item, ord) LEFT JOIN "Usage" u ON u.key = a.item->>'key' AND u.day = (SELECT day FROM clock)
-), verdict AS MATERIALIZED (
+  FROM jsonb_array_elements($6::jsonb) WITH ORDINALITY AS a(item, ord) LEFT JOIN "Usage" u ON u.key = a.item->>'key' AND u.day = (SELECT day FROM clock)
+), verdict AS (
+  -- The first rule that refuses the send, or that it can be created.
   SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM seen) THEN 'noUser'
     WHEN EXISTS (SELECT 1 FROM existing) THEN 'existing'
@@ -86,38 +98,48 @@ WITH clock AS MATERIALIZED (
     ELSE 'created'
   END AS kind
 ), person AS (
+  -- Locks the row, and only the version that was seen. No row here means that nothing below happens.
   UPDATE "User" SET "createdAt" = "createdAt"
   WHERE id = $2::text AND xmin::text = (SELECT version FROM seen) AND (SELECT kind FROM verdict) = 'created'
   RETURNING id
 ), chat AS MATERIALIZED (
-  -- Chats from before branches have no leaf until their next message.
+  -- Locks the chat, after the person, as deletes do. Chats from before branches have no leaf until their next message.
   SELECT c.id, COALESCE(c."leafId", (SELECT max(id) FROM "Message" WHERE "chatId" = c.id)) AS "leafId", c."isPrivate" FROM person, "Chat" c WHERE c.id = $4::int AND c."userId" = person.id FOR UPDATE OF c
 ), ids AS MATERIALIZED (
+  -- Ids for the new rows, which point to each other. Everything below is inserted from here.
   SELECT COALESCE(chat.id, nextval(pg_get_serial_sequence('"Chat"', 'id'))::int) AS chat, nextval(pg_get_serial_sequence('"Message"', 'id'))::int AS question,
     chat."leafId" AS parent, COALESCE(chat."isPrivate", ($5::jsonb->>'isPrivate')::boolean) AS private
   FROM person LEFT JOIN chat ON true WHERE $4::int IS NULL OR chat.id IS NOT NULL
 ), created AS (
+  -- The run. Until its lease ends it is left to the worker that is about to take it.
   INSERT INTO "Run" (id, "chatId", "userId", "questionId", "clientKey", input, "createdAt", "leaseUntil")
   SELECT $1::text, ids.chat, $2::text, ids.question, $3::text,
     $5::jsonb->'input' || jsonb_build_object('preferences', seen.preferences, 'isPrivate', ids.private), clock.now, clock.now + interval '8 seconds'
   FROM ids, seen, clock
   RETURNING ${RUN}
 ), assistant AS (
-  INSERT INTO "User" (id, email, username) SELECT 'luno-ai', 'luno-ai@local', 'Luno' FROM ids ON CONFLICT DO NOTHING
+  -- The author of all answers.
+  -- Without a username: a person may already have the one it would get, and then no answer could be saved.
+  INSERT INTO "User" (id, email) SELECT 'luno-ai', 'luno-ai@local' FROM ids ON CONFLICT DO NOTHING
 ), added AS (
+  -- The chat, if it is new.
   INSERT INTO "Chat" (id, "userId", title, "isPrivate", "leafId", "createdAt", "updatedAt")
   SELECT ids.chat, $2::text, $5::jsonb->>'title', ids.private, ids.question, clock.utc, clock.utc FROM ids, clock WHERE $4::int IS NULL
 ), moved AS (
-  UPDATE "Chat" c SET "leafId" = ids.question, "updatedAt" = clock.utc FROM ids, clock WHERE c.id = ids.chat AND $4::int IS NOT NULL
+  -- Or the chat there is, whose branch now ends at the question.
+  UPDATE "Chat" c SET "leafId" = ids.question, "updatedAt" = clock.utc FROM ids, clock WHERE c.id = ids.chat
 ), question AS (
+  -- The question.
   INSERT INTO "Message" (id, content, "chatId", "userId", role, "parentId", attachments, "createdAt")
   SELECT ids.question, $5::jsonb->>'content', ids.chat, $2::text, 'user', ids.parent,
     (SELECT jsonb_agg(jsonb_build_object('name', f->>'name', 'mimeType', f->>'mimeType') ORDER BY ord) FROM jsonb_array_elements($5::jsonb->'files') WITH ORDINALITY AS e(f, ord)), clock.utc
   FROM ids, clock
 ), stored AS (
+  -- Its files.
   INSERT INTO "File" (id, "userId", "chatId", name, "mimeType", size, data)
   SELECT f.id, $2::text, ids.chat, f.name, f."mimeType", octet_length(f.data), f.data FROM files f, ids
 ), counted AS (
+  -- What was used up. A null where a limit is passed fails the whole statement.
   INSERT INTO "Usage" (day, key, "userId", count) SELECT clock.day, a.key, a."userId", 1 FROM allowance a, clock, created ORDER BY a.ord
   ON CONFLICT (day, key) DO UPDATE SET count = CASE WHEN "Usage".count < (SELECT "limit" FROM allowance WHERE key = excluded.key) THEN "Usage".count + 1 END
 )
@@ -126,7 +148,7 @@ SELECT kind,
   (SELECT which FROM allowance WHERE used >= "limit" ORDER BY ord LIMIT 1) AS which,
   (SELECT GREATEST("limit" - used - CASE kind WHEN 'created' THEN 1 ELSE 0 END, 0) FROM allowance WHERE which = 'replies') AS remaining,
   to_jsonb(run) AS run,
-  CASE kind WHEN 'existing' THEN (SELECT title FROM "Chat" WHERE id = run."chatId") ELSE COALESCE((SELECT c.title FROM "Chat" c, target WHERE c.id = target.id), $5::jsonb->>'title') END AS title
+  COALESCE((SELECT title FROM "Chat" WHERE id = COALESCE(run."chatId", $4::int)), $5::jsonb->>'title') AS title
 FROM verdict LEFT JOIN (SELECT * FROM created UNION ALL SELECT * FROM existing) run ON true`;
 
 type CreateRow = { kind: CreateResult["kind"]; active: string; which: "replies" | "research" | "researchForEveryone"; remaining: number; run: RunRow | null; title: string | null };
@@ -146,8 +168,8 @@ export async function createRun(db: Db, send: Send): Promise<CreateResult> {
   const params = [runId, userId, clientKey, chatId ?? null, body, json(allowances), limits.storageBytes];
 
   let failures = 0;
-  // A round without a result means that another send of this person was saved in the meantime, so rounds do not go on
-  // for ever; the bound is a safety net. A failed statement may still have been saved: the next round finds it by its key.
+  // A round without a result means that the person's row or the chat was changed in the meantime: by another send, new
+  // settings or a deletion. The bound is a safety net against rounds without end. A failed statement may still have been saved: the next round finds it by its key.
   for (let round = 0; round < 50; round++) {
     let row: CreateRow;
     try {
@@ -180,7 +202,7 @@ export async function claim(db: Db, runId: string): Promise<RunRow | null> {
  * Null when nothing was written: another worker has the run, it ended, or this batch was already saved. A worker that
  * does not know which reads the run with `loadRun`.
  */
-async function write(db: Db, at: Position, events: Progress[], step?: { index: number; when: string; also: string; params: unknown[] }): Promise<Written | null> {
+async function write(db: Db, at: Position, events: Progress[], step?: { when: string; also: string; params: unknown[] }): Promise<Written | null> {
   const [written] = await db.query<Written>(
     `WITH mine AS (
        UPDATE "Run" SET seq = seq + jsonb_array_length($4::jsonb), "leaseUntil" = ${LEASE}
@@ -191,7 +213,7 @@ async function write(db: Db, at: Position, events: Progress[], step?: { index: n
        SELECT mine.id, $3::int + e.ord::int, mine.epoch, e.item->>'type', e.item->'data' FROM mine, jsonb_array_elements($4::jsonb) WITH ORDINALITY AS e(item, ord)
      )
      SELECT seq, "stopRequested" FROM mine`,
-    [at.runId, at.epoch, at.seq, json(events), ...(step ? [step.index, ...step.params] : [])],
+    [at.runId, at.epoch, at.seq, json(events), ...(step?.params ?? [])],
   );
   return written ?? null;
 }
@@ -200,22 +222,20 @@ async function write(db: Db, at: Position, events: Progress[], step?: { index: n
 export const append = (db: Db, at: Position, events: Progress[]) => write(db, at, events);
 
 /** Starts a step, or starts one again that an earlier worker did not finish. A finished step is refused. */
-export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: Progress[]) =>
+export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: WithEvent) =>
   write(db, at, events, {
-    index: step.index,
     when: `NOT EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND output IS NOT NULL)`,
     also: `INSERT INTO "RunStep" ("runId", index, kind, name, input, epoch) SELECT id, $5::int, $6::text, $7::text, $8::jsonb, epoch FROM mine
        ON CONFLICT ("runId", index) DO UPDATE SET kind = excluded.kind, name = excluded.name, input = excluded.input, epoch = excluded.epoch, "startedAt" = excluded."startedAt"`,
-    params: [step.kind, step.name, json(step.input ?? null)],
+    params: [step.index, step.kind, step.name, json(step.input ?? null)],
   });
 
 /** Saves a step's result together with its last events. Only the worker that started the step can finish it, once. */
-export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: Progress[]) =>
+export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: WithEvent) =>
   write(db, at, events, {
-    index: step.index,
     when: `EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND epoch = $2::int AND output IS NULL)`,
     also: `UPDATE "RunStep" s SET output = $6::jsonb, "finishedAt" = engine_now() FROM mine WHERE s."runId" = mine.id AND s.index = $5::int`,
-    params: [json(step.output)],
+    params: [step.index, json(step.output)],
   });
 
 /**
@@ -305,6 +325,7 @@ export async function readEvents(db: Db, runId: string, after: number): Promise<
 /** The run that has gone longest without a worker, if there is one. */
 export async function findAbandoned(db: Db): Promise<string | null> {
   const [run] = await db.query<{ id: string }>(
+    // The clock is read in a subselect, or Postgres would not use the index on "leaseUntil".
     `SELECT id FROM "Run" WHERE status IN ('queued', 'running', 'waiting') AND "leaseUntil" < (SELECT engine_now()) ORDER BY "leaseUntil" LIMIT 1`,
   );
   return run?.id ?? null;
