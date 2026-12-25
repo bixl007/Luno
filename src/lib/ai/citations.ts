@@ -1,6 +1,7 @@
 // Numbered sources, the citations of them in an answer, and the check of those citations. Pure: no clock, network or
 // database, so the engine, the screen and the tests can all use it.
-import type { Source, StepRow, ToolOutput } from "@/lib/engine/types";
+import type { SavedSource, Source, StepRow, ToolOutput } from "@/lib/engine/types";
+import { cutText } from "@/lib/cutText";
 import { figuresIn, lookFor, readPage, type Figure, type Page, type Presence } from "./figures";
 import { pageKey, type SearchHit } from "./search/hit";
 
@@ -8,8 +9,7 @@ import { pageKey, type SearchHit } from "./search/hit";
 export type NumberedSource = { n: number } & Omit<SearchHit, "kind">;
 
 /** One sentence of the answer (`quote`, exactly as written) that takes a number or date from the source. */
-export type Claim = { quote: string; status: "found" | "notFound" };
-export type SavedSource = NumberedSource & { claims: Claim[] };
+export type Claim = SavedSource["claims"][number];
 
 /** `[2]`, `[1, 2]` or `[1-3]` in an answer, from `start` to `end`, and the numbers of the sources it names. */
 export type Citation = { start: number; end: number; ns: number[] };
@@ -30,6 +30,21 @@ export function numberSources(steps: StepRow[]): NumberedSource[] {
     }
   }
   return [...numbered.values()];
+}
+
+/** The answer without its citations. Their numbers belong to that answer's sources, and mean nothing in the next one. */
+export function withoutCitations(text: string, sources: unknown): string {
+  const numbered = (Array.isArray(sources) ? sources : []).filter((source): source is { n: number } => typeof source?.n === "number");
+  return findCitations(text, numbered).reduceRight((rest, { start, end }) => rest.slice(0, start).replace(/ $/, "") + rest.slice(end), text);
+}
+
+const MAX_SAVED_CHARS = 1200;
+
+/** The sources to save with a finished answer: checked, with a piece of the text that was read for those it cites. */
+export function savedSources(steps: StepRow[], text: string, now = new Date()): SavedSource[] {
+  const sources = checkCitations(text, numberSources(steps), now);
+  const cited = new Set(findCitations(text, sources).flatMap(({ ns }) => ns));
+  return sources.map((source) => ({ ...source, excerpt: cited.has(source.n) ? cutText(source.excerpt, MAX_SAVED_CHARS) : "" }));
 }
 
 const blank = (text: string) => " ".repeat(text.length);

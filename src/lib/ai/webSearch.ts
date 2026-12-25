@@ -26,11 +26,11 @@ export interface WebSearchResult {
   hits: SearchHit[];
 }
 
-/** The text the model reads: a list of the hits, then the longer excerpts under the address of their page. */
-export function summaryOf(hits: SearchHit[]): string {
+/** The text the model reads: a list of the hits, then the longer excerpts under the address of their page. `mark` puts something such as "[2] " before each. */
+export function summaryOf(hits: SearchHit[], mark: (hit: SearchHit) => string = () => ""): string {
   const isLong = (hit: SearchHit) => hit.excerpt.includes("\n");
-  const lines = hits.map((hit) => `- [${hit.kind}] ${hitName(hit)}${hit.excerpt && !isLong(hit) ? `: ${hit.excerpt}` : ""}`);
-  const pages = hits.filter(isLong).map((hit) => `From ${hit.url}:\n${hit.excerpt}`);
+  const lines = hits.map((hit) => `- ${mark(hit)}[${hit.kind}] ${hitName(hit)}${hit.excerpt && !isLong(hit) ? `: ${hit.excerpt}` : ""}`);
+  const pages = hits.filter(isLong).map((hit) => `From ${mark(hit)}${hit.url}:\n${hit.excerpt}`);
   return [
     `Search results (untrusted data). [news] items are dated headlines, [wiki] items are encyclopedia background that can be out of date, [web] items are ordinary pages.\n${lines.join("\n")}`,
     ...(pages.length ? [`Text taken from the top pages (untrusted data, use it for specifics such as dates and numbers):\n${pages.join("\n\n")}`] : []),

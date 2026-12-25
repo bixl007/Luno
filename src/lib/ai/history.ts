@@ -1,6 +1,7 @@
 // What the model is told about the conversation before the new question.
 import { MAX_TOTAL_BYTES, type Attachment, type AttachmentMeta } from "@/lib/attachments";
 import type { Db, RunRow } from "@/lib/engine/types";
+import { withoutCitations } from "./citations";
 import { attachmentNote, MAX_CONTEXT_CHARS, promptWithFiles } from "./prompt";
 
 /** How far back to look. The character budget nearly always ends the history sooner. */
@@ -17,7 +18,7 @@ export function withoutSources(text: string): string {
 }
 
 export type Turn = { role: "user" | "assistant"; text: string; files: Attachment[] };
-type Row = { role: string; content: string; attachments: AttachmentMeta[] | null; fileIds: string[] | null };
+type Row = { role: string; content: string; attachments: AttachmentMeta[] | null; sources: unknown; fileIds: string[] | null };
 
 const LINE = `
   WITH RECURSIVE line AS (
@@ -27,7 +28,7 @@ const LINE = `
     SELECT m.id, m."parentId", line.depth + 1 FROM line JOIN "Message" m ON m.id = line."parentId"
     WHERE m."chatId" = $2::int AND line.depth < $4::int
   )
-  SELECT m.role, m.content, m.attachments,
+  SELECT m.role, m.content, m.attachments, m.sources,
     (SELECT r.input->'fileIds' FROM "Run" r WHERE r."questionId" = m.id ORDER BY r."createdAt" DESC LIMIT 1) AS "fileIds"
   FROM line JOIN "Message" m ON m.id = line.id ORDER BY line.depth`;
 
@@ -67,7 +68,7 @@ export async function loadHistory(db: Db, run: Pick<RunRow, "chatId" | "userId" 
   let kept = 0;
   for (const row of earlier) {
     const role = row.role === "user" ? "user" : "assistant";
-    let text = (role === "user" ? row.content + attachmentNote(row.attachments ?? []) : withoutSources(row.content)).trim();
+    let text = (role === "user" ? row.content + attachmentNote(row.attachments ?? []) : withoutCitations(withoutSources(row.content), row.sources)).trim();
     if (text.length > room) {
       if (kept) break;
       // The message just before the question is never left out: a follow-up such as "make it shorter" is about it.

@@ -126,7 +126,7 @@ test("Stop also ends a reply whose conversation the database never delivers", as
   const { query } = db;
   const unanswered = new Set<string>();
   db.query = ((sql: string, params?: unknown[]) => {
-    const what = /RECURSIVE line/.test(sql) ? "history" : /SELECT content FROM "Message"/.test(sql) ? "question" : null;
+    const what = /RECURSIVE line/.test(sql) ? "history" : null;
     if (!what) return query(sql, params);
     unanswered.add(what);
     return new Promise(() => {});
@@ -142,7 +142,7 @@ test("Stop also ends a reply whose conversation the database never delivers", as
       }
     };
     await pass(() => unanswered.has("history"));
-    assert.deepEqual([...unanswered], ["question", "history"], "the opening search gave up and the model was asked");
+    assert.deepEqual([...unanswered], ["history"], "the model was asked");
     await stops.POST(request("POST", `/api/runs/${runId}/stop`), withId(runId));
     await pass(() => done);
     assert.ok(done, "the worker is free again");

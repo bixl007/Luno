@@ -22,11 +22,11 @@ const MAX_SNIPPET_CHARS = 220;
 const PAGE_TIMEOUT_MS = 5000;
 const MAX_PAGES = 2;
 const PAGE_CHARS = 2200;
-const MAX_PAGE_BYTES = 1_500_000;
+export const MAX_PAGE_BYTES = 1_500_000;
 // Pages that are logins, video or social feeds have no readable text, and Wikipedia is already covered by its API.
 const UNREADABLE_HOSTS = /(^|\.)(youtube\.com|youtu\.be|facebook\.com|instagram\.com|x\.com|twitter\.com|tiktok\.com|pinterest\.com|linkedin\.com|wikipedia\.org|news\.google\.com)$/;
 
-const BROWSER_HEADERS = {
+export const BROWSER_HEADERS = {
   "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
   "Accept-Language": "en-US,en;q=0.9",
 };
@@ -113,31 +113,45 @@ export function ddgHits(html: string): RawHit[] {
 
 const DATE_WORDS = /\b(20\d\d|\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{1,2}:\d{2})/i;
 
-/**
- * The lines of a web page that are most likely to answer the query, in page order: headings, paragraphs, list items and
- * table rows (cells joined by " | "), scored by words shared with the query plus a point for a date or time and one for a
- * table row. Menus, scripts and footers are dropped first. Returns "" if the page has no text.
- */
-export function excerptOf(html: string, query: string, budget = PAGE_CHARS): string {
+type Line = { text: string; row: boolean };
+
+/** The readable lines of a web page, in order: headings, paragraphs, list items and table rows (cells joined by " | "). Menus, scripts and footers are dropped. */
+function linesOf(html: string): Line[] {
   const $ = cheerio.load(html);
   $("script,style,noscript,nav,footer,header,aside,form,iframe,svg,[role=navigation],[aria-hidden=true]").remove();
   const root = $("main").length ? $("main").first() : $("article").length ? $("article").first() : $("body");
-  const words = (query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !FILLER.has(w));
-
-  const lines: { text: string; score: number }[] = [];
+  const lines: Line[] = [];
   const seen = new Set<string>();
   root.find("h1,h2,h3,h4,p,li,tr").each((_, element) => {
     const row = $(element).is("tr");
     // A list item or paragraph that holds a table or list is skipped: its own rows and items are read instead.
     if (!row && $(element).find("tr,li,p").length) return;
-    const text = cutText(
-      clean(row ? $(element).find("th,td").map((__, cell) => clean($(cell).text())).get().filter(Boolean).join(" | ") : $(element).text()),
-      400
-    );
+    const text = clean(row ? $(element).find("th,td").map((__, cell) => clean($(cell).text())).get().filter(Boolean).join(" | ") : $(element).text());
     if (text.length < 3 || seen.has(text)) return;
     seen.add(text);
+    lines.push({ text, row });
+  });
+  return lines;
+}
+
+/** A page's title and its text from the top, up to `budget` characters. */
+export function pageText(html: string, budget: number): { title: string; text: string } {
+  const $ = cheerio.load(html);
+  const text = linesOf(html).map((line) => line.text).join("\n") || clean($("body").text());
+  return { title: clean($("title").first().text()), text: cutText(text, budget) };
+}
+
+/**
+ * The lines of a web page that are most likely to answer the query, in page order, scored by words shared with the query plus a point for a date or time and one for a
+ * table row. Returns "" if the page has no text.
+ */
+export function excerptOf(html: string, query: string, budget = PAGE_CHARS): string {
+  const words = (query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !FILLER.has(w));
+
+  const lines = linesOf(html).map(({ text: whole, row }) => {
+    const text = cutText(whole, 400);
     const lower = text.toLowerCase();
-    lines.push({ text, score: words.filter((w) => lower.includes(w)).length * 2 + (DATE_WORDS.test(text) ? 1 : 0) + (row ? 1 : 0) });
+    return { text, score: words.filter((w) => lower.includes(w)).length * 2 + (DATE_WORDS.test(text) ? 1 : 0) + (row ? 1 : 0) };
   });
 
   const picked = new Set<number>();

@@ -5,10 +5,12 @@ description: A rule-based check that searches the web before the model answers w
 resource: ../../src/lib/ai/needsSearch.ts
 tags: [search, heuristic, freshness]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:32:56Z }
 ---
 
 `needsFreshData(prompt)` in `src/lib/ai/needsSearch.ts` decides, with regular expressions and no model call, whether a prompt needs live data. If so, [the reply loop](/ai/reply-loop.md) runs [web search](/ai/web-search.md) with the user's prompt as the query and hands the results to the model in the same request.
+
+A [run](/ai/run-model.md) uses the same rule differently: the model must call a lookup tool first and writes the search itself.
 
 # What triggers it
 

@@ -5,7 +5,7 @@ description: The instructions Luno runs under, built per request with today's da
 resource: ../../src/lib/ai/prompt.ts
 tags: [prompt, gemini, persona]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:27:26Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:32:56Z }
 ---
 
 Built by `buildSystemInstruction({ preferences, searchTool })` and sent as `systemInstruction` on every call. It contains today's date in UTC, so a user in a timezone ahead of UTC may be told yesterday's date for a few hours.
@@ -21,6 +21,8 @@ Built by `buildSystemInstruction({ preferences, searchTool })` and sent as `syst
 * **About the user:** Added only when the user has changed a setting: nickname, occupation, a short bio, a response style and free-text custom instructions ([personalisation](/ui/personalisation.md)). The section says they shape tone and relevance but never change the rules above, and the fields are length-capped and validated in `src/lib/preferences.ts`.
 
 Models without the `web_search` tool (the Groq and OpenRouter models) get a variant of the web-search section that says so, instead of promising a tool they do not have.
+
+A [run](/ai/run-model.md) (`run: { research, memories }`) gets its own section instead: when to use each tool, `[2]` beside every claim taken from a source, how to work in research mode, and what the person asked Luno to remember.
 
 In a [private chat](/ai/run-model.md) (`isPrivate`) the section is replaced by one that says there is no search and no live data.
 
