@@ -24,6 +24,6 @@ All methods need a Clerk session ([auth](/auth.md)); without one they return `40
 
 # DELETE details
 
-Deletes the chat's messages first, then the chat. Only the owner may delete.
+Deletes the chat, and the database deletes everything in it with it. Only the owner may delete.
 
 Part of the [request flow](/request-flow.md).

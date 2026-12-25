@@ -1,6 +1,8 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: Deleting a chat or an account is one statement; the database deletes what belongs to it. See [/api/chat](/api/chat.md) and [/api/account](/api/account.md).
+* **Creation**: Added the tables for [runs](/data/run.md), [files](/data/file.md), [memories](/data/memory.md) and [usage](/data/usage.md), new fields on [Chat](/data/chat.md) and [Message](/data/message.md) (migration `20261225120000_add_runs`), and schema tests on PGlite, see [testing](/operations/testing.md). The migration has to be applied before this version is deployed.
 * **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
 * **Update**: Generated titles, provisional titles and long file names are cut without splitting an emoji (`src/lib/cutText.ts`). See [chat titles](/ai/chat-title.md).
 * **Update**: User rows are found or created through one helper, `ensureUser`, which asks Clerk before creating one. See [authentication](/auth.md).

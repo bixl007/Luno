@@ -14,12 +14,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// In the migration because Prisma cannot describe it: a trigger that refuses to delete the shared assistant, luno-ai.
 model User {
   id        String   @id // Remove @default(uuid()) to allow Clerk's id
   username  String?  @unique
   email     String   @unique
   chats     Chat[]
   messages  Message[]
+  runs      Run[]
+  files     File[]
+  memories  Memory[]
+  usage     Usage[]
   // Profile and AI personalisation, validated by src/lib/preferences.ts
   preferences Json?
   createdAt DateTime @default(now())
@@ -31,20 +36,151 @@ model Chat {
   context   String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
-  user      User      @relation(fields: [userId], references: [id])
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String    
-  messages  Message[]
+  messages  Message[] @relation("ChatMessages")
+  // The last message of the branch on screen
+  leaf      Message?  @relation("ChatLeaf", fields: [leafId], references: [id], onDelete: SetNull)
+  leafId    Int?
+  pinned    Boolean   @default(false)
+  isPrivate Boolean   @default(false)
+  runs      Run[]
+  files     File[]
+
+  // Also, in the migration because Prisma cannot describe it: a partial index on updatedAt for private chats
+  @@index([userId, updatedAt])
+  @@index([leafId])
 }
 
 model Message {
   id        Int      @id @default(autoincrement())
   content   String
   createdAt DateTime @default(now())
-  chat      Chat     @relation(fields: [chatId], references: [id])
+  chat      Chat     @relation("ChatMessages", fields: [chatId], references: [id], onDelete: Cascade)
   chatId    Int
-  user      User     @relation(fields: [userId], references: [id])
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String   
   role      String
-  // Name and type of each file sent with the message; the files themselves are not stored
+  // Name and type of each file sent with the message
   attachments Json?
+  // The message before this one; several messages with the same parent are branches
+  parent    Message?  @relation("MessageBranches", fields: [parentId], references: [id], onDelete: SetNull)
+  parentId  Int?
+  children  Message[] @relation("MessageBranches")
+  // The run that wrote this answer; empty on a question. Unique, so a run cannot save two answers
+  run       Run?      @relation("RunAnswer", fields: [runId], references: [id], onDelete: SetNull)
+  runId     String?   @unique
+  // [{ title, url }] of the pages an answer used
+  sources   Json?
+  leafOf    Chat[]    @relation("ChatLeaf")
+  questionOf Run[]    @relation("RunQuestion")
+
+  @@index([chatId])
+  @@index([parentId])
+}
+
+/// One reply being made. In the migration because Prisma cannot describe them: the allowed values of status, that a
+/// running or waiting run has a lease, one active run (queued, running or waiting) per chat, and an index on leaseUntil
+/// for active runs.
+model Run {
+  id            String     @id // UUID made by the server
+  chat          Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chatId        Int
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  question      Message    @relation("RunQuestion", fields: [questionId], references: [id], onDelete: Cascade)
+  questionId    Int
+  answer        Message?   @relation("RunAnswer")
+  // UUID the browser makes for each send, so that a repeated send finds the same run
+  clientKey     String
+  status        String     @default("queued") // queued, running, waiting, done, failed or stopped
+  // Goes up by one each time a worker takes the run; writes that name an older epoch are refused
+  epoch         Int        @default(0)
+  leaseUntil    DateTime?  @db.Timestamptz(3)
+  // How many times a worker was replaced because its lease ran out
+  takeovers     Int        @default(0)
+  // Number of the last event
+  seq           Int        @default(0)
+  stopRequested Boolean    @default(false)
+  // Model choice, mode, file ids and a copy of the person's preferences
+  input         Json
+  // The run and step this one was restarted from; both runs are in the same chat
+  forkOf        String?
+  forkStep      Int?
+  createdAt     DateTime   @default(dbgenerated("engine_now()")) @db.Timestamptz(3)
+  endedAt       DateTime?  @db.Timestamptz(3)
+  steps         RunStep[]
+  events        RunEvent[]
+
+  @@unique([userId, clientKey])
+  @@index([chatId])
+  @@index([questionId])
+}
+
+/// One model call or tool call. A step with an output is finished and is never run again.
+model RunStep {
+  run        Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId      String
+  index      Int
+  kind       String // model or tool
+  name       String
+  input      Json?
+  output     Json?
+  epoch      Int
+  startedAt  DateTime  @default(dbgenerated("engine_now()")) @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+
+  @@id([runId, index])
+}
+
+/// The numbered log the browser reads. In the migration: a partial index on createdAt for text events, used to delete old ones.
+model RunEvent {
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId     String
+  seq       Int
+  epoch     Int
+  type      String // step, text, reset, takeover or end
+  data      Json
+  createdAt DateTime @default(dbgenerated("engine_now()")) @db.Timestamptz(3)
+
+  @@id([runId, seq])
+}
+
+/// A file sent with a message.
+model File {
+  id       String @id // UUID made by the server
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  chat     Chat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chatId   Int
+  name     String
+  mimeType String
+  size     Int // bytes in data
+  data     Bytes
+
+  @@index([userId])
+  @@index([chatId])
+}
+
+/// A short fact the person asked Luno to remember.
+model Memory {
+  id        Int      @id @default(autoincrement())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  text      String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+/// How much of an allowance was used on one UTC day. It does not point to chats, so deleting one gives nothing back.
+model Usage {
+  day    DateTime @db.Date
+  key    String // names the allowance and, for a person's own allowance, the person
+  // The person whose allowance this is, so that it goes with their account; empty for an allowance everyone shares
+  user   User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String?
+  count  Int      @default(0)
+
+  @@id([day, key])
 }
