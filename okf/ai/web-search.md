@@ -5,7 +5,7 @@ description: Live search that asks Exa, then Tavily (both optional, with a key),
 resource: ../../src/lib/ai/search/index.ts
 tags: [search, exa, tavily, duckduckgo, bing, google-news, wikipedia, grounding, gemini]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:09:56Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:50:19Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -62,7 +62,7 @@ Each source's hits are filtered by `matchesQuery` (kept only if the title or sni
 
 # Reading the top pages
 
-Snippets rarely hold specifics: asked for "the list of upcoming Indian cricket team matches", the model had only links to schedule pages and answered that it could not give dates. So after merging, `searchKeyless` opens the best two `[web]` results, one per site (`readPage`, through the shared `fetchPublicPage` helper in `src/lib/ai/openPage.ts`; 5 second timeout, at most 1.5 MB, HTML only, three redirects) and `excerptOf` keeps the lines most likely to answer the query: headings, paragraphs, list items and table rows (cells joined with ` | `), after dropping menus, scripts and footers. Lines are scored by words shared with the query, plus a point for a date or time and one for a table row, and the best are kept in page order up to 2,200 characters per page. The text is added to the hit's `excerpt`, and the summary shows it under a line that marks it as untrusted data to use for dates and numbers. Results that are news redirects, Wikipedia, social or video sites, or documents (`canRead`) are not opened. `fetchPublicPage` opens public `http` and `https` addresses only (`isPublicAddress`), directly and not through a proxy. A page that cannot be read (blocked, not HTML) is skipped and the results stay as they were.
+Snippets rarely hold specifics: asked for "the list of upcoming Indian cricket team matches", the model had only links to schedule pages and answered that it could not give dates. So after merging, `searchKeyless` opens the best two `[web]` results, one per site (`readPage`, through the shared `fetchPublicPage` helper in `src/lib/ai/openPage.ts`; 5 second timeout, at most 1.5 MB, HTML only, three redirects) and `excerptOf` keeps the lines most likely to answer the query: every block of text on its own line (paragraphs, `div`s, lists, definition lists, lines of code) and every table row as one line (cells joined with ` | `), after dropping menus, scripts, form controls and footers. `linesOf` reads them, for `open_page` too. It parses a page up to its 50,000th tag. Lines are scored by words shared with the query, plus a point for a date or time and one for a table row, and the best are kept in page order up to 2,200 characters per page. The text is added to the hit's `excerpt`, and the summary shows it under a line that marks it as untrusted data to use for dates and numbers. Results that are news redirects, Wikipedia, social or video sites, or documents (`canRead`) are not opened. `fetchPublicPage` opens public `http` and `https` addresses only (`isPublicAddress`), directly and not through a proxy. A page that cannot be read (blocked, not HTML) is skipped and the results stay as they were.
 
 After this the same question produced a series-by-series list taken from the page text. Reading pages adds one to two fetches per search and roughly 600 tokens per page to every later turn, which matters on the fast providers' free input-token limits.
 

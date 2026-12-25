@@ -2,7 +2,7 @@ import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
 import { toHits, type RawHit } from "@/lib/ai/search/hit";
-import { bingHits, ddgHits, excerptOf, matchesQuery, newsHits, wikiHits } from "@/lib/ai/search/keyless";
+import { bingHits, ddgHits, excerptOf, matchesQuery, newsHits, pageText, wikiHits } from "@/lib/ai/search/keyless";
 import { summaryOf, webSearch } from "@/lib/ai/webSearch";
 import { resetModelHealth } from "@/lib/ai/modelHealth";
 import { failure, stubGemini } from "../../helpers/gemini";
@@ -296,6 +296,42 @@ test("a page's relevant lines are kept: table rows with their cells joined, menu
   assert.ok(!text.includes("Home"), "the menu is dropped");
   assert.ok(!text.includes("Copyright"), "the footer is dropped");
   assert.equal(text.split("busy international season").length - 1, 1, "a repeated line appears once");
+});
+
+const textOf = (html: string) => pageText(html, 8000).text;
+
+test("a page's code, prices in a div, definition lists and nested lists are read, each on its own line", () => {
+  const page = `<main><h1>Install</h1><p>Run this
+    command:</p><pre><code>npm install foo@2 --legacy
+npm test</code></pre><div class="price">Pro plan: $49</div>
+    <ul><li>one<ul><li>two</li></ul></li></ul>
+    <dl><dt>Seats</dt><dd>10</dd><dt>Projects</dt><dd>10</dd></dl></main>`;
+
+  assert.equal(textOf(page), "Install\nRun this command:\nnpm install foo@2 --legacy\nnpm test\nPro plan: $49\none\ntwo\nSeats\n10\nProjects\n10");
+  assert.equal(excerptOf(page, "foo plan price"), "npm install foo@2 --legacy\nPro plan: $49");
+});
+
+test("a table row is one line whose cells and their parts never run together", () => {
+  assert.equal(textOf("<table><tr><td>Seats</td><td><p>10</p><p>49</p></td><td>1<br>2</td></tr></table>"), "Seats | 10 49 | 1 2");
+  // A table that only lays out the page is read as lines.
+  assert.equal(textOf(`<table><tr><td>Menu</td><td><p>${"long ".repeat(90)}</p><p>End</p><table><tr><td>a</td><td>1</td></tr></table></td></tr></table>`), `Menu\n${"long ".repeat(90).trim()}\nEnd\na | 1`);
+});
+
+test("a page inside a form is read without its controls, and a page made by a script has no text", () => {
+  assert.equal(textOf("<body><form><p>Real article text</p><select><option>Pick one</option></select><button>Send</button></form><p>(c) 2026 Foo</p></body>"), "Real article text\n(c) 2026 Foo");
+  assert.equal(textOf("<p>One</p>loose <b>end</b>"), "One\nloose end");
+  assert.equal(textOf(`<title>App</title><script>window.__DATA__={"a":1}</script><div id="root"></div><style>.a{color:red}</style><noscript>Enable JS</noscript>`), "");
+});
+
+test("a big page is read up to its budget", () => {
+  const started = Date.now();
+  assert.equal(textOf("<p>a line of text</p>".repeat(50_000)), "a line of text\n".repeat(50_000).slice(0, 8000));
+  try {
+    textOf(`${"<div>".repeat(90_000)}x${"</div>".repeat(90_000)}`);
+  } catch (error) {
+    assert.ok(error instanceof RangeError); // nested too deeply: the callers say it cannot be read
+  }
+  assert.ok(Date.now() - started < 5000);
 });
 
 test("the excerpt respects its budget and keeps the best-scoring lines", () => {

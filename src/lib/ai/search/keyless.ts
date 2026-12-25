@@ -113,32 +113,91 @@ export function ddgHits(html: string): RawHit[] {
 
 const DATE_WORDS = /\b(20\d\d|\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}|\d{1,2}:\d{2})/i;
 
-type Line = { text: string; row: boolean };
+type PageNode = Extract<Parameters<typeof cheerio.load>[0], { type: unknown }>;
+type Line = { text: string; kind: "text" | "code" | "cell" | "row" };
 
-/** The readable lines of a web page, in order: headings, paragraphs, list items and table rows (cells joined by " | "). Menus, scripts and footers are dropped. */
-function linesOf(html: string): Line[] {
-  const $ = cheerio.load(html);
-  $("script,style,noscript,nav,footer,header,aside,form,iframe,svg,[role=navigation],[aria-hidden=true]").remove();
-  const root = $("main").length ? $("main").first() : $("article").length ? $("article").first() : $("body");
-  const lines: Line[] = [];
-  const seen = new Set<string>();
-  root.find("h1,h2,h3,h4,p,li,tr").each((_, element) => {
-    const row = $(element).is("tr");
-    // A list item or paragraph that holds a table or list is skipped: its own rows and items are read instead.
-    if (!row && $(element).find("tr,li,p").length) return;
-    const text = clean(row ? $(element).find("th,td").map((__, cell) => clean($(cell).text())).get().filter(Boolean).join(" | ") : $(element).text());
-    if (text.length < 3 || seen.has(text)) return;
-    seen.add(text);
-    lines.push({ text, row });
-  });
-  return lines;
+const JUNK = new Set("title,script,style,noscript,template,nav,footer,header,aside,iframe,svg,button,select,textarea".split(","));
+const BLOCKS = new Set(
+  "p,div,section,article,main,h1,h2,h3,h4,h5,h6,ul,ol,li,dl,dt,dd,table,caption,tr,td,th,pre,blockquote,figure,figcaption,details,summary,address,form,fieldset,legend,br,hr".split(",")
+);
+const MAX_LINE_CHARS = 400;
+// Far more than 8,000 characters of text ever need.
+const MAX_TAGS = 50_000;
+
+const tagOf = (node: PageNode) => ("name" in node ? node.name : "");
+const isJunk = (node: PageNode) => JUNK.has(tagOf(node)) || ("attribs" in node && (node.attribs.role === "navigation" || node.attribs["aria-hidden"] === "true"));
+
+/** The first element of that name. */
+function firstOf(node: PageNode, name: string): PageNode | undefined {
+  if (tagOf(node) === name) return node;
+  if (!("children" in node) || isJunk(node)) return;
+  for (const child of node.children) {
+    const found = firstOf(child, name);
+    if (found) return found;
+  }
 }
 
-/** A page's title and its text from the top, up to `budget` characters. */
+/** A page's title and its readable lines, in order. Table rows are one line (cells joined by " | "). Menus, scripts, form controls and footers are dropped. */
+function linesOf(html: string): { title: string; lines: Line[] } {
+  // htmlparser2, the faster of cheerio's two parsers.
+  const $ = cheerio.load(html.split("<", MAX_TAGS).join("<"), { xml: { xmlMode: false } });
+  const lines: Line[] = [];
+  let open = "";
+  const close = (kind: Line["kind"] = "text") => {
+    const text = clean(open);
+    if (text) lines.push({ text, kind });
+    open = "";
+  };
+  /** Makes one line of those after `from`. */
+  const join = (from: number, separator: string, kind: Line["kind"]) => {
+    const text = lines.splice(from).map((line) => line.text).join(separator);
+    lines.push({ text, kind });
+  };
+
+  const read = (node: PageNode, inCode: boolean) => {
+    if (node.type === "text") {
+      const [first, ...rest] = inCode ? node.data.split("\n") : [node.data];
+      open += first;
+      for (const line of rest) {
+        close("code");
+        open = line;
+      }
+    }
+    if (!("children" in node) || isJunk(node)) return;
+    const name = tagOf(node);
+    if (BLOCKS.has(name)) close(inCode ? "code" : "text");
+    const from = lines.length;
+    for (const child of node.children) read(child, inCode || name === "pre");
+    if (BLOCKS.has(name)) close(inCode || name === "pre" ? "code" : "text");
+    if (lines.length === from) return;
+
+    // A cell that holds code, another table or a long text lays out the page: it stays as lines, and so does its row.
+    if (name === "td" || name === "th") {
+      let chars = 0;
+      for (let i = from; i < lines.length; i++) if (lines[i].kind !== "text" || (chars += lines[i].text.length) > MAX_LINE_CHARS) return;
+      join(from, " ", "cell");
+    } else if (name === "tr") {
+      for (let i = from; i < lines.length; i++) if (lines[i].kind !== "cell") return;
+      join(from, " | ", "row");
+    }
+  };
+  const page = $.root()[0];
+  for (const part of [firstOf(page, "main"), firstOf(page, "article"), page]) {
+    if (part) read(part, false);
+    close();
+    if (lines.length) break;
+  }
+
+  // Short lines and code repeat with a meaning: "10" can be the value of two different things.
+  const seen = new Set<string>();
+  const isNew = ({ text, kind }: Line) => kind === "code" || text.length < 20 || (!seen.has(text) && seen.add(text));
+  return { title: clean($(firstOf(page, "title")).text()), lines: lines.filter(isNew) };
+}
+
+/** A page's title and its text from the top, up to `budget` characters. The text is "" if the page has none, as when a script would draw it. */
 export function pageText(html: string, budget: number): { title: string; text: string } {
-  const $ = cheerio.load(html);
-  const text = linesOf(html).map((line) => line.text).join("\n") || clean($("body").text());
-  return { title: clean($("title").first().text()), text: cutText(text, budget) };
+  const { title, lines } = linesOf(html);
+  return { title, text: cutText(lines.map((line) => line.text).join("\n"), budget) };
 }
 
 /**
@@ -148,10 +207,10 @@ export function pageText(html: string, budget: number): { title: string; text: s
 export function excerptOf(html: string, query: string, budget = PAGE_CHARS): string {
   const words = (query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter((w) => !FILLER.has(w));
 
-  const lines = linesOf(html).map(({ text: whole, row }) => {
-    const text = cutText(whole, 400);
+  const lines = linesOf(html).lines.map(({ text: whole, kind }) => {
+    const text = cutText(whole, MAX_LINE_CHARS);
     const lower = text.toLowerCase();
-    return { text, score: words.filter((w) => lower.includes(w)).length * 2 + (DATE_WORDS.test(text) ? 1 : 0) + (row ? 1 : 0) };
+    return { text, score: words.filter((w) => lower.includes(w)).length * 2 + (DATE_WORDS.test(text) ? 1 : 0) + (kind === "row" ? 1 : 0) };
   });
 
   const picked = new Set<number>();
