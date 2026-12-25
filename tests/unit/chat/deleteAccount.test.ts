@@ -24,8 +24,8 @@ beforeEach(() => {
 });
 after(() => window.close());
 
-const show = (onDeleteAccount: () => Promise<void>) =>
-  act(async () => root.render(createElement(SettingsDialog, { open: true, preferences: DEFAULT_PREFERENCES, onClose: () => {}, onSave: async () => {}, onDeleteAccount })));
+const show = (onDeleteAccount: () => Promise<void>, onClose = () => {}) =>
+  act(async () => root.render(createElement(SettingsDialog, { open: true, preferences: DEFAULT_PREFERENCES, onClose, onSave: async () => {}, onDeleteAccount })));
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === label)!;
 const click = (label: string) => act(async () => button(label).click());
 const confirmation = () => button("Delete account").closest("dialog")!;
@@ -45,6 +45,19 @@ test("deleting the account asks first, and says what is deleted and that it is f
   assert.equal(deletions, 0);
   await click("Delete account");
   assert.equal(deletions, 1);
+  await act(async () => root.unmount());
+});
+
+test("Escape closes the confirmation and leaves the settings open", async () => {
+  let closed = 0;
+  await show(async () => {}, () => void closed++);
+  await click("Delete my account");
+
+  // What browsers send for Escape.
+  await act(async () => void confirmation().dispatchEvent(new window.Event("cancel", { cancelable: true })));
+
+  assert.equal(confirmation().open, false);
+  assert.equal(closed, 0);
   await act(async () => root.unmount());
 });
 
