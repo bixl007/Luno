@@ -24,8 +24,9 @@ export const listChats = (userId: string) =>
     [userId]
   );
 
-// Messages saved before there were branches have no parent and no run. They are all shown when the branch leads back to one.
-const isOld = (message: string) => `${message}."parentId" IS NULL AND ${message}."runId" IS NULL AND NOT EXISTS (SELECT 1 FROM "Run" WHERE "questionId" = ${message}.id)`;
+// Messages saved without a run belong to no branch until they are given a parent, so those are all shown when the branch
+// leads back to one of them. Those before its first message are too: they can have parents and still not be linked to it.
+const isOld = (message: string) => `${message}."runId" IS NULL AND NOT EXISTS (SELECT 1 FROM "Run" WHERE "questionId" = ${message}.id)`;
 
 /** The branch of the chat that is on screen, oldest first, and the reply being made. Null when this person has no such chat. */
 export async function openChat(chatId: number, userId: string): Promise<OpenedChat | null> {
@@ -40,7 +41,8 @@ export async function openChat(chatId: number, userId: string): Promise<OpenedCh
      ), shown AS (
        SELECT id FROM branch
        UNION
-       SELECT m.id FROM chat JOIN "Message" m ON m."chatId" = chat.id JOIN branch first ON m.id < first.id WHERE ${isOld("first")} AND ${isOld("m")}
+       SELECT m.id FROM chat JOIN "Message" m ON m."chatId" = chat.id JOIN branch first ON first."parentId" IS NULL AND (m."parentId" IS NULL OR m.id < first.id)
+       WHERE ${isOld("first")} AND ${isOld("m")}
      )
      SELECT
        COALESCE((
