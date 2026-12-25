@@ -201,6 +201,18 @@ test("a failed send gives the text back, and sending it again uses the same key"
   assert.notEqual(keys[1], keys[2], "the same words again are a new send");
 });
 
+test("a send the server refused is a new send the next time", async () => {
+  server["POST /api/runs"] = () => ({ status: 404, body: { error: "Chat not found" } });
+  await open();
+  await type("Again");
+  await click("Send message");
+  await click("Send message");
+  const keys = sends().map((c) => c.body.clientKey);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+  assert.equal(box().value, "Again");
+});
+
 test("sending again what the server had received after all shows it once", async () => {
   const accept = server["POST /api/runs"];
   server["POST /api/runs"] = () => { throw new TypeError("Failed to fetch"); };

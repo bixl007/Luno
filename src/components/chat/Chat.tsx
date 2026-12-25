@@ -56,7 +56,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   /** The message on its way to the server, until its reply has an id. */
   const [sending, setSending] = useState<{ isPrivate: boolean } | null>(null);
   const sendsInFlight = useRef(new Set<string>());
-  /** Sends that failed. The server may have received one all the same, so sending it again uses the same key. */
+  /** Sends without a clear answer. The server may have received one all the same, so sending it again uses the same key. */
   const failedSends = useRef<Record<string, { clientKey: string; draft: Draft }>>({});
   const [runId, setRunId] = useState<string | null>(null);
   const [stoppingRun, setStoppingRun] = useState<string | null>(null);
@@ -283,7 +283,9 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     const isOnScreen = mine === view.current;
 
     if (!res?.ok || !body?.runId) {
-      failedSends.current[key] = { clientKey, draft: sent };
+      // After a refusal nothing was saved under this key; without a clear answer it may have been.
+      if (res && res.status < 500) delete failedSends.current[key];
+      else failedSends.current[key] = { clientKey, draft: sent };
       updateDraft(key, (now) => giveBack(sent, now));
       if (isOnScreen) {
         setMessages((prev) => prev.filter((m) => m !== question));
