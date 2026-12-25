@@ -26,12 +26,13 @@ import { useRun, useSignedInFetch } from "./useRun";
 
 const MODEL_KEY = "luno.model";
 const SEND_TIMEOUT_MS = 90_000; // long enough for 3 MB of files on a slow phone
-// The Send button turns into Stop, so the second half of a double click must not count as Stop.
-const DOUBLE_CLICK_MS = 600;
+// Send and Stop are one button. A click just after it changed was meant for what it was before.
+const CHANGED_BUTTON_MS = 600;
 const FEW_REPLIES = 5;
 
-/** Keeps the open chat in the address, so a refresh comes back to it. */
-const rememberChat = (id: number | null) => window.history.replaceState(null, "", id === null ? window.location.pathname : `?chat=${id}`);
+/** Keeps the open chat in the address, so a refresh comes back to it, and knows it is private before the list is loaded. */
+const rememberChat = (chat: ChatType | null) =>
+  window.history.replaceState(null, "", chat ? `?chat=${chat.id}${chat.isPrivate ? "&private=1" : ""}` : window.location.pathname);
 
 const iconButton =
   "grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
@@ -42,6 +43,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [model, setModel] = useState(models[0]?.id ?? "auto");
+  /** The choice in private chats, kept apart from the one for normal chats and not remembered. */
+  const [privateModel, setPrivateModel] = useState<string | null>(null);
   const displayName = preferences.nickname || user?.firstName || user?.username;
   const [chats, setChats] = useState<ChatType[]>([]);
   const [chatsLoading, setChatsLoading] = useState(true);
@@ -61,6 +64,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const [runId, setRunId] = useState<string | null>(null);
   const [stoppingRun, setStoppingRun] = useState<string | null>(null);
   const replyStartedAt = useRef(0);
+  const replyEndedAt = useRef(0);
   const [remaining, setRemaining] = useState<number | null>(null);
   /** What is on screen. Replaced whenever another chat is opened, so a late answer can tell it is no longer wanted. */
   const view = useRef<{ chatId: number | null }>({ chatId: null });
@@ -73,6 +77,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const { isListening, speak, copyToClipboard, copyCodeToClipboard, exportAsPDF } = useMessageActions();
   const { signedInFetch, refreshSignIn } = useSignedInFetch();
   const reply = useRun(runId, refreshSignIn, replyEnded, () => {
+    replyEndedAt.current = Date.now();
     if (selectedChat) openChat(selectedChat);
   });
 
@@ -84,7 +89,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const isPrivate = chat ? Boolean(chat.isPrivate) : (sending ?? draft).isPrivate;
   const privateModels = models.filter((m) => m.provider === "groq");
   const allowedModels = isPrivate ? privateModels : models;
-  const chosenModel = allowedModels.some((m) => m.id === model) ? model : (allowedModels[0]?.id ?? "auto");
+  const wantedModel = isPrivate ? (privateModel ?? model) : model;
+  const chosenModel = allowedModels.some((m) => m.id === wantedModel) ? wantedModel : (allowedModels[0]?.id ?? "auto");
   const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, live: true }), [reply.text, reply.status]);
   const visibleMessages = isReplying ? [...messages, liveMessage] : messages;
 
@@ -114,8 +120,9 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
   // After a refresh, carry on with the chat that was open.
   useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get("chat"));
-    if (Number.isInteger(id) && id > 0) openChat({ id, title: null });
+    const address = new URLSearchParams(window.location.search);
+    const id = Number(address.get("chat"));
+    if (Number.isInteger(id) && id > 0) openChat({ id, title: null, isPrivate: address.has("private") });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page opens
   }, []);
 
@@ -142,7 +149,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   /** Shows a chat, and the reply being written in it if there is one. `null` is the screen for a new chat. */
   async function openChat(next: ChatType | null) {
     const mine = (view.current = { chatId: next?.id ?? null });
-    rememberChat(mine.chatId);
+    rememberChat(next);
     stickToBottom.current = true;
     setSelectedChat(next);
     setMessages([]);
@@ -168,6 +175,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   }
 
   function replyEnded({ message }: RunEnd) {
+    replyEndedAt.current = Date.now();
     setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
     setRunId(null);
     fetchChats(); // its order, and a title made meanwhile
@@ -177,10 +185,16 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     draftsRef.current = { ...draftsRef.current, [key]: change(draftsRef.current[key] ?? EMPTY_DRAFT) };
     setDrafts(draftsRef.current);
   }
-  const setInput = (text: string) => updateDraft(draftKey, (d) => ({ ...d, text }));
+  /** A change made by the person. What is in the box is then a new message, even if it reads like the one that failed. */
+  function editDraft(change: (draft: Draft) => Draft) {
+    delete failedSends.current[draftKey];
+    updateDraft(draftKey, change);
+  }
+  const setInput = (text: string) => editDraft((d) => ({ ...d, text }));
 
   async function addFiles(files: File[]) {
     const mine = view.current;
+    const forPrivate = draft.isPrivate;
     for (const file of files) {
       try {
         const prepared = await prepareFile(file);
@@ -194,7 +208,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
           notify.error("Those files are too large together. Keep them under 3 MB.", 3000);
           continue;
         }
-        updateDraft(key, (d) => ({ ...d, files: next }));
+        // By now the box can belong to a normal chat. A file picked for a private one makes it private again.
+        updateDraft(key, (d) => ({ ...d, files: next, isPrivate: d.isPrivate || forPrivate }));
       } catch (error: any) {
         notify.error(error.message || "Couldn't read that file.", 3000);
       }
@@ -226,6 +241,10 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   }
 
   function changeModel(id: string) {
+    if (isPrivate) {
+      setPrivateModel(id);
+      return;
+    }
     setModel(id);
     try {
       localStorage.setItem(MODEL_KEY, id);
@@ -237,7 +256,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const composerExtras: ComposerExtras = {
     attachments: draft.files,
     onAttach: addFiles,
-    onRemoveAttachment: (index) => updateDraft(draftKey, (d) => ({ ...d, files: d.files.filter((_, i) => i !== index) })),
+    onRemoveAttachment: (index) => editDraft((d) => ({ ...d, files: d.files.filter((_, i) => i !== index) })),
     models: allowedModels,
     model: chosenModel,
     onModelChange: changeModel,
@@ -245,7 +264,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     busy: isReplying,
     onStop: runId ? stopReply : undefined,
     stopping: stoppingRun !== null && stoppingRun === runId,
-    privacy: !chat && !sending && privateModels.length > 0 ? { isPrivate, onChange: (on) => updateDraft(draftKey, (d) => ({ ...d, isPrivate: on })) } : undefined,
+    privacy: !chat && !sending && privateModels.length > 0 ? { isPrivate, onChange: (on) => editDraft((d) => ({ ...d, isPrivate: on })) } : undefined,
   };
 
   async function handleSend(e: React.FormEvent) {
@@ -254,6 +273,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     const sent = draftsRef.current[key] ?? EMPTY_DRAFT;
     if (isReplying || loading !== null || sendsInFlight.current.has(key)) return;
     if (!sent.text.trim() && sent.files.length === 0) return;
+    const { submitter } = e.nativeEvent as SubmitEvent; // empty when Enter was pressed in the box
+    if (submitter && Date.now() - replyEndedAt.current < CHANGED_BUTTON_MS) return;
 
     const mine = view.current;
     const chatId = mine.chatId ?? undefined;
@@ -264,7 +285,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     stickToBottom.current = true;
     setSending({ isPrivate });
     setMessages((prev) => [...prev, question]);
-    updateDraft(key, () => EMPTY_DRAFT);
+    // What is typed from here on belongs to the same chat, so it stays private too.
+    updateDraft(key, () => ({ ...EMPTY_DRAFT, isPrivate: sent.isPrivate }));
 
     let res: Response | null = null;
     let body: any = null;
@@ -283,9 +305,11 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     const isOnScreen = mine === view.current;
 
     if (!res?.ok || !body?.runId) {
-      // After a refusal nothing was saved under this key; without a clear answer it may have been.
-      if (res && res.status < 500) delete failedSends.current[key];
-      else failedSends.current[key] = { clientKey, draft: sent };
+      // After a refusal nothing is saved under this key; without a clear answer it may be. A 401 is decided before the
+      // key is looked at, so it says nothing about an earlier try.
+      const isUnclear = !res || res.status >= 500 || (res.status === 401 && clientKey === failed?.clientKey);
+      if (isUnclear) failedSends.current[key] = { clientKey, draft: sent };
+      else delete failedSends.current[key];
       updateDraft(key, (now) => giveBack(sent, now));
       if (isOnScreen) {
         setMessages((prev) => prev.filter((m) => m !== question));
@@ -307,7 +331,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     if (!chat) setChats((prev) => [sentTo, ...prev.filter((c) => c.id !== sentTo.id)]);
     if (isOnScreen) {
       mine.chatId = sentTo.id;
-      rememberChat(sentTo.id);
+      rememberChat(sentTo);
       setSelectedChat(sentTo);
       if (!chat) {
         // What was typed meanwhile belongs to the chat this has become.
@@ -320,13 +344,16 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       setSending(null);
       setRunId(body.runId);
       replyStartedAt.current = Date.now();
-    } else if (view.current.chatId === sentTo.id) {
-      openChat(sentTo); // opened again before the send was answered
+    } else {
+      if (view.current.chatId === sentTo.id) openChat(sentTo); // opened again before the send was answered
+      // The next new chat is normal again, unless something private is waiting in its box or it is on screen now.
+      const waiting = draftsRef.current[key];
+      if (!chat && view.current.chatId !== null && !waiting.text && waiting.files.length === 0) updateDraft(key, () => EMPTY_DRAFT);
     }
   }
 
   async function stopReply() {
-    if (!runId || stoppingRun === runId || Date.now() - replyStartedAt.current < DOUBLE_CLICK_MS) return;
+    if (!runId || stoppingRun === runId || Date.now() - replyStartedAt.current < CHANGED_BUTTON_MS) return;
     setStoppingRun(runId);
     // The reply itself stops with its `end` event.
     const res = await signedInFetch(`/api/runs/${runId}/stop`, { method: "POST" }).catch(() => null);

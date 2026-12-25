@@ -1,7 +1,7 @@
 // Transport for the OpenAI-compatible chat APIs of the free vision providers (Groq, OpenRouter): one request
 // shape, one streaming format, two base URLs. Gemini has its own transport in gemini.ts.
 import axios from "axios";
-import { assertComplete, closeBody, readEvents } from "./gemini";
+import { assertComplete, readEvents } from "./gemini";
 
 export type CompatProvider = "groq" | "openrouter";
 
@@ -67,21 +67,16 @@ export async function streamCompat(
   signal?: AbortSignal
 ): Promise<{ text: string; toolCalls: CompatToolCall[] }> {
   const config = COMPAT_PROVIDERS[provider];
-  const response = await axios
-    .post(
-      config.url,
-      { model, stream: true, messages, ...(tools ? { tools, tool_choice: "auto" } : {}) },
-      {
-        responseType: "stream",
-        timeout: TIMEOUT_MS,
-        signal,
-        headers: { Authorization: `Bearer ${process.env[config.keyEnv]}`, ...config.headers },
-      }
-    )
-    .catch((error) => {
-      closeBody(error);
-      throw error;
-    });
+  const response = await axios.post(
+    config.url,
+    { model, stream: true, messages, ...(tools ? { tools, tool_choice: "auto" } : {}) },
+    {
+      responseType: "stream",
+      timeout: TIMEOUT_MS,
+      signal,
+      headers: { Authorization: `Bearer ${process.env[config.keyEnv]}`, ...config.headers },
+    }
+  );
 
   let text = "";
   const calls: CompatToolCall[] = [];
