@@ -102,7 +102,6 @@ export async function DELETE(req: NextRequest) {
   if (!userId || !chatId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const chat = await prisma.chat.findUnique({ where: { id: Number(chatId) } });
   if (!chat || chat.userId !== userId) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  await prisma.message.deleteMany({ where: { chatId: Number(chatId) } });
   await prisma.chat.delete({ where: { id: Number(chatId) } });
   return NextResponse.json({ success: true });
 }

@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: Deleting a chat or an account is one statement; the database deletes what belongs to it. See [/api/chat](/api/chat.md) and [/api/account](/api/account.md).
 * **Creation**: Added the tables for [runs](/data/run.md), [files](/data/file.md), [memories](/data/memory.md) and [usage](/data/usage.md), new fields on [Chat](/data/chat.md) and [Message](/data/message.md) (migration `20261225120000_add_runs`), and schema tests on PGlite, see [testing](/operations/testing.md). The migration has to be applied before this version is deployed.
 * **Update**: Gemini requests send the API key in the `x-goog-api-key` header. See [chat model](/ai/chat-model.md).
 * **Update**: Result pages are opened through one shared fetch helper, `src/lib/ai/openPage.ts`. See [web search](/ai/web-search.md).

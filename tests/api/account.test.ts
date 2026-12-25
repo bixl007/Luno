@@ -61,7 +61,7 @@ test("an account Clerk no longer has counts as deleted", async () => {
 });
 
 test("when the database fails the Clerk account is kept, so the person can try again", async (t) => {
-  t.mock.method(db.prisma, "$transaction", async () => {
+  t.mock.method(db.prisma.user, "deleteMany", async () => {
     throw new Error("db down");
   });
 

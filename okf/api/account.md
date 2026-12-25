@@ -5,12 +5,12 @@ description: Deletes the signed-in user's data and their Clerk account.
 resource: ../../src/app/api/account/route.ts
 tags: [api, account, clerk]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:49:37Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
 ---
 
 `DELETE` only, with no body. It always acts on the signed-in user.
 
-1. `deleteUserData(userId)` (`src/lib/db/deleteUser.ts`) deletes the person's messages, every message in their [chats](/data/chat.md), the chats and the [User](/data/user.md) row, in one transaction. A person with no data is not an error, and the shared `luno-ai` user is refused.
+1. `deleteUserData(userId)` (`src/lib/db/deleteUser.ts`) deletes the [User](/data/user.md) row, and the database deletes everything the person owns with it, in the same statement. A person with no data is not an error, and the shared `luno-ai` user is refused.
 2. The Clerk account is deleted with `clerkClient().users.deleteUser`. An account Clerk no longer has (`404`) counts as deleted.
 
 | Condition | Response |

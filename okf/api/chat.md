@@ -5,7 +5,7 @@ description: List the signed-in user's chats, create a chat (optionally answerin
 resource: ../../src/app/api/chat/route.ts
 tags: [api, chat, prisma]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
 ---
 
 All methods need a Clerk session ([auth](/auth.md)); without one they return `401`.
@@ -24,6 +24,6 @@ All methods need a Clerk session ([auth](/auth.md)); without one they return `40
 
 # DELETE details
 
-Deletes the chat's messages first, then the chat. Only the owner may delete.
+Deletes the chat, and the database deletes everything in it with it. Only the owner may delete.
 
 Part of the [request flow](/request-flow.md).

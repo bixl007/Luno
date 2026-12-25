@@ -143,7 +143,7 @@ test("an unverified user.deleted changes nothing", async () => {
 });
 
 test("a database failure during user.deleted answers 500, so Clerk sends the event again", async (t) => {
-  t.mock.method(db.prisma, "$transaction", async () => {
+  t.mock.method(db.prisma.user, "deleteMany", async () => {
     throw new Error("db down");
   });
 

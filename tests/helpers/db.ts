@@ -19,13 +19,13 @@ export function createFakeDb() {
   const removeWhere = (rows: Row[], matches: (row: Row) => boolean) => {
     for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i])) rows.splice(i, 1);
   };
-  /** The database refuses to delete a row that others still point to. */
-  const refuseIf = (inUse: boolean) => {
-    if (inUse) throw Object.assign(new Error("Foreign key constraint violated"), { name: "PrismaClientKnownRequestError", code: "P2003" });
+  /** Deleting a row also deletes the rows that belong to it, as the database does. */
+  const removeChats = (matches: (chat: Row) => boolean) => {
+    removeWhere(messages, (m) => matches(findChat(m.chatId)!));
+    removeWhere(chats, matches);
   };
 
   const prisma = {
-    $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
     user: {
       findUnique: async ({ where }: Row) => users.get(where.id) ?? null,
       create: async ({ data }: Row) => {
@@ -40,7 +40,8 @@ export function createFakeDb() {
         return row;
       },
       deleteMany: async ({ where }: Row) => {
-        refuseIf(users.has(where.id) && [...chats, ...messages].some((row) => row.userId === where.id));
+        removeChats((c) => c.userId === where.id);
+        removeWhere(messages, (m) => m.userId === where.id);
         users.delete(where.id);
       },
     },
@@ -69,11 +70,7 @@ export function createFakeDb() {
         return { ...chat };
       },
       delete: async ({ where }: Row) => {
-        chats.splice(chats.findIndex((c) => c.id === where.id), 1);
-      },
-      deleteMany: async ({ where }: Row) => {
-        refuseIf(messages.some((m) => findChat(m.chatId)?.userId === where.userId));
-        removeWhere(chats, (c) => c.userId === where.userId);
+        removeChats((c) => c.id === where.id);
       },
     },
     message: {
@@ -86,11 +83,6 @@ export function createFakeDb() {
         const rows = messages.filter((m) => m.chatId === where.chatId);
         if (orderBy?.createdAt === "asc") rows.sort((a, b) => a.createdAt - b.createdAt);
         return rows;
-      },
-      deleteMany: async ({ where }: Row) => {
-        const matches = (m: Row, w: Row): boolean =>
-          w.OR ? w.OR.some((part: Row) => matches(m, part)) : w.chat ? findChat(m.chatId)?.userId === w.chat.userId : w.userId ? m.userId === w.userId : m.chatId === w.chatId;
-        removeWhere(messages, (m) => matches(m, where));
       },
     },
   };
