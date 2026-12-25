@@ -30,6 +30,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:50:00Z }
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit, api and integration tests, see [testing](/operations/testing.md) |
 | `npm run test:live` | Opt-in tests against the real Gemini API |
+| `npm run move-messages` | Counts the messages from before runs; with `-- --yes` it moves them. Only for [going live](/operations/go-live.md): it works on the database in `DATABASE_URL` |
 | `npm run okf:check` | Validates this `okf/` bundle: frontmatter, links and `resource` paths |
 | `npm run check` | Lint, typecheck, tests and the bundle check, in that order |
 

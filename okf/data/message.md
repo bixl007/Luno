@@ -18,7 +18,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:05:35Z }
 | `chatId` | Int | See [Chat](/data/chat.md) |
 | `userId` | String | The author, a real user or `luno-ai` ([User](/data/user.md)) |
 | `role` | String | `user` or `assistant` |
-| `parentId` | Int? | The message before this one; messages with the same parent are branches. Emptied if the parent is deleted. Not written yet |
+| `parentId` | Int? | The message before this one; messages with the same parent are branches. Emptied if the parent is deleted. Messages from before runs get it from [the move](/operations/go-live.md). Not written yet |
 | `runId` | String?, unique | The [run](/data/run.md) that wrote this answer, empty on a question. Not written yet |
 | `sources` | Json? | `[{ title, url }]` of the pages an answer used. Not written yet |
 | `attachments` | Json? | `[{ name, mimeType }]` for the files sent with a user message. The files themselves are not stored, so after a reload the names show but the model cannot look at them again ([models and files](/ai/models-and-files.md)) |

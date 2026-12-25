@@ -15,13 +15,13 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | Folder | Proves | Uses |
 |--------|--------|------|
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
-| `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, and an upgrade of a database that has rows | PGlite, a Postgres that runs inside the test process |
+| `tests/unit/db/` | The migrations: constraints, what each delete removes, indexes, an upgrade of a database that has rows, and [moving old messages](/operations/go-live.md) | PGlite, a Postgres that runs inside the test process |
 | `tests/unit/engine/` | The [run store](/engine/store.md) and the [transcript](/engine/transcript.md), with a clock the test sets | PGlite |
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
-| `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, saving during a deletion, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, an upgrade of a database that has rows, and run store statements that wait for each other | a real Postgres on this machine |
+| `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, saving during a deletion, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, an upgrade of a database that has rows, run store statements that wait for each other, and moving old messages while others write and delete | a real Postgres on this machine |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
 # Running

@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added `npm run move-messages` (`scripts/move-old-messages.ts`), which gives messages from before runs their `parentId` and moves their source lists into `sources`, `prisma/sources-into-text.sql`, which puts the lists back, and the steps for [going live and going back](/operations/go-live.md).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.
 * **Creation**: Added `prisma/roles.sql` (a database role for the app that cannot change tables), `src/lib/db/connection.ts` (a Neon host's certificate is always checked) and `src/lib/db/sql.ts` (plain SQL through Prisma). See [environment](/operations/environment.md).
 * **Update**: Request bodies and chat ids are checked before they reach the database (`readBody`, `readId`), looking a person up in Clerk takes 5 seconds at most, and deleting an account clears the person's data once more at the end. See [API](/api/index.md), [authentication](/auth.md) and [/api/account](/api/account.md).

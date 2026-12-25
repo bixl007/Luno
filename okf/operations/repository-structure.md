@@ -20,7 +20,7 @@ src/
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
     ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
-    db/                prisma.ts (client singleton), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
+    db/                prisma.ts (client singleton), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row), moveOldMessages.ts (gives messages from before runs their place)
     engine/            Replies as runs: types, transcript, store. Imports nothing from the other folders
     http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper, body and id readers for API routes)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
@@ -37,8 +37,8 @@ tests/
   db/                  Against a real Postgres on this machine (`npm run test:db`)
   live/                Opt-in, hits the real Gemini API
   helpers/             Shared stubs and fakes
-scripts/               Dev tooling (okf-check.mjs)
-prisma/                Schema, migrations and roles.sql (the app's database role)
+scripts/               okf-check.mjs (dev tooling), move-old-messages.ts (run by hand when [going live](/operations/go-live.md))
+prisma/                Schema, migrations, roles.sql (the app's database role) and sources-into-text.sql (for going back)
 okf/                   This knowledge bundle
 ```
 

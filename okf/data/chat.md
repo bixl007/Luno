@@ -18,7 +18,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:36:25Z }
 | `createdAt` | DateTime | Default now |
 | `updatedAt` | DateTime | Auto-updated; chats are listed by it, newest first |
 | `userId` | String | Owner, see [User](/data/user.md) |
-| `leafId` | Int? | The last [message](/data/message.md) of the branch on screen; emptied if that message is deleted. Not written yet |
+| `leafId` | Int? | The last [message](/data/message.md) of the branch on screen; emptied if that message is deleted. Empty stands for the newest message, also in chats from before runs, which [the move](/operations/go-live.md) leaves empty. Not written yet |
 | `pinned` | Boolean, false | Not used yet |
 | `isPrivate` | Boolean, false | Not used yet |
 | `messages` | [Message](/data/message.md)[] | |
