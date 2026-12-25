@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { deleteUserData } from '@/lib/db/deleteUser'
-import prisma from '@/lib/db/prisma'
+import { ensureUser } from '@/lib/db/ensureUser'
 import { Webhook } from 'svix'
 import { route } from '@/lib/http/route'
 
@@ -36,10 +36,8 @@ export const POST = route(async (req) => {
   const email = user.email_addresses?.[0]?.email_address || null
   const username = user.username || null
   if (!id || !email) return NextResponse.json({ error: 'Missing user id or email' }, { status: 400 })
-  const existing = await prisma.user.findUnique({ where: { id } })
-  if (existing) return NextResponse.json(existing)
-  const dbUser = await prisma.user.create({
-    data: { id, username, email },
-  })
-  return NextResponse.json(dbUser)
+  const found = await ensureUser(id, { username, email })
+  if ('user' in found) return NextResponse.json(found.user)
+  if (found.status === 401) return NextResponse.json({ status: 'ignored' })
+  return NextResponse.json({ error: found.error }, { status: 500 }) // Clerk sends the event again
 })

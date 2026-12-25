@@ -1,4 +1,5 @@
 import { getAuth } from '@clerk/nextjs/server';
+import { ensureUser } from '@/lib/db/ensureUser';
 import prisma from '@/lib/db/prisma';
 import { NextResponse } from 'next/server';
 import { generateGeminiResponse, withoutSources } from '@/lib/ai/reply';
@@ -41,12 +42,8 @@ export const POST = route(async (req) => {
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { attachments } = parsed;
 
-  let dbUser = await prisma.user.findUnique({ where: { id: userId } });
-  if (!dbUser) {
-    dbUser = await prisma.user.create({
-      data: { id: userId, email: `${userId}@noemail.local` },
-    });
-  }
+  const found = await ensureUser(userId);
+  if ('error' in found) return NextResponse.json({ error: found.error }, { status: found.status });
 
   if (!firstMessage && attachments.length === 0) {
     const chat = await prisma.chat.create({
@@ -79,7 +76,7 @@ export const POST = route(async (req) => {
     const aiContent = await generateGeminiResponse(text, null, send, {
       model,
       attachments,
-      preferences: readPreferences(dbUser.preferences)
+      preferences: readPreferences(found.user.preferences)
     });
     // The database is a network round trip away, so the saves run together and the chat is assembled from what they
     // return instead of being read back: one wait instead of four.

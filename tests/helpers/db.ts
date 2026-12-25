@@ -39,6 +39,11 @@ export function createFakeDb() {
         users.set(where.id, row);
         return row;
       },
+      update: async ({ where, data }: Row) => {
+        const row = { ...users.get(where.id)!, ...data };
+        users.set(where.id, row);
+        return row;
+      },
       deleteMany: async ({ where }: Row) => {
         refuseIf(users.has(where.id) && [...chats, ...messages].some((row) => row.userId === where.id));
         users.delete(where.id);
