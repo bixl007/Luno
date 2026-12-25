@@ -21,7 +21,7 @@ sources:
   - id: neon-plans
     resource: https://neon.com/docs/introduction/plans
     title: Neon plans
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:43:54Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:17:40Z }
 ---
 
 `/privacy` is linked from the landing page footer, the settings dialog and the note under the file button (`src/components/chat/FileNote.tsx`). It has to be true: change it, and the date at its top, in the same change that adds a service, sends something new to one, or saves something new. `tests/unit/lib/privacy.test.ts` fails if a service is not named; it cannot check the rest.

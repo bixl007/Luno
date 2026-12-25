@@ -11,9 +11,14 @@ const CHATS = `
   SELECT c.id, c.title, c.pinned, c."isPrivate", c."createdAt" AT TIME ZONE 'UTC' AS "createdAt", c."updatedAt" AT TIME ZONE 'UTC' AS "updatedAt"
   FROM "Chat" c WHERE ${VISIBLE} ORDER BY c.id`;
 // Messages and files are read in parts, each starting after the last id of the one before, to keep little in memory.
+// A part of messages ends after 500, or once those before are 4 MB: a pasted text can be that long by itself.
 const MESSAGES = `
-  SELECT m.id, m."chatId", m."parentId", m.role, m.content, m.sources, m.attachments, m."createdAt" AT TIME ZONE 'UTC' AS "createdAt"
-  FROM "Message" m JOIN "Chat" c ON c.id = m."chatId" WHERE ${VISIBLE} AND m.id > $2::int ORDER BY m.id LIMIT 500`;
+  WITH part AS (
+    SELECT m.*, sum(octet_length(m.content)) OVER (ORDER BY m.id) - octet_length(m.content) AS before
+    FROM "Message" m JOIN "Chat" c ON c.id = m."chatId" WHERE ${VISIBLE} AND m.id > $2::int ORDER BY m.id LIMIT 500
+  )
+  SELECT id, "chatId", "parentId", role, content, sources, attachments, "createdAt" AT TIME ZONE 'UTC' AS "createdAt"
+  FROM part WHERE before < 4000000 ORDER BY id`;
 // encode() breaks base64 into lines, which is undone here.
 const FILES = `
   SELECT f.id, f."chatId", f.name, f."mimeType", f.size, translate(encode(f.data, 'base64'), E'\\n', '') AS data

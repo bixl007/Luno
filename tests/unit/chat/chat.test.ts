@@ -195,8 +195,10 @@ test("a failed send gives the text back, and sending it again uses the same key"
   await click("Send message");
   await emit(end("Fine"));
   await type("Keep me");
+  await later(600);
   await click("Send message");
   const keys = sends().map((c) => c.body.clientKey);
+  assert.equal(keys.length, 3);
   assert.equal(keys[0], keys[1], "the same send");
   assert.notEqual(keys[1], keys[2], "the same words again are a new send");
 });
@@ -416,6 +418,7 @@ test("a private chat is chosen only at the start, stays marked, and offers only 
   assert.match(document.querySelector("header")!.textContent!, /Private/);
   assert.deepEqual(options(), ["Groq A", "Groq B"]);
   await type("And this");
+  await later(600);
   await click("Send message");
   assert.equal(sends()[1].body.chatId, 7);
 
@@ -442,4 +445,174 @@ test("a reply stopped before its first word says so", async () => {
   await click("Send message");
   await emit(end(""));
   assert.match(talk(), /Stopped before an answer was written/);
+});
+
+// What is written in private stays in private.
+
+const isOn = () => button("Private")?.getAttribute("aria-checked");
+const marked = () => /Private/.test(document.querySelector("header")!.textContent!);
+const pick = (file: File) => act(async () => {
+  const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
+  input.dispatchEvent(new window.Event("change", { bubbles: true }));
+});
+/** Holds the answer to a send back until the returned function is called. */
+function holdSends() {
+  let answer = (_: Answer) => {};
+  server["POST /api/runs"] = () => new Promise((resolve) => { answer = resolve; });
+  return (over: Partial<Answer> = {}) => act(async () => answer({ status: 201, body: { runId: "run-1", chatId: 7, questionId: 70, title: "New one", remaining: 19 }, ...over }));
+}
+
+test("text typed while a private chat is being started stays private when the chat is left first", async () => {
+  const answer = holdSends();
+  await open();
+  await click("Private");
+  await type("Secret one");
+  await click("Send message");
+  await type("Secret two");
+  assert.ok(marked());
+  await click("Second");
+  await answer();
+  await click("New chat");
+  assert.equal(box().value, "Secret two");
+  assert.equal(isOn(), "true");
+  assert.ok(marked());
+  await click("Send message");
+  assert.deepEqual([sends()[1].body.content, sends()[1].body.isPrivate, sends()[1].body.model], ["Secret two", true, "groq-a"]);
+  await answer();
+});
+
+test("the screen for a new chat does not turn from private to normal while someone is on it", async () => {
+  const answer = holdSends();
+  await open();
+  await click("Private");
+  await type("Secret one");
+  await click("Send message");
+  await click("New chat");
+  assert.equal(isOn(), "true");
+  await answer();
+  assert.equal(isOn(), "true");
+});
+
+test("a new chat is normal again once a private one was started and nothing is left in the box", async () => {
+  const answer = holdSends();
+  await open();
+  await click("Private");
+  await type("Secret one");
+  await click("Send message");
+  await click("Second");
+  await answer();
+  await click("New chat");
+  assert.equal(isOn(), "false");
+});
+
+test("a file picked for a private chat makes the chat it lands in private", async () => {
+  const answer = holdSends();
+  let read = () => {};
+  const file = Object.assign(new File(["secret"], "secret.txt", { type: "text/plain" }));
+  const realReader = globalThis.FileReader;
+  globalThis.FileReader = class { result = "data:text/plain;base64,c2VjcmV0"; onload = () => {}; readAsDataURL() { read = () => this.onload(); } } as never;
+  try {
+    await open();
+    await click("Private");
+    await type("Secret one");
+    await pick(file);
+    await click("Send message");
+    await click("Second");
+    await answer(); // nothing is left in the box, and the file is still being read
+    await act(async () => read());
+    await click("New chat");
+    assert.match(talk(), /secret\.txt/);
+    assert.equal(isOn(), "true");
+  } finally {
+    globalThis.FileReader = realReader;
+  }
+});
+
+test("a model picked in a private chat is not used or remembered for normal ones", async () => {
+  const model = () => document.querySelector<HTMLSelectElement>("select[aria-label=Model]")!;
+  const choose = (id: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")!.set!.call(model(), id);
+    model().dispatchEvent(new window.Event("change", { bubbles: true }));
+  });
+  await open();
+  await choose("gemini-x");
+  await click("Private");
+  await choose("groq-b");
+  assert.equal(model().value, "groq-b");
+  await click("Private");
+  assert.equal(model().value, "gemini-x");
+  assert.equal(window.localStorage.getItem("luno.model"), "gemini-x");
+  window.localStorage.clear();
+});
+
+test("the browser does not put old text, files or choices back into the box", async () => {
+  await open();
+  assert.equal(box().form!.getAttribute("autocomplete"), "off");
+});
+
+test("after a refresh a private chat is marked even when the list of chats cannot be loaded", async () => {
+  await open();
+  await click("Private");
+  await type("Just us");
+  await click("Send message");
+  await emit(end("Yes"));
+  const address = window.location.search;
+  await act(async () => root.unmount());
+
+  server["GET /api/chat"] = () => ({ status: 503 });
+  root = createRoot(document.getElementById("root")!);
+  window.history.replaceState(null, "", `/dashboard${address}`);
+  await open();
+  assert.ok(marked());
+  assert.deepEqual([...document.querySelectorAll("select[aria-label=Model] option")].map((o) => o.textContent), ["Groq A", "Groq B"]);
+  assert.equal(window.location.search, address);
+});
+
+// Sending again, and the button that changes under the pointer.
+
+test("a sign-in that ran out does not make a send without a clear answer a new one", async () => {
+  const answers: Answer[] = [{ status: 504 }, { status: 401 }, { status: 401 }];
+  const accept = server["POST /api/runs"];
+  server["POST /api/runs"] = (call) => answers.shift() ?? accept(call);
+  await open();
+  await type("Only once");
+  await click("Send message");
+  await click("Send message");
+  await click("Send message");
+  const keys = sends().map((c) => c.body.clientKey);
+  assert.equal(keys.length, 4);
+  assert.equal(new Set(keys).size, 1);
+});
+
+test("the same words typed anew after a send without a clear answer are a new send", async () => {
+  const answers: Answer[] = [{ status: 504 }];
+  const accept = server["POST /api/runs"];
+  server["POST /api/runs"] = (call) => answers.shift() ?? accept(call);
+  await open();
+  await type("continue");
+  await click("Send message");
+  await type("");
+  await type("continue");
+  await click("Send message");
+  assert.notEqual(sends()[0].body.clientKey, sends()[1].body.clientKey);
+});
+
+test("a click on Stop that comes just after the end does not send the draft; Enter and a later click do", async () => {
+  await open();
+  await type("One");
+  await click("Send message");
+  await type("Half a thou");
+  await act(async () => streams[0].send(end("Answer")));
+  await click("Send message");
+  assert.equal(sends().length, 1);
+  assert.equal(box().value, "Half a thou");
+  await later(650);
+  await click("Send message");
+  assert.equal(sends().length, 2);
+
+  await type("Quick");
+  await act(async () => streams[1].send(end("Answer two", { id: 72 })));
+  await act(async () => void box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  assert.equal(sends().length, 3);
 });

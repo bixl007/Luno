@@ -60,6 +60,8 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
   return (
     <form
       onSubmit={onSubmit}
+      // Some browsers fill boxes in again after a refresh, but not the Private switch, which is not a form field.
+      autoComplete="off"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (e.dataTransfer.files.length === 0) return;

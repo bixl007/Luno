@@ -31,7 +31,7 @@ const SERVICES = [
   {
     name: "DuckDuckGo, Bing, Google News and Wikipedia",
     role: "Web search",
-    gets: "The search words, not the rest of the chat. When a question is clearly about recent events, the search words are your message exactly as you typed it. Otherwise the AI writes them.",
+    gets: "The search words, not the rest of the chat. If a message of up to 500 characters contains words such as “today”, “this week”, “latest” or “news”, or a year from 2025 on, the whole message is sent to them word for word, whatever it is about. The AI can also decide to search, and then writes the search words itself. Nothing from a private chat is sent to them.",
     does: "They answer the search. They see Luno's server, not your device. Luno also opens a few of the pages it finds, and those websites see a visit from Luno's server.",
   },
   {
@@ -95,19 +95,27 @@ export default function PrivacyPage() {
             <li>Your email address, and your username if you have one.</li>
             <li>Your chats: your messages, the answers, and the files you attach.</li>
             <li>How each answer was made, such as which AI wrote it, what was searched for and what was found.</li>
-            <li>Your personal settings, such as your nickname and custom instructions.</li>
+            <li>
+              Your personal settings, such as your nickname and custom instructions. A copy of them, as they were at that moment, is also kept
+              with each answer.
+            </li>
             <li>How many answers you asked for each day, to share the free service fairly.</li>
           </List>
           <p>
-            Your chats and settings stay until you delete them, and the daily counts until you delete your account. Your browser also remembers a few choices on your own device, such as the theme, the AI you
-            picked and the reading voice. Luno has no advertising and no visitor tracking.
+            Chats and settings stay until you delete them. The copies of your settings stay until you delete the chat they belong to, even if
+            you have changed or cleared your settings since. The daily counts stay until you delete your account.
+          </p>
+          <p>
+            Clerk, which handles sign-in, keeps cookies in your browser so that you stay signed in. Your browser also remembers a few choices
+            on your own device, such as the theme, the AI you picked and the reading voice. Luno has no advertising and no visitor tracking.
           </p>
         </Section>
 
         <Section title="Who receives your data">
           <p>
             Usually one AI service answers. You can choose it in the message box, but if it is busy, or your message is too long for it, another one may take over. Your personal
-            settings are sent with every message, in private chats too.
+            settings are sent with every message, in private chats too. If an answer is cut off, Luno can continue it later, even when you have
+            closed the page, and then sends the chat to an AI service again.
           </p>
           <ul className="space-y-3">
             {SERVICES.map(({ name, role, gets, does }) => (
@@ -141,10 +149,12 @@ export default function PrivacyPage() {
         <Section title="Download or delete your data">
           <List>
             <li>
-              <span className="text-foreground">Download:</span> open Personalise, at the bottom of the chat list, and choose Download my data. You get one file with your account details,
-              settings, chats, messages and files. The notes on how each answer was made and the daily counts are not in it.
+              <span className="text-foreground">Download:</span> open Personalise, at the bottom of the chat list, and choose Download
+              my data. You get one file with your account details, settings, chats, messages and files. Not in it are the notes on how each answer
+              was made (with their copies of your settings), the daily counts, an answer that is still being written, and a private chat whose
+              24 hours are over but which has not been deleted yet.
             </li>
-            <li><span className="text-foreground">Delete a chat:</span> its messages, files and notes are deleted with it.</li>
+            <li><span className="text-foreground">Delete a chat:</span> its messages, files, notes and copies of your settings are deleted with it.</li>
             <li><span className="text-foreground">Delete everything:</span> open Personalise and choose Delete my account. Your sign-in is deleted too.</li>
           </List>
           <p>

@@ -125,6 +125,23 @@ test("a long history is read in parts, and every row comes once", async () => {
   assert.ok(queries.filter((sql) => sql.includes('FROM "File"')).length >= 3);
 });
 
+test("very long messages are read a few at a time", async () => {
+  await addPerson("ann");
+  const id = await addChat("ann", "a");
+  await db.query(`INSERT INTO "Message" (content, "chatId", "userId", role) SELECT repeat(n::text, 3000000), $1::int, 'ann', 'user' FROM generate_series(1, 5) n`, [id]);
+  const res = await download();
+
+  let largest = 0;
+  const pieces: Uint8Array[] = [];
+  for await (const piece of res.body as any) {
+    largest = Math.max(largest, piece.length);
+    pieces.push(piece);
+  }
+
+  assert.deepEqual(JSON.parse(Buffer.concat(pieces).toString()).messages.map((m: any) => m.content.length), [1, ...Array(5).fill(3_000_000)]);
+  assert.ok(largest < 7_000_000, `${largest} bytes at once`);
+});
+
 test("a database failure half way breaks the download off instead of ending it as if it were complete", async (t) => {
   await addPerson("ann");
   await addChat("ann", "a");

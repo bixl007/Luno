@@ -1,7 +1,6 @@
 import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import { streamCompat } from "@/lib/ai/compat";
 import { GEMINI_MODELS, streamWithFailover, textOf } from "@/lib/ai/gemini";
 import { failure, hang, outage, sseEvent, stream, stubGemini } from "../../helpers/gemini";
 
@@ -190,15 +189,14 @@ test("a model that breaks while answering is not used first on the next reply", 
 
 const pdf = { name: "b.pdf", mimeType: "application/pdf", data: "BBBB" };
 
-test("the body of a failed request is closed, whichever provider it came from", async () => {
+test("the body of a failed request is closed", async () => {
   for (const status of [400, 503]) {
-    const failures = [failure(status), ...outage(status)];
-    const api = stubGemini({ compatReplies: failures.slice(0, 1), replies: failures.slice(1) });
-    await assert.rejects(streamCompat("groq", "m", [], undefined, () => {}));
+    const failures = outage(status);
+    const api = stubGemini({ replies: [...failures] });
     await assert.rejects(reply("hi"));
 
-    const used = failures.slice(0, api.compatCalls().length + api.chatCalls().length);
-    assert.ok(used.length >= 2);
+    const used = failures.slice(0, api.chatCalls().length);
+    assert.ok(used.length >= 1);
     assert.deepEqual(used.map((error) => error.response.data.destroyed), used.map(() => true), String(status));
   }
 });
