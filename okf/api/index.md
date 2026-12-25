@@ -8,4 +8,5 @@ All routes live under `src/app/api/`, are wrapped in `route()` from `src/lib/htt
 * [/api/preferences](preferences.md) - Read and save profile and personalisation settings.
 * [/api/account](account.md) - Delete the signed-in user's data and account.
 * [/api/account/export](account-export.md) - Download everything the signed-in user has saved.
+* [/api/memories](memories.md) - List and delete what a person asked Luno to remember.
 * [/api/webhooks/clerk](clerk-webhook.md) - Mirrors new and deleted Clerk users in the database.

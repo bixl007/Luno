@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Memories can be listed, deleted and turned off in the settings dialog, through [/api/memories](/api/memories.md) and the `memory` preference.
 * **Creation**: Added the [privacy page](/ui/privacy-page.md) and "Download my data" in Settings ([/api/account/export](/api/account-export.md)), with notes in the settings dialog and under the file button.
 * **Update**: `prisma/roles.sql` refuses a `luno_app` that already has rights it should not have, and a query waits up to 20 seconds for a Neon database to wake. See [environment](/operations/environment.md).
 * **Deletion**: Removed the previous way of answering: the `POST` methods of [/api/chat](/api/chat.md) and [/api/message](/api/message.md), `src/lib/ai/reply.ts` (its concept, the reply loop, is now [models in a run](/ai/run-model.md)) and `src/lib/http/ndjson.ts`. Every reply is a [run](/request-flow.md). Model streams that end early are now always refused ([failover](/ai/failover.md)).
