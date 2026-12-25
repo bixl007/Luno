@@ -5,7 +5,7 @@ description: "Runs the real engine through random failures that a seed decides, 
 resource: ../../sim
 tags: [engine, runs, testing, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:21:22Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:35:39Z }
 ---
 
 The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
@@ -51,11 +51,11 @@ Each is a small change to a temporary copy of the engine, for example a write th
 
 PGlite cannot run two statements at the same moment, so a smaller test does it for real. Three server processes with the real Prisma client take the runs of eight chats at once on a real Postgres. The test kills them with `SIGKILL` and freezes them with `SIGSTOP` for longer than the lease, with the real lease of 8 seconds, while people send twice, press Stop, open second tabs and delete chats. The same rules look at the same evidence: every claim has a database connection of its own name, and every call to the model is written to a file at once, so that a killed process leaves its notes.
 
-The seed picks what breaks, but real processes do not run the same way twice, so a round cannot be replayed. The model and the tools do not fail here, and the reader runs in the test's own process. `tests/db/crash.test.ts` runs one round in CI.
+The seed picks what breaks, but real processes do not run the same way twice, so a round cannot be replayed. The model and the tools do not fail here, and the reader runs in the test's own process. `tests/db/crash.test.ts` runs one round in CI. `src/data/sim-real-results.json` is the file of a run of 4 rounds, committed unchanged.
 
 # The result file
 
-Written by the run itself, never by hand. `Results` in `results.ts` is the format:
+Written by the run itself, never by hand. `src/data/sim-results.json` is the file of a CI run, committed unchanged; the [Crash Lab](/api/lab.md) shows it. `Results` in `results.ts` is the format:
 
 | Field | Meaning |
 |-------|---------|

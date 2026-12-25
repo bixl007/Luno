@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:31:11Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:14:51Z }
 ---
 
 ```
@@ -46,6 +46,12 @@ tests/
   helpers/             Shared stubs and fakes
 sim/                   The crash simulator (`npm run sim`)
 scripts/               okf-check.mjs, lab.mjs (runs the Crash Lab on a laptop)
+challenge/             The three-prompt challenge
+  prompts.md           The three prompts, word for word
+  start/               A small ordinary chatbot with its own package.json, README and tests; the app does not use it
+  rival/               What an AI tool made of it with the three prompts, unedited
+  results/             Measured results, one file for each run
+  run/                 The comparison: `run.ts` puts the systems in `systems.ts` through `failures.ts` on a local Postgres and judges what is left
 prisma/                Schema, migrations and roles.sql (the app's database role)
 okf/                   This knowledge bundle
 ```

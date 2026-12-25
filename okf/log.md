@@ -1,10 +1,13 @@
 # Luno Update Log
 
 ## 2026-12-25
-* **Creation**: The [crash simulator](/engine/simulator.md) also has a test with real processes on a real Postgres, killed and frozen while they work (`npm run sim:real`, `tests/db/crash.test.ts`).
+* **Creation**: The [crash simulator](/engine/simulator.md) also has a test with real processes on a real Postgres, killed and frozen while they work (`npm run sim:real`, `tests/db/crash.test.ts`), and its result in `src/data/sim-real-results.json`.
+* **Creation**: Added `src/data/sim-results.json`, the result of 10,000 seeds of the [crash simulator](/engine/simulator.md) as CI wrote it. Earlier runs had found two mistakes in the engine and one gap in the simulator, and its rules are stricter since.
 * **Creation**: Added the [crash simulator](/engine/simulator.md) (`sim/`, `npm run sim`, `npm run sim:replay`), which runs the engine through random failures decided by a seed, checks six rules, and has to find deliberate bugs. A CI job runs 10,000 seeds.
-* **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
-* **Update**: The [Crash Lab](/api/lab.md) says only what is true when just the worker is stopped or the crash comes in the last moment, explains why it shows a recording, and shows a simulator run only when it counts. Its [steps for Vercel and Neon](/operations/crash-lab.md) put the address in front of every Prisma command.
+* **Update**: Rewrote the readme around surviving a crash, added a [video script](/video-script.md), and extended the [go-live steps](/operations/go-live.md) to every migration of this version.
+* **Creation**: Added the challenge's rival (`challenge/rival/`), the first measured result and its explanation (`challenge/README.md`): under six failures the rival did as well as Luno. See [repository structure](/operations/repository-structure.md).
+* **Creation**: Added the challenge's comparison in `challenge/run/`: real servers of each system on a local Postgres, one model for all, and the same seeded failures. Nothing is measured yet.
+* **Creation**: Added `challenge/`: the three prompts, and `challenge/start/`, the small ordinary chatbot they are about. It is separate from the app and its tests run in CI's database job. See [repository structure](/operations/repository-structure.md).
 * **Update**: The [worker](/engine/worker.md) keeps its steps in order of their index and looks them up by it, so a turn that asks for code and then for another tool goes on. The crash simulator found that it did not.
 * **Update**: The [chat interface](/ui/chat-ui.md) shows what Luno did for an answer, citations with the lines it read, versions of questions and answers, restarting from a step, Research, and Python that runs in the page.
 * **Update**: The sidebar has search, rename, pin and the parts Today, Yesterday and Earlier, there are keyboard shortcuts, and the suggestions on the first screen are sent when tapped. See the [chat interface](/ui/chat-ui.md).
@@ -33,7 +36,6 @@
 * **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
 * **Update**: When the server closed its connections, `src/lib/db/sql.ts` replaces the Prisma client for the whole process and does not wait for the old one. Prisma went on using closed connections for 15 seconds (measured).
 * **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
-
 * **Creation**: [/api/runs](/api/runs.md) also makes another answer, an edited question and a restart from a step, shows how an answer was made, and takes the result of code the browser ran.
 * **Update**: [/api/chat](/api/chat.md) searches, renames, pins and moves between branches; [/api/message](/api/message.md) names the alternatives of each message.
 

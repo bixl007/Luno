@@ -71,6 +71,11 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run test:db
+      - name: Tests of the challenge's chatbot
+        working-directory: challenge/start
+        env:
+          DATABASE_URL: postgresql://luno:luno@127.0.0.1:5432/luno
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
 
   simulator:
     runs-on: ubuntu-latest
