@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:58:11Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:20:24Z }
 ---
 
 ```
@@ -41,7 +41,7 @@ scripts/               Dev tooling (okf-check.mjs)
 challenge/             The three-prompt challenge
   prompts.md           The three prompts, word for word
   start/               A small ordinary chatbot with its own package.json, README and tests; the app does not use it
-  run/                 Parts of the comparison: the judge, the model every system talks to, and a person's network
+  run/                 The comparison: `run.ts` puts the systems in `systems.ts` through `failures.ts` on a local Postgres and judges what is left
 prisma/                Schema, migrations and roles.sql (the app's database role)
 okf/                   This knowledge bundle
 ```
