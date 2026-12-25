@@ -2,11 +2,9 @@
 // Clerk faked, and Gemini stubbed. Unit and API tests check pieces; this checks they work as one product.
 import { test, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { Webhook } from "svix";
 import { outage, restoreGemini, stream, stubGemini } from "../helpers/gemini";
-import { deltasOf, mockServerDeps, readEvents, request } from "../helpers/routes";
+import { deltasOf, mockServerDeps, readEvents, request, signedWebhook } from "../helpers/routes";
 
-const SECRET = `whsec_${Buffer.from("integration-secret-0123456789").toString("base64")}`;
 const { db, signInAs } = mockServerDeps();
 let chats: typeof import("@/app/api/chat/route");
 let messages: typeof import("@/app/api/message/route");
@@ -20,23 +18,11 @@ before(async () => {
 beforeEach(() => {
   db.reset();
   signInAs(null);
-  process.env.CLERK_WEBHOOK_SECRET = SECRET;
 });
-afterEach(() => {
-  restoreGemini();
-  delete process.env.CLERK_WEBHOOK_SECRET;
-});
+afterEach(restoreGemini);
 
 async function signUp(id: string, email: string) {
-  const payload = JSON.stringify({ type: "user.created", data: { id, email_addresses: [{ email_address: email }] } });
-  const when = new Date();
-  const res = await webhook.POST(
-    request("POST", "/api/webhooks/clerk", payload, {
-      "svix-id": `msg_${id}`,
-      "svix-timestamp": String(Math.floor(when.getTime() / 1000)),
-      "svix-signature": new Webhook(SECRET).sign(`msg_${id}`, when, payload),
-    })
-  );
+  const res = await webhook.POST(signedWebhook({ type: "user.created", data: { id, email_addresses: [{ email_address: email }] } }));
   assert.equal(res.status, 200);
 }
 

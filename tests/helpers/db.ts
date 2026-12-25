@@ -15,6 +15,7 @@ export function createFakeDb() {
 
   const withMessages = (chat: Row, include?: { messages?: boolean }): Row =>
     include?.messages ? { ...chat, messages: messages.filter((m) => m.chatId === chat.id) } : { ...chat };
+  const failure = (code: string) => Object.assign(new Error("Fake database error"), { name: "PrismaClientKnownRequestError", code });
   const findChat = (id: number) => chats.find((c) => c.id === id);
   const removeWhere = (rows: Row[], matches: (row: Row) => boolean) => {
     for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i])) rows.splice(i, 1);
@@ -29,7 +30,7 @@ export function createFakeDb() {
     user: {
       findUnique: async ({ where }: Row) => users.get(where.id) ?? null,
       findUniqueOrThrow: async ({ where }: Row) => {
-        if (!users.has(where.id)) throw Object.assign(new Error("Not found"), { name: "PrismaClientKnownRequestError", code: "P2025" });
+        if (!users.has(where.id)) throw failure("P2025");
         return users.get(where.id)!;
       },
       create: async ({ data }: Row) => {
@@ -37,10 +38,11 @@ export function createFakeDb() {
         users.set(data.id, row);
         return row;
       },
-      /** As with `skipDuplicates`: a row whose id or email is taken is left out. */
-      createMany: async ({ data }: Row) => {
+      createMany: async ({ data, skipDuplicates }: Row) => {
         for (const row of data) {
-          if (![...users.values()].some((user) => user.id === row.id || user.email === row.email)) users.set(row.id, { createdAt: now(), ...row });
+          const taken = [...users.values()].some((user) => user.id === row.id || user.email === row.email);
+          if (taken && !skipDuplicates) throw failure("P2002");
+          if (!taken) users.set(row.id, { createdAt: now(), ...row });
         }
       },
       upsert: async ({ where, update, create }: Row) => {
@@ -50,6 +52,7 @@ export function createFakeDb() {
         return row;
       },
       update: async ({ where, data }: Row) => {
+        if (!users.has(where.id)) throw failure("P2025");
         const row = { ...users.get(where.id)!, ...data };
         users.set(where.id, row);
         return row;
