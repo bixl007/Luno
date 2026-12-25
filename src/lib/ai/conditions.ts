@@ -2,6 +2,7 @@
 // "what is the weather in X right now": scraped pages are stale or unrelated, so this is its own tool.
 import axios from "axios";
 import { errorSummary } from "@/lib/errorSummary";
+import { within } from "./timeLimit";
 
 const GEO_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
@@ -33,11 +34,11 @@ export function pickPlace(places: Place[], hint: string): Place | undefined {
 }
 
 /** Current local time and weather for a place name; null if the place is unknown or a service is down. */
-export async function placeConditions(input: string, now = new Date()): Promise<Conditions | null> {
+export async function placeConditions(input: string, now = new Date(), signal?: AbortSignal): Promise<Conditions | null> {
   const { name, hint } = splitPlace(input);
   if (!name) return null;
   try {
-    const geo = await axios.get(GEO_URL, { params: { name, count: 10, language: "en", format: "json" }, timeout: TIMEOUT_MS });
+    const geo = await axios.get(GEO_URL, { params: { name, count: 10, language: "en", format: "json" }, signal: within(TIMEOUT_MS, signal) });
     const place = pickPlace(geo.data?.results ?? [], hint);
     if (!place) return null;
     const forecast = await axios.get(FORECAST_URL, {
@@ -47,7 +48,7 @@ export async function placeConditions(input: string, now = new Date()): Promise<
         current: "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
         timezone: "auto",
       },
-      timeout: TIMEOUT_MS,
+      signal: within(TIMEOUT_MS, signal),
     });
     const c = forecast.data?.current;
     if (!c || typeof c.temperature_2m !== "number") return null;
