@@ -262,6 +262,27 @@ test("runs on a real Postgres", (t) =>
         assert.deepEqual(sent, { kind: "noUser" });
       });
 
+      await step("a statement that waits for a row holds no lock on the rows below it", async () => {
+        const free = (table: "Chat" | "Run", id: unknown) => db.query(`SELECT 1 AS free FROM "${table}" WHERE id = $1 FOR UPDATE SKIP LOCKED`, [id]);
+        const { run, at } = await working();
+        let unlocked: unknown[] = [];
+        const finished = await overtake(
+          (tx) => tx.query(`SELECT 1 FROM "Chat" WHERE id = $1 FOR UPDATE`, [run.chatId]),
+          1,
+          () => finishRun(db, at, { status: "done", content: "x", sources: [], events: [] }),
+          async () => (unlocked = await free("Run", run.id)),
+        );
+        assert.deepEqual([unlocked.length, finished?.seq], [1, 1]);
+
+        const sent = await overtake(
+          (tx) => tx.query(`SELECT 1 FROM "User" WHERE id = 'ann' FOR UPDATE`),
+          1,
+          () => createRun(db, send({ chatId: run.chatId })),
+          async () => (unlocked = await free("Chat", run.chatId)),
+        );
+        assert.deepEqual([unlocked.length, sent.kind], [1, "created"]);
+      });
+
       await step("deleting while a run is written, finished and sent to never deadlocks", async () => {
         for (let i = 0; i < 40; i++) {
           const { run, at } = await working({ limits: { ...LIMITS, replies: 1000 } });

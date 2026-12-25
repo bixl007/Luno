@@ -1,5 +1,6 @@
 import { mock } from "node:test";
 import * as server from "next/server";
+import type { RunEvent } from "@/lib/engine/types";
 import { createTestDb } from "./pglite";
 import { mockServerDeps, request } from "./routes";
 
@@ -54,4 +55,25 @@ export function parseSse(text: string) {
     return field("data") === undefined ? [] : [{ seq: Number(field("id")), ...JSON.parse(field("data")!) }];
   });
   return { events, comments: blocks.flat().filter((line) => line.startsWith(":")) };
+}
+
+/** Reads a Server-Sent Events response as it arrives. */
+export function listen(res: Response) {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  const events = () => parseSse(text.slice(0, text.lastIndexOf("\n\n") + 2)).events as RunEvent[];
+  return {
+    events,
+    /** Reads on until `enough`, or without it until the server closes the stream. */
+    until: async (enough: (events: RunEvent[]) => boolean = () => false): Promise<RunEvent[]> => {
+      while (!enough(events())) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value, { stream: true });
+      }
+      return events();
+    },
+    leave: () => reader.cancel(),
+  };
 }
