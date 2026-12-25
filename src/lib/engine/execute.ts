@@ -1,8 +1,8 @@
-import { HELD_CHARACTERS, joinContinuation } from "./continuation";
+import { HELD_CHARACTERS, isRecognisable, joinContinuation } from "./continuation";
 import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, type Progress } from "./store";
 import { textOf } from "./transcript";
 import type { EngineDeps, ModelOutput, RunRow, Source, StepRow, ToolCall, ToolOutput } from "./types";
-import { createWriter, type Writer } from "./writer";
+import { createWriter, withTimeLimit, type Writer } from "./writer";
 
 /** The host ends a function after 300 seconds; the rest is for handing over. */
 const WORK_MS = 270_000;
@@ -20,7 +20,8 @@ const MAX_SOURCES = 6;
  * `startedAt` is when the function this runs in started. It rejects only when the run could not be claimed because the
  * database failed. The model and the tools must settle soon after their signal is aborted, because it waits for them.
  */
-export async function execute(runId: string, deps: EngineDeps, { startedAt }: { startedAt: number }): Promise<void> {
+export async function execute(runId: string, given: EngineDeps, { startedAt }: { startedAt: number }): Promise<void> {
+  const deps = { ...given, db: withTimeLimit(given) };
   const { db, clock } = deps;
   const workFor = startedAt + WORK_MS - clock.now();
   if (workFor <= 0) return;
@@ -127,19 +128,25 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer, timeIsUp: () 
     const rounds = done.filter(({ kind, output }) => kind === "model" && (output as ModelOutput).toolCalls.length).length;
     const toolsAllowed = rounds < deps.maxToolRounds(run, done);
     const written = (events: Progress[] = []) => textOf([...writer.log, ...events].filter((event) => event.type !== "end" && event.type !== "takeover" && event.data.step === index));
+    const reset = () => writer.write([{ type: "reset", data: { step: index } }]);
     await begin(step, label);
 
     for (let failures = 0; ; ) {
-      const soFar = written();
+      const saved = written();
+      // Too short to notice if the model repeats it, so it is written again.
+      const soFar = isRecognisable(saved) ? saved : "";
+      if (saved && !soFar) await reset();
       try {
         const result = await attempt(index, soFar, done, toolsAllowed);
         if (result === "restart") {
-          await writer.write([{ type: "reset", data: { step: index } }]);
+          await reset();
           continue;
         }
         return await finish(step, label, "finished", (events) => ({ ...result, text: written(events) }));
       } catch (error) {
-        if (writer.signal.aborted || ++failures > MAX_FAILURES) throw error;
+        // A provider that refuses the content would refuse it again.
+        const refused = Object(error).code === "ERR_BLOCKED";
+        if (writer.signal.aborted || refused || ++failures > MAX_FAILURES) throw error;
         await writer.write(); // so that the next try goes on from all of its text
       }
     }

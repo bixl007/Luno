@@ -1,6 +1,8 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
+* **Update**: `src/lib/db/sql.ts` opens new connections as soon as the server closed the old ones. Prisma went on using them for 15 seconds (measured).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.
 * **Creation**: Added `prisma/roles.sql` (a database role for the app that cannot change tables), `src/lib/db/connection.ts` (a Neon host's certificate is always checked) and `src/lib/db/sql.ts` (plain SQL through Prisma). See [environment](/operations/environment.md).
 * **Update**: Request bodies and chat ids are checked before they reach the database (`readBody`, `readId`), looking a person up in Clerk takes 5 seconds at most, and deleting an account clears the person's data once more at the end. See [API](/api/index.md), [authentication](/auth.md) and [/api/account](/api/account.md).
