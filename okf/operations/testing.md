@@ -40,7 +40,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # Continuous integration
 
-`.github/workflows/check.yml` runs on every pull request and on pushes to `main` and `luno-next`, as three parallel jobs: `check` (`npm run check`), `build` (`npm run build:check`, with made-up Clerk values) and `database` (`npm run test:db` against Postgres 17). It uses no secrets and can only read the repository. A new push to a pull request cancels its older run.
+`.github/workflows/check.yml` runs on every pull request and on pushes to `main` and `luno-next`, as three parallel jobs: `check` (`npm run check`), `build` (`npm run build:check`, with made-up Clerk values) and `database` (`npm run test:db` against Postgres 17, then the tests of `challenge/start`, which has its own dependencies). It uses no secrets and can only read the repository. A new push to a pull request cancels its older run.
 
 # Helpers (`tests/helpers/`)
 
