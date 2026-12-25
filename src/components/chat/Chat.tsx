@@ -305,7 +305,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       res = await signedInFetch("/api/runs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientKey, chatId, content: sent.text, attachments: sent.files, model: chosenModel, isPrivate: chatId === undefined && sent.isPrivate }),
+        body: JSON.stringify({ clientKey, chatId, content: sent.text, attachments: sent.files, model: chosenModel, isPrivate: chatId === undefined ? sent.isPrivate : isPrivate }),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
       body = await res.json();

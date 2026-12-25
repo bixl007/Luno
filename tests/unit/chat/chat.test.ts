@@ -421,6 +421,7 @@ test("a private chat is chosen only at the start, stays marked, and offers only 
   await later(600);
   await click("Send message");
   assert.equal(sends()[1].body.chatId, 7);
+  assert.equal(sends()[1].body.isPrivate, true, "the server refuses this for a normal chat");
 
   await click("New chat");
   assert.equal(button("Private").getAttribute("aria-checked"), "false");
