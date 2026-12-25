@@ -106,7 +106,7 @@ export async function streamCompat(
       call.name += piece.function?.name ?? "";
       call.arguments += piece.function?.arguments ?? "";
     }
-    finishReason = choice?.finish_reason ?? finishReason;
+    finishReason = choice?.finish_reason || finishReason;
   }, () => finishReason !== undefined);
   signal?.throwIfAborted();
   assertComplete(finishReason, failure);

@@ -34,7 +34,7 @@ When a step already has text, the model gets the conversation, that text as its 
 
 # Private chats
 
-A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no Gemini, no OpenRouter, no tools, no automatic search and no fallback. Its [system prompt](/ai/system-prompt.md) says that it cannot look things up. A request is kept within Groq's 8,000 tokens (counted with care: 3 bytes a token, 2,048 an image) by leaving out older files first and then older turns. If Groq has no key, fails, cannot read the question's own files, or the question alone is too large, the reply says which. Whoever makes [titles](/ai/chat-title.md) must skip private chats: titles come from Gemini.
+A run with `isPrivate` asks Groq and nothing else, whatever model was picked: no Gemini, no OpenRouter, no tools, no automatic search and no fallback. Its [system prompt](/ai/system-prompt.md) says that it cannot look things up. A request is kept within Groq's 8,000 tokens (counted with care: 3 bytes a token, every digit a token, 2,048 an image) by leaving out older files first and then older turns. If Groq still answers `413`, it is asked once more with only the question and its own files. If Groq has no key, fails, cannot read the question's own files, or the question alone is too large, the reply says which. Whoever makes [titles](/ai/chat-title.md) must skip private chats: titles come from Gemini.
 
 # Tests
 
