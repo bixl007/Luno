@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { Lab } from "@/components/lab/Lab";
+import { labEnabled, labSettings } from "@/lib/lab/config";
+import { activeRun } from "@/lib/lab/runs";
+import { VISITOR_COOKIE, visitorOf } from "@/lib/lab/visitor";
+
+// Whether the page exists depends on the server's settings, so it must not be decided at build time.
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Crash Lab", description: "Crash the server in the middle of an answer and watch another process finish it." };
+
+export default async function LabPage() {
+  if (!labEnabled()) notFound();
+  const visitor = visitorOf((await cookies()).get(VISITOR_COOKIE)?.value);
+  // A refresh in the middle of an answer goes on showing it.
+  return <Lab crashMode={labSettings().crash} initial={visitor ? await activeRun(visitor) : null} />;
+}
