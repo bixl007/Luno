@@ -20,10 +20,11 @@ src/
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
     ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
-    db/                prisma.ts (client singleton), deleteUser.ts (removes everything a person owns)
+    db/                prisma.ts (client singleton), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
     engine/            Replies as runs: types, transcript, store. Imports nothing from the other folders
-    http/              ndjson.ts (streaming wire format, server and client)
+    http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper and body reader for API routes)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
+    cutText.ts         Cuts text to a length without splitting an emoji (pure, shared)
     errorSummary.ts    What log lines say about an error: name, code, status (pure, shared)
     preferences.ts     Profile and personalisation settings and validation (pure, shared)
     utils.ts           cn() class helper (shadcn convention, path fixed by components.json)
@@ -47,7 +48,7 @@ okf/                   This knowledge bundle
 * **`lib/` is split by concern**, not by file type: `ai/` (model, prompt, search, titles), `db/`, `engine/`, `http/`. A new concern gets a new folder; do not add a catch-all `utils`.
 * **Dependency direction:** `app` → `components`, `lib`. `components` → `lib/http` and `components/ui`. Inside `lib/ai`: `reply` → `gemini`, `prompt`, `webSearch`, `needsSearch`; `title` and `webSearch` → `gemini`; `webSearch` → `openPage`; `gemini` imports nothing from the other files. `lib/ai` may import types from `lib/http`. `lib` never imports from `components` or `app`.
 * **Imports use the `@/` alias** (`@/lib/ai/reply`), never `../../`, except for a sibling in the same folder.
-* **Server-only code** (`lib/ai`, `lib/db`) is never imported by a client component. `lib/http/ndjson.ts`, `lib/attachments.ts`, `lib/errorSummary.ts` and `lib/preferences.ts` are shared modules that are pure, safe in both places. `lib/ai/models.ts` is server-only: the page passes the list to the client as props.
+* **Server-only code** (`lib/ai`, `lib/db`) is never imported by a client component. `lib/http/ndjson.ts`, `lib/attachments.ts`, `lib/cutText.ts`, `lib/errorSummary.ts` and `lib/preferences.ts` are shared modules that are pure, safe in both places. `lib/ai/models.ts` is server-only: the page passes the list to the client as props.
 * **Tests mirror the source tree** under `tests/`, see [testing](/operations/testing.md). Tests are not placed next to source files.
 
 # Where does new code go?

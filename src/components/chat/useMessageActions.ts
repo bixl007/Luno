@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { notify } from "@/components/ui/Toaster";
-import { errorSummary } from "@/lib/errorSummary";
 import { printMessage } from "./printMessage";
 import { chunkForSpeech, cleanForSpeech, pickVoice, VOICE_KEY } from "./speech";
 
@@ -115,7 +114,7 @@ export function useMessageActions() {
       notify.info("In the print window, choose Save as PDF", 3500);
       await printMessage(source);
     } catch (error) {
-      console.error("Error exporting PDF:", errorSummary(error));
+      console.error("Error exporting PDF:", error);
       notify.error("Failed to export PDF");
     }
   };

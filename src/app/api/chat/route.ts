@@ -1,12 +1,14 @@
 import { getAuth } from '@clerk/nextjs/server';
+import { ensureUser } from '@/lib/db/ensureUser';
 import prisma from '@/lib/db/prisma';
-import { NextResponse, NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { generateGeminiResponse, withoutSources } from '@/lib/ai/reply';
 import { ndjsonResponse } from '@/lib/http/ndjson';
 import { fallbackTitle, generateChatTitle } from '@/lib/ai/title';
 import { attachmentNote } from '@/lib/ai/prompt';
 import { attachmentMeta, parseAttachments } from '@/lib/attachments';
 import { readPreferences } from '@/lib/preferences';
+import { readBody, route } from '@/lib/http/route';
 
 // Replies that run a web search take several sequential model calls.
 export const maxDuration = 60;
@@ -18,7 +20,7 @@ const ensureAiUser = () =>
     create: { id: 'luno-ai', email: 'luno-ai@local', username: 'Luno' },
   });
 
-export async function GET(req: NextRequest) {
+export const GET = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json([], { status: 401 });
   const chats = await prisma.chat.findMany({
@@ -27,22 +29,21 @@ export async function GET(req: NextRequest) {
     select: { id: true, title: true }
   });
   return NextResponse.json(chats);
-}
+});
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { title, firstMessage, model, attachments: rawAttachments } = await req.json();
+  const body = await readBody(req);
+  if (!body) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  const { title, firstMessage, model, attachments: rawAttachments } = body;
+  if (title != null && typeof title !== 'string') return NextResponse.json({ error: 'The title must be text' }, { status: 400 });
   const parsed = parseAttachments(rawAttachments);
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { attachments } = parsed;
 
-  let dbUser = await prisma.user.findUnique({ where: { id: userId } });
-  if (!dbUser) {
-    dbUser = await prisma.user.create({
-      data: { id: userId, email: `${userId}@noemail.local` },
-    });
-  }
+  const found = await ensureUser(userId);
+  if ('error' in found) return NextResponse.json({ error: found.error }, { status: found.status });
 
   if (!firstMessage && attachments.length === 0) {
     const chat = await prisma.chat.create({
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     const aiContent = await generateGeminiResponse(text, null, send, {
       model,
       attachments,
-      preferences: readPreferences(dbUser.preferences)
+      preferences: readPreferences(found.user.preferences)
     });
     // The database is a network round trip away, so the saves run together and the chat is assembled from what they
     // return instead of being read back: one wait instead of four.
@@ -94,9 +95,9 @@ export async function POST(req: NextRequest) {
     }
     send({ type: 'done', data: { ...saved, messages: [...chat.messages, ...(assistantMessage ? [assistantMessage] : [])] } });
   });
-}
+});
 
-export async function DELETE(req: NextRequest) {
+export const DELETE = route(async (req) => {
   const { userId } = getAuth(req);
   const chatId = req.nextUrl.searchParams.get('chatId');
   if (!userId || !chatId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -104,4 +105,4 @@ export async function DELETE(req: NextRequest) {
   if (!chat || chat.userId !== userId) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   await prisma.chat.delete({ where: { id: Number(chatId) } });
   return NextResponse.json({ success: true });
-}
+});

@@ -41,6 +41,15 @@ test("deletes the signed-in person's data and Clerk account, and nobody else's",
   assert.deepEqual(deletedAccounts, ["user_1"]);
 });
 
+test("messages the person wrote in someone else's chat are deleted, and that chat stays", async () => {
+  const theirs = db.chats.find((c) => c.userId === "user_2")!;
+  await db.prisma.message.create({ data: { chatId: theirs.id, userId: "user_1", content: "Hi", role: "user" } });
+
+  assert.equal((await remove()).status, 200);
+  assert.deepEqual(db.chats.map((c) => c.id), [theirs.id]);
+  assert.deepEqual(db.messages.map((m) => m.userId), ["user_2", "luno-ai"]);
+});
+
 test("when Clerk fails the person is told what is left, and trying again finishes the job", async () => {
   clerk.failWith = clerkError(503);
   const failed = await remove();

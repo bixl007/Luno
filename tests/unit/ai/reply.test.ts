@@ -544,3 +544,21 @@ test("a fast-provider model can call place_conditions too, and a failed lookup i
   assert.match(api.compatCalls()[1].body.messages![3].content, /Could not find that place/);
   assert.ok(!text.includes("open-meteo"), "no credit when nothing was used");
 });
+
+test("the body of a failed request is closed, whichever provider it came from", async () => {
+  process.env.GROQ_API_KEY = "test";
+  try {
+    for (const status of [400, 503]) {
+      const failures = [failure(status), ...outage(status), failure(status)];
+      const api = stubGemini({ compatReplies: failures.slice(0, 1), replies: failures.slice(1) });
+      await generateGeminiResponse("hi");
+
+      const used = failures.slice(0, api.compatCalls().length + api.chatCalls().length);
+      assert.ok(used.length >= 2);
+      assert.deepEqual(used.map((error) => error.response.data.destroyed), used.map(() => true), String(status));
+      mock.restoreAll();
+    }
+  } finally {
+    delete process.env.GROQ_API_KEY;
+  }
+});
