@@ -51,7 +51,9 @@ test("GET returns a chat's messages oldest first", async () => {
 
   const res = await route.GET(request("GET", `/api/message?chatId=${chat.id}`));
 
-  assert.deepEqual((await res.json()).map((m: any) => m.content), ["first", "second", "third"]);
+  const { messages, activeRun } = await res.json();
+  assert.deepEqual(messages.map((m: any) => m.content), ["first", "second", "third"]);
+  assert.equal(activeRun, null);
 });
 
 test("POST rejects a missing session, missing fields and unknown chats with plain JSON errors", async () => {

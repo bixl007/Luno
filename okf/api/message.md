@@ -5,17 +5,22 @@ description: List a chat's messages, or post a user message and receive the stor
 resource: ../../src/app/api/message/route.ts
 tags: [api, messages, gemini]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:38:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
 Both methods need a Clerk session ([auth](/auth.md)); without one they return `401`.
 
 | Method | Input | Result |
 |--------|-------|--------|
-| `GET` | query `chatId` | [Messages](/data/message.md) of that chat, oldest first; `404` unless the chat belongs to the signed-in user |
+| `GET` | query `chatId` | `{ messages, activeRun }`, see [below](#get-details); `404` unless the chat belongs to the signed-in user, and for a private chat 24 hours past its last message |
 | `POST` | JSON `{ chatId, content, model?, attachments? }` | A [stream](/ai/streaming.md) whose `done` event carries `{ user, assistant }`, the two stored messages (`assistant` is `null` if the model gave nothing) |
 
 `model` is a model id from the picker (missing, `auto` or unknown means Auto) and `attachments` is up to four `{ name, mimeType, data }` files with base64 `data` ([models and files](/ai/models-and-files.md)). Both return `400` for a `chatId` that is not a positive whole number. `POST` also returns `400` when `chatId` is missing, when there is neither text nor a file, or when an attachment is refused (the body says why), and `404` when the [chat](/data/chat.md) does not exist or belongs to someone else. These, and `401`, are plain JSON responses sent before any streaming starts.
+
+# GET details
+
+* `messages`: the branch of the chat that is on screen, oldest first: the message in `Chat.leafId` and everything it follows. Each has `id`, `role`, `content`, `createdAt`, `parentId`, `runId`, `sources` and `attachments`. Messages saved without a parent, as `POST` does, are all shown, also before a branch that follows them. A chat without a leaf is read from its newest message.
+* `activeRun`: `{ id, questionId }` of the reply being made, or `null`. Its events are at [/api/runs](/api/runs.md). Both are read in one statement, so a reply that has just ended is among the messages.
 
 # POST flow
 

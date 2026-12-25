@@ -5,10 +5,10 @@ description: "One reply being made, the model and tool calls it consists of, and
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, runs]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:36:25Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
-Written by the [run store](/engine/store.md); no route uses it yet.
+Written by the [run store](/engine/store.md) for [/api/runs](/api/runs.md).
 
 # Run
 
