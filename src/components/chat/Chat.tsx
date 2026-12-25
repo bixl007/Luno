@@ -107,7 +107,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     setMessagesLoading(true);
     try {
       const res = await fetch(`/api/message?chatId=${chatId}`);
-      if (res.ok) setMessages(await res.json());
+      if (res.ok) setMessages((await res.json()).messages);
       else notify.error("Couldn't load this conversation");
     } catch {
       notify.error("Couldn't load this conversation");
