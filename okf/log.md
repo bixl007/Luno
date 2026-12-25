@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: Every normal reply may search a second time when the first search missed, and the results that share the most words with the question come first and are the pages opened. See [web search](/ai/web-search.md).
 * **Update**: Chopper floats over the conversation instead of cutting it off above the message box. See [personalisation](/ui/personalisation.md).
 * **Update**: The model is told that Python cannot open attachments, and an error of Python is shown with the steps of an answer, not in it. See the [chat interface](/ui/chat-ui.md).
 * **Creation**: The [crash simulator](/engine/simulator.md) also has a test with real processes on a real Postgres, killed and frozen while they work (`npm run sim:real`, `tests/db/crash.test.ts`), and its result in `src/data/sim-real-results.json`.

@@ -5,7 +5,7 @@ description: Live search that asks Exa, then Tavily (both optional, with a key),
 resource: ../../src/lib/ai/search/index.ts
 tags: [search, exa, tavily, duckduckgo, bing, google-news, wikipedia, grounding, gemini]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:50:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T16:10:56Z }
 sources:
   - id: gemini-pricing
     resource: https://ai.google.dev/gemini-api/docs/pricing
@@ -58,7 +58,7 @@ According to their pages, Exa's starter plan has $10 of credit a month (about 1,
 | Google News (`newsHits`) | `GET news.google.com/rss/search?q=` | `[news]` dated headlines (the title ends with the publisher) |
 | Wikipedia (`wikiHits`) | `GET en.wikipedia.org/w/api.php` with `generator=search` and the intro extract, identifying itself as Luno as Wikimedia asks | `[wiki]` background on the topic |
 
-Each source's hits are filtered by `matchesQuery` (kept only if the title or snippet shares a word with the query, ignoring filler such as "now" and "today", because Bing sometimes returns unrelated pages), cut to the best three, and interleaved round-robin (so no one source fills the list) into at most eight results, de-duplicated by URL. The summary the model reads tags every line `[web]`, `[news]` or `[wiki]` and says what the tags mean: news items are dated headlines, wiki items are encyclopedia background that can be out of date for current events. The user sees the same results as the source list.
+Each source's hits are filtered by `matchesQuery` (kept only if the title or snippet shares a word with the query, ignoring filler such as "now" and "today", because Bing sometimes returns unrelated pages), cut to the best three, and interleaved round-robin (so no one source fills the list) into at most eight results, de-duplicated by URL. `mostRelevantFirst` puts those that share the most words with the query first, so the pages opened are about the question and not about one word of it. The summary the model reads tags every line `[web]`, `[news]` or `[wiki]` and says what the tags mean: news items are dated headlines, wiki items are encyclopedia background that can be out of date for current events. The user sees the same results as the source list.
 
 # Reading the top pages
 

@@ -220,14 +220,9 @@ test("malformed arguments become an empty call, which the tool answers", async (
   for (let i = 0; i < 3; i++) assert.deepEqual((await ask()).output.toolCalls[0].args, {});
 });
 
-test("Gemini may ask for tools twice, the other providers once, a private run never", () => {
-  process.env.GROQ_API_KEY = "k";
-  const after = (model: string) => maxToolRounds(runFor("ann", 1, 1), [modelStep(0, { text: "", toolCalls: [{ id: "x", name: "web_search", args: {} }], model })]);
-
-  assert.ok(maxToolRounds(runFor("ann", 1, 1), []) > 0);
-  assert.equal(after(GEMINI_MODELS[0]), 2);
-  assert.equal(after(GROQ), 1);
-  assert.equal(maxToolRounds(runFor("ann", 1, 1, { isPrivate: true }), []), 0);
+test("a reply may ask for tools twice, so a search that missed can be tried again, and a private run never", () => {
+  assert.equal(maxToolRounds(runFor("ann", 1, 1)), 2);
+  assert.equal(maxToolRounds(runFor("ann", 1, 1, { isPrivate: true })), 0);
 });
 
 test("a question about fresh facts has to be looked up first, in the model's own words", async () => {
@@ -253,8 +248,8 @@ test("research runs on Gemini only, with four rounds of tools, and never in a pr
 
   assert.equal(api.compatCalls().length, 0);
   assert.match(api.chatCalls()[0].body.systemInstruction.parts[0].text, /Research mode/);
-  assert.equal(maxToolRounds(runFor("ann", 1, 1, { mode: "research" }), []), 4);
-  assert.equal(maxToolRounds(runFor("ann", 1, 1, { mode: "research", isPrivate: true }), []), 0);
+  assert.equal(maxToolRounds(runFor("ann", 1, 1, { mode: "research" })), 4);
+  assert.equal(maxToolRounds(runFor("ann", 1, 1, { mode: "research", isPrivate: true })), 0);
 });
 
 test("what the person asked to remember is in the prompt, unless it is turned off or the chat is private", async () => {

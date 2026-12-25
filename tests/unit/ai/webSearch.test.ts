@@ -2,7 +2,7 @@ import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
 import { toHits, type RawHit } from "@/lib/ai/search/hit";
-import { bingHits, ddgHits, excerptOf, matchesQuery, newsHits, pageText, wikiHits } from "@/lib/ai/search/keyless";
+import { bingHits, ddgHits, excerptOf, matchesQuery, mostRelevantFirst, newsHits, pageText, wikiHits } from "@/lib/ai/search/keyless";
 import { summaryOf, webSearch } from "@/lib/ai/webSearch";
 import { resetModelHealth } from "@/lib/ai/modelHealth";
 import { failure, stubGemini } from "../../helpers/gemini";
@@ -375,4 +375,17 @@ test("pages that cannot be read leave the search results as they were", async ()
   assert.equal(result?.sources.length, 2);
   assert.ok(!result!.summary.includes("Text taken from the top pages"));
   assert.ok(api.pageCalls().length >= 1);
+});
+
+test("the pages that share the most words with the question come first and are the ones opened", async () => {
+  const bing = `<rss>${[["India - Worldometer", "https://country.example/india", "India in 2026: flag, geography, capital."], ["India, maps and facts", "https://facts.example/india", "India is a country."], ["India cricket match result", "https://cricket.example/india", "India won."]]
+    .map(([title, link, text]) => `<item><title>${title}</title><link>${link}</link><description>${text}</description></item>`).join("")}</rss>`;
+  const api = stubGemini({ bing, pages: { "https://cricket.example/india": SCHEDULE_PAGE } });
+
+  const result = await webSearch("India latest cricket match result 2026");
+
+  assert.deepEqual(result!.sources.map(({ title }) => title), ["India cricket match result", "India - Worldometer", "India, maps and facts"]);
+  assert.equal(api.pageCalls()[0], "https://cricket.example/india");
+  const hits = [{ title: "India", excerpt: "" }, { title: "2026 in review", excerpt: "" }].map((hit) => ({ kind: "web", url: "https://a.example", ...hit }) as RawHit);
+  assert.deepEqual(mostRelevantFirst("2026", hits), hits);
 });
