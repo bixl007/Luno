@@ -1,0 +1,10 @@
+month,region,units,unit_price,returns
+Jan,North,120,250,4
+Jan,South,95,250,9
+Jan,East,143,250,3
+Feb,North,134,250,6
+Feb,South,88,250,11
+Feb,East,151,250,2
+Mar,North,129,265,5
+Mar,South,102,265,7
+Mar,East,139,265,8

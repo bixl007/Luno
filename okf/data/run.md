@@ -5,10 +5,10 @@ description: "One reply being made, the model and tool calls it consists of, and
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, runs]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:40:57Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:30:42Z }
 ---
 
-Written by the [run store](/engine/store.md); no route uses it yet.
+Written by the [run store](/engine/store.md) for [/api/runs](/api/runs.md).
 
 # Run
 
@@ -23,7 +23,7 @@ Written by the [run store](/engine/store.md); no route uses it yet.
 | `takeovers` | Int, 0 | How many times a worker was replaced because its lease ran out |
 | `seq` | Int, 0 | Number of the last event |
 | `stopRequested` | Boolean, false | |
-| `input` | Json | Model choice, mode, file ids and a copy of the preferences |
+| `input` | Json | Model choice, mode, file ids and a copy of the preferences, which is removed when the run ends |
 | `forkOf`, `forkStep` | String?, Int? | The run and step this one was restarted from. Plain values, not a foreign key: both runs are in the same chat and are deleted with it |
 | `createdAt`, `endedAt` | Timestamptz | |
 
@@ -36,6 +36,10 @@ Primary key `(runId, index)`. `kind` (`model` or `tool`), `name`, `input` (Json?
 # RunEvent
 
 Primary key `(runId, seq)`. `epoch`, `type` (`step`, `text`, `reset`, `takeover` or `end`), `data` (Json), `createdAt`.
+
+# LabRun
+
+One row for each run of the [Crash Lab](/api/lab.md), none on the site. `runId` (primary key, deleted with the run), `question` (Int), `standIn` (Boolean: written without an AI), `crashMode` (`exit` or `halt`), `crashEpoch` (Int?, the worker that was told to crash), `crashedAt` (Timestamptz?, written by that worker as its last act) and `workers` (Json, from epoch to the name of the process).
 
 # Writing SQL against these tables
 

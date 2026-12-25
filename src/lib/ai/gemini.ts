@@ -1,4 +1,5 @@
 // Transport layer for the Gemini REST API: endpoints, the model chain with failover, and SSE streaming.
+import type { Readable } from "node:stream";
 import axios from "axios";
 import { markHealthy, markUnhealthy, orderByHealth, troubleOf, type Trouble } from "./modelHealth";
 
@@ -19,23 +20,35 @@ const GEMINI_TIMEOUT_MS = 15000;
 const HEDGE_MS = Number(process.env.GEMINI_HEDGE_MS ?? 2500);
 // 404 means the model was retired or is not offered to this key, so another model may still work.
 const FAILOVER_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
-const FAILOVER_CODES = new Set(["ECONNABORTED", "ETIMEDOUT", "ECONNRESET"]);
+const FAILOVER_CODES = new Set(["ECONNABORTED", "ETIMEDOUT", "ECONNRESET", "ERR_UNFINISHED"]);
+// What Gemini and the OpenAI-compatible APIs call a reply that is complete. One cut by the length limit counts: it is an answer.
+const COMPLETE = new Set(["STOP", "MAX_TOKENS", "stop", "length", "tool_calls", "function_call"]);
+// The provider itself stopped the reply for what it says. Another model would most likely do the same.
+const BLOCKED = new Set(["SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "content_filter"]);
+// How long the end of a stream is waited for once the reply is complete, and the body of a refusal is read for.
+const LAST_MS = 1000;
+/** For replies about files: reading them takes a model longer before its first word, and each hedge uploads them again. */
+export const FILE_PATIENCE = { timeoutMs: 35000, hedgeMs: 10000 };
 
 export type Part = {
   text?: string;
   thought?: boolean;
-  functionCall?: { name: string; args?: Record<string, unknown> };
+  functionCall?: { id?: string; name: string; args?: Record<string, unknown> };
   [key: string]: unknown;
 };
 export type Content = { role: string; parts: Part[] };
 export type CallOptions = {
   system: string;
   tools?: unknown[];
+  /** The model has to call one of these tools. */
+  mustCall?: string[];
   thinking: boolean;
   /** Silence allowed before a model counts as hung. Replies about files need longer: reading them takes the model time. */
   timeoutMs?: number;
   /** How long a silent model is waited for before the next one starts alongside it. */
   hedgeMs?: number;
+  /** Cancels every request and timer of the call, which then rejects with the signal's reason. */
+  signal?: AbortSignal;
 };
 
 export const geminiEndpoint = (model: string, stream = false) =>
@@ -58,11 +71,11 @@ async function troubleFor(error: any): Promise<Trouble> {
 }
 
 /** One non-streaming `generateContent` call, trying each model in turn when one is unavailable; returns the response body. */
-export async function generateContent(models: string | string[], body: object, timeoutMs: number) {
+export async function generateContent(models: string | string[], body: object, timeoutMs: number, signal?: AbortSignal) {
   let lastError: unknown;
   for (const model of orderByHealth(Array.isArray(models) ? models : [models])) {
     try {
-      const data = (await axios.post(geminiEndpoint(model), body, { headers: keyHeader(), timeout: timeoutMs })).data;
+      const data = (await axios.post(geminiEndpoint(model), body, { headers: keyHeader(), timeout: timeoutMs, signal })).data;
       markHealthy(model);
       return data;
     } catch (error) {
@@ -98,6 +111,44 @@ export function takeEvents(buffer: string, onData: (json: string) => void): stri
   return buffer;
 }
 
+/**
+ * Reads a stream of server-sent events to its end. If no event comes for `idleMs` it is broken off, because axios's own
+ * timeout only covers the wait for the response to begin; comments that keep the connection open do not count. Once
+ * `isOver` says the reply has ended, how the connection ends no longer matters.
+ */
+export async function readEvents(stream: Readable, idleMs: number, onData: (json: string) => void, isOver: () => boolean): Promise<void> {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const giveUp = () => stream.destroy(Object.assign(new Error("The stream fell silent"), { code: "ETIMEDOUT" }));
+  let idle = setTimeout(giveUp, idleMs);
+  let ending = false;
+  const read = (json: string) => {
+    onData(json);
+    if (ending) return; // the last wait has begun, and later events do not extend it
+    ending = isOver();
+    clearTimeout(idle);
+    idle = setTimeout(giveUp, ending ? LAST_MS : idleMs);
+  };
+  try {
+    for await (const chunk of stream) {
+      buffer += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
+      buffer = takeEvents(buffer, read);
+    }
+    takeEvents(`${buffer}\n\n`, read);
+  } catch (error) {
+    if (!isOver()) throw error;
+  } finally {
+    clearTimeout(idle);
+  }
+}
+
+/** Throws unless a stream ended with a complete reply. `error` is what the provider sent in the middle of it, if anything. */
+export function assertComplete(finishReason?: string, error?: { code?: unknown }) {
+  if (!error && COMPLETE.has(finishReason ?? "")) return;
+  if (!error && BLOCKED.has(finishReason ?? "")) throw Object.assign(new Error("The provider stopped the reply"), { code: "ERR_BLOCKED" });
+  throw Object.assign(new Error("The reply ended early"), { code: "ERR_UNFINISHED", status: Number(error?.code) || undefined });
+}
+
 type StreamHooks = {
   signal: AbortSignal;
   /** Called when the first part arrives. Returns false if another model already won, so this one must stay silent. */
@@ -108,6 +159,7 @@ type StreamHooks = {
 /** One streaming call to one model. Text is passed to `hooks.onText` as it arrives; returns the model's parts untouched. */
 async function streamCall(model: string, contents: Content[], options: CallOptions, hooks: StreamHooks): Promise<Part[]> {
   const generationConfig = options.thinking ? thinkingConfigFor(model) : undefined;
+  const timeout = options.timeoutMs ?? GEMINI_TIMEOUT_MS;
 
   const response = await axios.post(
     geminiEndpoint(model, true),
@@ -115,18 +167,22 @@ async function streamCall(model: string, contents: Content[], options: CallOptio
       systemInstruction: { parts: [{ text: options.system }] },
       contents,
       ...(options.tools ? { tools: options.tools } : {}),
+      ...(options.tools && options.mustCall ? { toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: options.mustCall } } } : {}),
       ...(generationConfig ? { generationConfig } : {}),
     },
-    { headers: keyHeader(), responseType: "stream", timeout: options.timeoutMs ?? GEMINI_TIMEOUT_MS, signal: hooks.signal }
+    { headers: keyHeader(), responseType: "stream", timeout, signal: hooks.signal }
   );
 
   const parts: Part[] = [];
-  const decoder = new TextDecoder();
-  let buffer = "";
+  let finishReason: string | undefined;
+  let failure: { code?: unknown } | undefined;
   let claimed = false;
   let lost = false;
   const handle = (json: string) => {
-    for (const part of (JSON.parse(json).candidates?.[0]?.content?.parts ?? []) as Part[]) {
+    const event = JSON.parse(json);
+    const candidate = event.candidates?.[0];
+    failure ??= event.error;
+    for (const part of (candidate?.content?.parts ?? []) as Part[]) {
       if (!claimed) {
         claimed = true;
         lost = !hooks.claim();
@@ -135,13 +191,12 @@ async function streamCall(model: string, contents: Content[], options: CallOptio
       parts.push(part);
       if (part.text && !part.thought) hooks.onText(part.text);
     }
+    // A question that is blocked gets no candidate, only this.
+    finishReason = candidate?.finishReason || (event.promptFeedback?.blockReason ? "PROHIBITED_CONTENT" : finishReason);
   };
 
-  for await (const chunk of response.data) {
-    buffer += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-    buffer = takeEvents(buffer, handle);
-  }
-  takeEvents(`${buffer}\n\n`, handle);
+  await readEvents(response.data, timeout, handle, () => finishReason !== undefined);
+  assertComplete(finishReason, failure);
   return parts;
 }
 
@@ -152,6 +207,8 @@ type Attempt = {
   done: boolean;
   /** Still had no output when the hedge delay passed. */
   silent: boolean;
+  /** Why it failed; the body of a refusal may still be open. */
+  error?: unknown;
 };
 
 /**
@@ -170,6 +227,7 @@ export function streamWithFailover(
   const chain = orderByHealth(models);
 
   return new Promise((resolve, reject) => {
+    options.signal?.throwIfAborted();
     const attempts: Attempt[] = [];
     let nextIndex = 0;
     let running = 0;
@@ -182,12 +240,21 @@ export function streamWithFailover(
       if (settled) return;
       settled = true;
       clearTimeout(hedgeTimer);
-      for (const attempt of attempts) if (attempt !== winner) attempt.controller.abort();
+      options.signal?.removeEventListener("abort", cancel);
+      for (const attempt of attempts) {
+        if (attempt !== winner) attempt.controller.abort();
+        closeBody(attempt.error);
+      }
       finish();
     };
+    const cancel = () => {
+      settle(() => reject(options.signal!.reason));
+      winner?.controller.abort();
+    };
+    options.signal?.addEventListener("abort", cancel);
 
     const claim = (attempt: Attempt): boolean => {
-      if (!winner) {
+      if (!winner && !settled) {
         winner = attempt;
         clearTimeout(hedgeTimer);
         console.log(`⚡ ${attempt.model} answered first, after ${((Date.now() - attempt.launchedAt) / 1000).toFixed(1)}s`);
@@ -227,10 +294,12 @@ export function streamWithFailover(
         },
         (error) => {
           attempt.done = true;
+          attempt.error = error;
           running--;
-          if (error?.response?.status !== 429) closeBody(error); // a 429's body is read below
+          if (settled || error?.response?.status !== 429) closeBody(error); // a 429's body is read below
+          if (settled) return; // cancelled
           if (winner === attempt) {
-            markUnhealthy(attempt.model, troubleOf(error)); // it broke while answering; do not start the next reply with it
+            if (error?.code !== "ERR_BLOCKED") markUnhealthy(attempt.model, troubleOf(error)); // it broke while answering; do not start the next reply with it
             return settle(() => reject(error));
           }
           if (attempt.controller.signal.aborted) return; // a loser that was cancelled
@@ -253,14 +322,21 @@ export function streamWithFailover(
 /** Closes a failed streamed request whose body nobody will read. */
 export const closeBody = (error: any) => error?.response?.data?.destroy?.();
 
-/** Error bodies of streamed requests arrive as streams; read once, they are kept on the error. */
+/** Error bodies of streamed requests arrive as streams; read once, they are kept on the error. One that breaks or is slow gives what came. */
 export async function errorDetail(error: any): Promise<unknown> {
   if (error?.detail !== undefined) return error.detail; // already read: a stream can only be read once
   const data = error?.response?.data;
   let detail: unknown;
   if (data && typeof data.on === "function") {
     const chunks: Buffer[] = [];
-    for await (const chunk of data) chunks.push(Buffer.from(chunk));
+    const late = setTimeout(() => data.destroy(), LAST_MS);
+    try {
+      for await (const chunk of data) chunks.push(Buffer.from(chunk));
+    } catch {
+      // The status alone has to do.
+    } finally {
+      clearTimeout(late);
+    }
     detail = Buffer.concat(chunks).toString("utf8");
   } else {
     detail = data ?? error?.message;

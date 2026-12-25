@@ -8,18 +8,24 @@ const RETRY_MS = 250;
 /** How long a worker tries to reach the database. After that the run is left to another one. */
 const PATIENCE_MS = 20_000;
 
-/** Short enough to try again before the lease of 8 seconds, renewed every 2, runs out. */
-const ANSWER_MS = 5000;
+/**
+ * How long a query may take. When a write gets no answer but the database answers again, there is time to send it once
+ * more before the lease of 8 seconds runs out. When the next query gets none either, the run may be taken over.
+ */
+export const ANSWER_MS = 5000;
 
 /** The worker no longer has the run, or cannot know: it must stop at once and write nothing more. */
 class RunLost extends Error {}
 
-/** A database whose queries fail when no answer comes in time. What such a query did, or still does, is not known. */
-export const withTimeLimit = ({ db, clock }: Pick<EngineDeps, "db" | "clock">): Db => ({
+/**
+ * A database whose queries fail when no answer comes in time, or when `signal` is aborted. What such a query did, or
+ * still does, is not known.
+ */
+export const withTimeLimit = ({ db, clock }: Pick<EngineDeps, "db" | "clock">, signal?: AbortSignal): Db => ({
   query: async (sql, params) => {
     const answered = new AbortController();
     const timeOut = async () => {
-      await clock.sleep(ANSWER_MS, answered.signal);
+      await clock.sleep(ANSWER_MS, signal ? AbortSignal.any([answered.signal, signal]) : answered.signal);
       throw new Error("The database did not answer in time");
     };
     try {
@@ -37,7 +43,7 @@ export type Writer = ReturnType<typeof createWriter>;
  * text it is given about every 200 ms and renews the lease. `signal` is aborted when the work has to stop: the run was
  * lost, Stop was pressed, or `halt` was called.
  */
-export function createWriter(run: RunRow, { db, clock }: Pick<EngineDeps, "db" | "clock">) {
+export function createWriter(run: RunRow, { db, clock, log: tell }: Pick<EngineDeps, "db" | "clock" | "log">) {
   const at: Position = { runId: run.id, epoch: run.epoch, seq: run.seq };
   /** Every event that is saved. */
   const log: RunEventBody[] = [];
@@ -54,11 +60,17 @@ export function createWriter(run: RunRow, { db, clock }: Pick<EngineDeps, "db" |
    * why. The same write is sent again, never another one: the first try may still be running in the database.
    */
   async function save(size: number, send: (at: Position) => Promise<Partial<Written> | null>): Promise<void> {
+    let told = false;
+    const failed = (error: unknown) => {
+      if (!told) tell?.("Saving failed", error);
+      told = true;
+      return undefined;
+    };
     for (const until = clock.now() + PATIENCE_MS; !lost && clock.now() <= until; await clock.sleep(RETRY_MS)) {
       const sentAt = clock.now();
-      let saved = await send(at).catch(() => null);
+      let saved = await send(at).catch(failed);
       if (!saved) {
-        const now = await loadRun(db, run.id).catch(() => undefined);
+        const now = await loadRun(db, run.id).catch(failed);
         if (now === undefined) continue; // the database cannot be reached
         if (now?.epoch !== at.epoch) break;
         if (size > 0 && now.seq === at.seq + size) saved = now;

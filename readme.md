@@ -5,7 +5,9 @@ It provides:
 
 - User authentication (sign in / sign up)
 - Persistent chat history per user, deleted together with the account from Settings
-- Streaming AI responses via Gemini, with automatic live web search for questions about today's or recent facts
+- Replies that survive a refresh, a lost connection or a server crash, with a Stop button
+- Private chats: answered by Groq only, without web search, deleted 24 hours after the last message
+- AI replies via Gemini and optional free Groq and OpenRouter models, with automatic live web search for questions about today's or recent facts
 - Automatic failover to other free Gemini models when the main one is overloaded
 - A calm, minimal chat UI with light, dark and system themes
 - Clerk webhook sync to keep user records in your database
@@ -22,7 +24,7 @@ It provides:
 
 - src/app: routes only (App Router pages and API routes)
 - src/components: chat/ (dashboard UI), landing/ (home page), auth/, theme/, brand/ and ui/ (shared pieces)
-- src/lib: ai/ (Gemini transport, prompt, reply loop, titles, web search), db/ (Prisma client), http/ (streaming format)
+- src/lib: ai/ (models, prompt, history, tools, titles, web search), engine/ and runs/ (replies as runs in the database), db/ (Prisma client), http/ (route wrapper, event reader)
 - tests: unit/, api/, integration/, db/ and live/ tests, plus shared helpers
 - prisma: Prisma schema and migrations
 - okf: knowledge bundle (see below)
@@ -104,9 +106,21 @@ GEMINI_THINKING_LEVEL="low"
 GEMINI_TITLE_MODEL="gemini-3.1-flash-lite"
 GEMINI_SEARCH_MODEL="gemini-2.5-flash-lite"
 
+# Optional: better web search. Exa is asked first, then Tavily, then free sources that need no key
+EXA_API_KEY=""
+TAVILY_API_KEY=""
+
 # Optional: free Groq key that adds the Llama 4 Scout vision model to the model picker
 GROQ_API_KEY=""
 OPENROUTER_API_KEY=""
+
+# Limits, all optional. Days are UTC days, 0 turns something off.
+# Replies and research answers a day for one person, and research answers a day for everyone together
+# DAILY_REPLIES="20"
+# DAILY_RESEARCH="1"
+# DAILY_RESEARCH_TOTAL="6"
+# Megabytes of files one person can keep
+# FILE_STORAGE_MB="20"
 
 # Clerk (Frontend + Backend)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_xxxxxxxxx"
@@ -134,6 +148,12 @@ In Clerk Dashboard:
 
 Set up a Clerk webhook for user.created and user.deleted and point it to:
 
+- /api/lab/runs (only on a Crash Lab server; elsewhere 404)
+	- POST: start one of the fixed questions
+	- GET /api/lab/runs/:id/events: its log as Server-Sent Events
+	- POST /api/lab/runs/:id/crash: crash the server process that writes it
+	- GET /api/lab/recording: the log of an earlier run that was crashed and finished
+
 - /api/webhooks/clerk
 
 Then copy the webhook signing secret to CLERK_WEBHOOK_SECRET.
@@ -147,7 +167,14 @@ If the chat model is overloaded (503), out of quota (429), retired (404) or just
 
 Free-tier note: Google's free tier allows only about 20 requests per day per model. Each reply uses at least one request, plus one per web search, one per new chat title, and one per hedge. Enable billing on your Google AI project to remove the limit.
 
-Web search: questions that are clearly about today's or recent facts (today, latest, weather, news, prices, scores, recent years) are searched automatically before the model answers, and the model can also call a `web_search` tool itself. Searches run through Google Search grounding on GEMINI_SEARCH_MODEL (gemini-2.5-flash-lite, free up to 500 requests/day; gemini-2.5-flash is no longer served to new API keys and newer models need a paid plan for grounding).
+Web search: questions that are clearly about today's or recent facts (today, latest, weather, news, prices, scores, recent years) are searched automatically before the model answers, and the model can also call a `web_search` tool itself. Searches need no key: Luno asks DuckDuckGo, Bing, Google News and Wikipedia. Two optional keys give better results and are asked first, in this order:
+
+| Service | Key from | Variable | Free allowance (their pages, December 2026) |
+|---------|----------|----------|------------------------------------------------|
+| Exa | https://dashboard.exa.ai | `EXA_API_KEY` | $10 of credit a month; it may ask for a card to verify the account |
+| Tavily | https://app.tavily.com | `TAVILY_API_KEY` | 1,000 searches a month, no card |
+
+When one is out of credit or fails, the next is asked. If nothing is found, Google Search grounding on GEMINI_SEARCH_MODEL is tried, which needs a paid Gemini key.
 
 ### Free vision models (optional)
 
@@ -179,6 +206,16 @@ npm run build
 npm run start
 ```
 
+### Crash Lab
+
+A public page where a visitor ends the server in the middle of an answer and watches another process finish it. It runs on its own server, never on the site. On your machine, with an empty local Postgres database:
+
+```bash
+LAB_DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/luno_lab" npm run lab
+```
+
+Then open http://localhost:4000/lab. Without an AI key it shows prepared text and says so; the crash and the recovery are real. Settings (`LAB_*`) and the steps for a Vercel project of its own: okf/operations/crash-lab.md.
+
 ### Lint
 
 ```bash
@@ -188,12 +225,20 @@ npm run lint
 ## API Endpoints Overview
 
 - /api/chat
-	- GET: list chats for authenticated user
+	- GET: list or search (q) chats for authenticated user
+	- PATCH /api/chat/:id: rename, pin or show another branch
 	- POST: create chat; with a first message the reply is streamed as newline-delimited JSON events (status, delta, done, error)
 	- DELETE: delete chat by chatId
 
+- /api/runs
+	- POST: save a message and start its reply; answers at once with the run's id
+	- GET /api/runs/:id/events: the reply as Server-Sent Events, can be resumed
+	- GET /api/runs/:id/steps: how the answer was made
+	- POST /api/runs/:id/steps/:index: the result of code the browser ran
+	- POST /api/runs/:id/stop: stop the reply, keeping what was written
+
 - /api/message
-	- GET: list messages for a chat
+	- GET: the messages of a chat and the reply in progress
 	- POST: add message; the AI response is streamed as newline-delimited JSON events (status, delta, done, error)
 
 - /api/webhooks/clerk
@@ -201,6 +246,9 @@ npm run lint
 
 - /api/account
 	- DELETE: delete the authenticated user's data and Clerk account
+
+- /api/account/export
+	- GET: download the authenticated user's chats, messages, files and settings as one JSON file
 
 ## Common Issues
 
@@ -228,11 +276,14 @@ npm run lint
 - npm run build: generate Prisma client and build app (do not run while `npm run dev` is running; it overwrites the dev server's files)
 - npm run build:check: the same build into .next-check, safe while the dev server runs
 - npm run start: start production server
+- npm run lab: run the Crash Lab on this machine (needs LAB_DATABASE_URL)
 - npm run lint: run ESLint over src and tests
 - npm run typecheck: run the TypeScript compiler without emitting
 - npm test: unit, api and integration tests (offline, no API key needed)
+- npm run test:browser: the Python sandbox in a real Chrome, after npm run build:check
 - npm run test:db: database tests; set TEST_DATABASE_URL to a Postgres on localhost or 127.0.0.1
 - npm run test:live: opt-in tests against the real Gemini API (uses a little free-tier quota)
+- npm run move-messages: count the messages from before runs, or move them with `-- --yes`; only for going live, see okf/operations/go-live.md
 - npm run okf:check: validate the okf/ knowledge bundle
 - npm run check: lint, typecheck, tests and okf check in one go
 
