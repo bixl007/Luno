@@ -918,3 +918,20 @@ test("the settings open with what is saved now, and not at all when that cannot 
   assert.equal(dialog().closest("dialog")!.open, true);
   assert.equal(dialog().value, "Ash");
 });
+
+test("Chopper's bubble is quiet while older messages are read, and back at the end", async () => {
+  await open();
+  await click("First");
+  const list = document.querySelector<HTMLElement>("main .scrollbar-quiet")!;
+  const bubble = () => document.querySelector("main form p")!;
+  Object.defineProperties(list, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } });
+  const scrollTo = async (top: number) => {
+    list.scrollTop = top;
+    list.dispatchEvent(new window.Event("scroll"));
+    await later(20);
+  };
+  await scrollTo(300);
+  assert.ok(bubble().classList.contains("invisible"));
+  await scrollTo(1500);
+  assert.ok(!bubble().classList.contains("invisible"));
+});
