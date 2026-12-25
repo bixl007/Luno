@@ -55,7 +55,10 @@ test("reading chats and cleaning up on a real Postgres", () =>
 
       await db.query(`UPDATE "RunEvent" SET "createdAt" = engine_now() - interval '8 days'`);
       await db.query(`UPDATE "Run" SET "endedAt" = engine_now() - interval '8 days' WHERE "endedAt" IS NOT NULL`);
+      await db.query(`INSERT INTO "User" (id, email) VALUES ('keys', 'keys@example.com')`);
+      await db.query(`INSERT INTO "SendKey" ("userId", "clientKey", "createdAt") VALUES ('keys', 'old', engine_now() - interval '25 hours'), ('keys', 'new', engine_now() - interval '23 hours')`);
       await tidyUp(Date.now());
+      assert.deepEqual(await db.query(`SELECT "clientKey" FROM "SendKey" WHERE "userId" = 'keys'`), [{ clientKey: "new" }]);
       assert.deepEqual(await db.query(`SELECT 1 FROM "RunEvent" WHERE type = 'text'`), []);
       assert.deepEqual(errors, []);
     } finally {
