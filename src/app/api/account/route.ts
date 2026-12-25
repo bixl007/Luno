@@ -24,5 +24,9 @@ export const DELETE = route(async (req) => {
       return NextResponse.json({ error: "Your chats and settings were deleted, but your account wasn't. Please try again." }, { status: 502 });
     }
   }
+
+  // A request that was already under way can have made the row again. Clerk's `user.deleted` event also ends here, so a
+  // failure is not the person's to repeat: they can no longer sign in.
+  await deleteUserData(userId).catch((error) => console.error('Deleting leftover account data failed:', errorSummary(error)));
   return NextResponse.json({ success: true });
 });
