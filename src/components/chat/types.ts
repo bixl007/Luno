@@ -1,7 +1,7 @@
 import type { AttachmentMeta } from "@/lib/attachments";
 import type { Source } from "@/lib/engine/types";
 
-export type Chat = { id: number; title: string | null; isPrivate?: boolean };
+export type Chat = { id: number; title: string | null; isPrivate?: boolean; pinned?: boolean; updatedAt?: string };
 export type Message = {
   id?: number;
   content: string;
