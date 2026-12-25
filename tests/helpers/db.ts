@@ -80,11 +80,6 @@ export function createFakeDb() {
       },
     },
     chat: {
-      findMany: async ({ where, orderBy }: Row) => {
-        const rows = chats.filter((c) => c.userId === where.userId);
-        if (orderBy?.updatedAt === "desc") rows.sort((a, b) => b.updatedAt - a.updatedAt);
-        return rows.map(({ id, title }) => ({ id, title }));
-      },
       findUnique: async ({ where, include }: Row) => {
         const chat = findChat(where.id);
         return chat ? withMessages(chat, include) : null;
@@ -112,11 +107,6 @@ export function createFakeDb() {
         const row = { id: messageSeq++, createdAt: now(), ...data };
         messages.push(row);
         return row;
-      },
-      findMany: async ({ where, orderBy }: Row) => {
-        const rows = messages.filter((m) => m.chatId === where.chatId);
-        if (orderBy?.createdAt === "asc") rows.sort((a, b) => a.createdAt - b.createdAt);
-        return rows;
       },
     },
   };

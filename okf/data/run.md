@@ -37,6 +37,10 @@ Primary key `(runId, index)`. `kind` (`model` or `tool`), `name`, `input` (Json?
 
 Primary key `(runId, seq)`. `epoch`, `type` (`step`, `text`, `reset`, `takeover` or `end`), `data` (Json), `createdAt`.
 
+# LabRun
+
+One row for each run of the [Crash Lab](/api/lab.md), none on the site. `runId` (primary key, deleted with the run), `question` (Int), `standIn` (Boolean: written without an AI), `crashMode` (`exit` or `halt`), `crashEpoch` (Int?, the worker that was told to crash), `crashedAt` (Timestamptz?, written by that worker as its last act) and `workers` (Json, from epoch to the name of the process).
+
 # Writing SQL against these tables
 
 * `engine_now()` is the clock: it returns `clock_timestamp()`, so it moves within a transaction, and a test can replace it. It is the default of `Run.createdAt`, `RunStep.startedAt` and `RunEvent.createdAt`.
