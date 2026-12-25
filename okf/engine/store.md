@@ -5,7 +5,7 @@ description: "Each change to a run as one SQL statement: creating, claiming, wri
 resource: ../../src/lib/engine/store.ts
 tags: [engine, runs, sql, concurrency]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:37:15Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
 ---
 
 The functions take a `Db` (`query(sql, params)`), so the same code runs on Prisma and on PGlite. Every parameter is cast in the SQL, because the two type them differently. Time is always `engine_now()`.
@@ -25,7 +25,7 @@ The functions take a `Db` (`query(sql, params)`), so the same code runs on Prism
 # Rules for writing
 
 * `at` is `{ runId, epoch, seq }`: the worker's claim and the last event it knows of. A write happens only if both still match and the run is `running`. So an old worker writes nothing, and sending the same batch twice saves it once.
-* **Null means nothing was written.** The worker then reads the run: another epoch, an ended or a missing run means stop; a `seq` that moved by the size of the batch means the first try was saved; an unmoved `seq` means send the same batch again. It must be the same batch, because the first try may still be running in the database.
+* **Null means nothing was written.** The worker then reads the run: another epoch, an ended or a missing run means stop; a `seq` that moved by the size of the batch means the first try was saved; an unmoved `seq` means send the same batch again. It must be the same batch, because the first try may still be running in the database. `startStep` and `finishStep` need at least one event, because the number is what shows that they were saved.
 * Only `finishRun` writes an `end` event, so it is always the last one.
 * A worker whose lease ran out may go on until another one claims the run.
 * A step with an output is neither started nor finished again. Only the claim that started a step can finish it.
@@ -37,7 +37,7 @@ The functions take a `Db` (`query(sql, params)`), so the same code runs on Prism
 
 `{ kind: "created" | "existing", run, chat, remaining }`, or a refusal that changes nothing: `noUser`, `notFound`, `busy` (with the active `runId`), `limit` (with `which`), `storage`.
 
-* It never makes a row for the person: `noUser` leaves that to the caller. It does make the shared `luno-ai` row.
+* It never makes a row for the person: `noUser` leaves that to the caller. It does make the shared `luno-ai` row, without a username, which a person might already have.
 * The same `clientKey` finds the same run, before any other check. A repeat is not counted.
 * `notFound`: the chat is missing, someone else's, or private and 24 hours past its last message.
 * The question follows the chat's leaf or, in a chat that has none, its last message.

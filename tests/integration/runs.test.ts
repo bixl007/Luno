@@ -140,7 +140,7 @@ test("reading a run whose worker is gone continues it, also when that reader lea
   const begun = (await startStep(db, { runId, epoch, seq: 0 }, { index: 0, kind: "model", name: "answer", input: null }, [
     { type: "step", data: { step: 0, kind: "model", name: "answer", label: "Thinking", state: "started" } },
   ]))!;
-  await append(db, { runId, epoch, seq: begun.seq }, [{ type: "text", data: { step: 0, text: "Tea is a drink made" } }]);
+  await append(db, { runId, epoch, seq: begun.seq }, [{ type: "text", data: { step: 0, text: "Tea is a drink that people make" } }]);
   await db.query(`UPDATE "Run" SET "leaseUntil" = engine_now() - interval '1 second'`);
 
   const reader = await follow(runId);
@@ -151,11 +151,11 @@ test("reading a run whose worker is gone continues it, also when that reader lea
 
   const log = await (await follow(runId)).until();
   assert.equal(log.filter((e) => e.type === "takeover").length, 1);
-  assert.equal(endOf(log).message.content, "Tea is a drink made by pouring hot water over cured leaves.");
+  assert.equal(endOf(log).message.content, "Tea is a drink that people make by pouring hot water over cured leaves.");
   assert.equal(written(log), endOf(log).message.content);
   const asked = api.chatCalls().map((call) => call.model);
   assert.equal(new Set(asked).size, asked.length, "one worker asked, however often the reader looked");
-  assert.match(JSON.stringify(api.chatCalls()[0].body.contents), /Tea is a drink made/);
+  assert.match(JSON.stringify(api.chatCalls()[0].body.contents), /Tea is a drink that people make/);
 });
 
 test("a private reply contacts only Groq, from the question to its end", async () => {

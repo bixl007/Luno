@@ -193,6 +193,21 @@ test("the last allowed reply is accepted, the next is refused and leaves nothing
   assert.equal((await one(`SELECT count FROM "Usage" WHERE day = '2026-01-02'`)).count, 1);
 });
 
+test("the day that is counted is the UTC day, whatever the time zone of the connection", async (t) => {
+  await db.query(`SET TimeZone = 'Asia/Tokyo'`);
+  t.after(() => db.query(`RESET TimeZone`));
+  await setClock(Date.parse("2026-01-01T22:00:00Z")); // already January 2 in Tokyo
+  await accepted(db);
+  assert.deepEqual(await db.query(`SELECT day::text, count FROM "Usage"`), [{ day: "2026-01-01", count: 1 }]);
+  assert.equal((await one(`SELECT "createdAt"::text AS at FROM "Message"`)).at, "2026-01-01 22:00:00");
+});
+
+test("a person who is called Luno does not keep the assistant's row from being made", async () => {
+  await db.query(`UPDATE "User" SET username = 'Luno'`);
+  const { at } = await working();
+  assert.ok(await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] }));
+});
+
 test("a research answer also counts as a reply, and has a limit for each person and one for everyone", async () => {
   await addPerson(db, "bob");
   await addPerson(db, "cy");

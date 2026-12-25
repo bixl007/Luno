@@ -7,6 +7,8 @@ import type { Db, ModelOutput, RunEvent, RunEventBody, RunInput, RunRow, RunStat
 export type Position = { runId: string; epoch: number; seq: number };
 /** What a worker can add to the log. Only `finishRun` writes the `end`, so nothing can follow it. */
 export type Progress = Exclude<RunEventBody, { type: "end" }>;
+/** A write that changes more than the log needs an event of its own: its number shows whether the write was saved. */
+type WithEvent = [...Progress[], Progress];
 export type Written = { seq: number; stopRequested: boolean };
 
 const LEASE = `engine_now() + interval '8 seconds'`;
@@ -103,7 +105,8 @@ WITH clock AS MATERIALIZED (
   FROM ids, seen, clock
   RETURNING ${RUN}
 ), assistant AS (
-  INSERT INTO "User" (id, email, username) SELECT 'luno-ai', 'luno-ai@local', 'Luno' FROM ids ON CONFLICT DO NOTHING
+  -- Without a username: a person may already have the one it would get, and then no answer could be saved.
+  INSERT INTO "User" (id, email) SELECT 'luno-ai', 'luno-ai@local' FROM ids ON CONFLICT DO NOTHING
 ), added AS (
   INSERT INTO "Chat" (id, "userId", title, "isPrivate", "leafId", "createdAt", "updatedAt")
   SELECT ids.chat, $2::text, $5::jsonb->>'title', ids.private, ids.question, clock.utc, clock.utc FROM ids, clock WHERE $4::int IS NULL
@@ -146,8 +149,8 @@ export async function createRun(db: Db, send: Send): Promise<CreateResult> {
   const params = [runId, userId, clientKey, chatId ?? null, body, json(allowances), limits.storageBytes];
 
   let failures = 0;
-  // A round without a result means that another send of this person was saved in the meantime, so rounds do not go on
-  // for ever; the bound is a safety net. A failed statement may still have been saved: the next round finds it by its key.
+  // A round without a result means that the person's row or the chat was changed in the meantime: by another send, new
+  // settings or a deletion. The bound is a safety net against rounds without end. A failed statement may still have been saved: the next round finds it by its key.
   for (let round = 0; round < 50; round++) {
     let row: CreateRow;
     try {
@@ -200,7 +203,7 @@ async function write(db: Db, at: Position, events: Progress[], step?: { index: n
 export const append = (db: Db, at: Position, events: Progress[]) => write(db, at, events);
 
 /** Starts a step, or starts one again that an earlier worker did not finish. A finished step is refused. */
-export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: Progress[]) =>
+export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: WithEvent) =>
   write(db, at, events, {
     index: step.index,
     when: `NOT EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND output IS NOT NULL)`,
@@ -210,7 +213,7 @@ export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, e
   });
 
 /** Saves a step's result together with its last events. Only the worker that started the step can finish it, once. */
-export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: Progress[]) =>
+export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: WithEvent) =>
   write(db, at, events, {
     index: step.index,
     when: `EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND epoch = $2::int AND output IS NULL)`,
