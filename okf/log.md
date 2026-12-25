@@ -1,8 +1,11 @@
 # Luno Update Log
 
 ## 2026-12-25
-* **Creation**: Added the [Crash Lab](/api/lab.md): a public page on a server of its own (`LAB_ENABLED=1`) where a visitor ends the server process in the middle of an answer and another worker finishes it. New table `LabRun` (migration `20261225180000_add_lab_runs`), and steps for [Vercel, Neon and a laptop](/operations/crash-lab.md) (`npm run lab`).
-* **Update**: The [Crash Lab](/api/lab.md) says only what is true when just the worker is stopped or the crash comes in the last moment, explains why it shows a recording, and shows a simulator run only when it counts. Its [steps for Vercel and Neon](/operations/crash-lab.md) put the address in front of every Prisma command.
+* **Update**: The [engine](/engine/index.md) can save memories, wait for code that the page runs, take checked sources, answer a question again, place an edited question beside the old one and go on from copied steps. Nothing uses these yet.
+* **Update**: The [worker](/engine/worker.md) pauses 1 and then 2 seconds before it asks a failed model again, hands errors to an optional `log`, and marks every unfinished step when a run fails.
+* **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
+* **Update**: When the server closed its connections, `src/lib/db/sql.ts` replaces the Prisma client for the whole process and does not wait for the old one. Prisma went on using closed connections for 15 seconds (measured).
+* **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).
 * **Creation**: Added [/api/runs](/api/runs.md): send a message as a run, follow its events, stop it, with daily limits, stored files and a clean-up beside each send. The page does not send through it yet.
 * **Update**: `GET /api/message` returns `{ messages, activeRun, isPrivate }` with the messages of the branch on screen, and `GET /api/chat` adds `isPrivate`. Both leave out private chats 24 hours past their last message. See [/api/message](/api/message.md) and [/api/chat](/api/chat.md).
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.
