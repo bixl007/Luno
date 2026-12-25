@@ -64,7 +64,8 @@ export async function streamCompat(
   messages: CompatMessage[],
   tools: unknown[] | undefined,
   onText: (text: string) => void,
-  { signal, mustCall }: { signal?: AbortSignal; mustCall?: boolean } = {}
+  signal?: AbortSignal,
+  mustCall?: boolean
 ): Promise<{ text: string; toolCalls: CompatToolCall[] }> {
   const config = COMPAT_PROVIDERS[provider];
   const response = await axios.post(

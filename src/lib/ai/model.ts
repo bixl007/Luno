@@ -239,7 +239,7 @@ async function answer(turns: Turn[], memories: string[] | undefined, { run, step
       throw Object.assign(new Error("Too large for Groq"), { code: "ERR_TOO_LARGE" });
     }
     const declared = tools ? declarations.filter(({ name }) => !mustLookUp || LOOKUPS.includes(name)).map((declaration) => ({ type: "function", function: declaration })) : undefined;
-    const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, { signal, mustCall: mustLookUp });
+    const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, signal, mustLookUp);
     const calls = tools ? toolCalls : [];
     return finish(id, calls.map((call) => ({ id: call.id, name: call.name, args: argumentsOf(call.arguments) })), toolCalls);
   };

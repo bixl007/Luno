@@ -31,7 +31,7 @@ The repo requires Node 26 (`engines.node` is `>=26`, `.nvmrc`). Vercel's documen
 | Models tried per call | `GEMINI_MODEL` plus `GEMINI_FALLBACK_MODELS`, hedged after 2.5 s of silence | [failover](/ai/failover.md) |
 | Automatic search length cutoff | prompts over 500 characters are not auto-searched | `src/lib/ai/needsSearch.ts`, see [auto search](/ai/auto-search.md) |
 | Search call timeout | 5 s for Exa, 5 s for Tavily, 6 s for each of the four free sources (asked in parallel), 20 s for each Gemini fallback model; at most 40 s with Gemini | `TIMEOUT_MS` in `src/lib/ai/search/provider.ts`, `FETCH_TIMEOUT_MS` in `src/lib/ai/search/keyless.ts`, `SEARCH_TIMEOUT_MS` in `src/lib/ai/webSearch.ts` |
-| Tool rounds per reply | 2 on Gemini, 1 on the other providers, 4 in research, 0 in a private chat | `maxToolRounds`, `src/lib/ai/model.ts` |
+| Tool rounds per reply | 2 on Gemini (so at most 3 model calls), 4 in research mode, 1 on the other providers, 0 in a private chat | `maxToolRounds`, `src/lib/ai/model.ts` |
 | Tool calls per round | 2 | `MAX_CALLS_PER_ROUND`, `src/lib/ai/tools.ts` |
 | Files per message | 4 files, 3 MB in total before base64; images over 400 KB are shrunk to 1600 px in the browser | `src/lib/attachments.ts`, `src/components/chat/files.ts` |
 | Text file length | 60,000 characters per file, the rest is cut | `src/lib/ai/prompt.ts` |

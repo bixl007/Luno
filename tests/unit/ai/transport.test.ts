@@ -15,7 +15,7 @@ function gemini(options: Partial<CallOptions> = {}, onText: (text: string) => vo
   return streamWithFailover(GEMINI_MODELS, [{ role: "user", parts: [{ text: "hi" }] }], { system: "s", thinking: false, ...options }, onText);
 }
 const groq = ({ signal }: { signal?: AbortSignal } = {}, onText: (text: string) => void = () => {}) =>
-  streamCompat("groq", "m", [{ role: "user", content: "hi" }], undefined, onText, { signal });
+  streamCompat("groq", "m", [{ role: "user", content: "hi" }], undefined, onText, signal);
 
 const words = (content: string, finish_reason: string | null = null) => compatEvent({ choices: [{ delta: { content }, finish_reason }] });
 const DONE = "data: [DONE]\n\n";
