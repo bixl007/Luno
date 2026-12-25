@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Creation**: Added the [Python sandbox](/ui/python-sandbox.md): `runPython()` and `public/python-sandbox.html` with its own headers, and `npm run test:browser`. The chat does not use it yet.
 * **Creation**: Added the [worker](/engine/worker.md) that writes a run and goes on where another one stopped, and the [reader](/engine/reader.md) that follows it. No route uses them yet.
 * **Update**: When the server closed its connections, `src/lib/db/sql.ts` replaces the Prisma client for the whole process and does not wait for the old one. Prisma went on using closed connections for 15 seconds (measured).
 * **Update**: A model stream that sends only keep-alive comments is given up, a complete reply stays complete when its connection breaks, a refusal with a broken body still moves on to the next model, and searches have a total time limit. Private requests are kept within Groq's size limit. See [failover](/ai/failover.md) and [models in a run](/ai/run-model.md).

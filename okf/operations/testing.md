@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:31:11Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -22,6 +22,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
 | `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, saving during a deletion, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, an upgrade of a database that has rows, and run store statements that wait for each other | a real Postgres on this machine |
+| `tests/browser/` | The [Python sandbox](/ui/python-sandbox.md) keeps hostile code in: cookies, storage, network, page, faked results, endless loops, large output | a production build, Chrome on this machine, Pyodide from jsDelivr |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
 # Running
@@ -30,6 +31,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 |---------|------|
 | `npm test` | unit, api and integration (offline, about a second) |
 | `npm run test:db` | the database tests, one file at a time; needs `TEST_DATABASE_URL` on `localhost` or `127.0.0.1` and a user that may create databases |
+| `npm run test:browser` | the browser tests, after `npm run build:check`; about a minute. `CHROME_PATH` names another Chrome. Chrome can reach only this machine and jsDelivr. Not run by CI |
 | `npm run test:live` | the live tests; they skip themselves without `BOT_API` and read `.env` if present |
 | `npm run check` | lint, typecheck, `npm test` and `npm run okf:check` |
 

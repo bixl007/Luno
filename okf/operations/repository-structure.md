@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:17Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:31:11Z }
 ---
 
 ```
@@ -23,6 +23,7 @@ src/
     db/                prisma.ts (the one client of a process, replaced when the server closed its connections), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
     engine/            Replies as runs: types, transcript, store, writer, continuation, execute, reader. Imports nothing from the other folders
     http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper, body and id readers for API routes)
+    python/            runPython.ts: runs Python in the sandboxed frame (public/python-sandbox.html)
     attachments.ts     File rules shared by the composer and the API (pure, no server APIs)
     cutText.ts         Cuts text to a length without splitting an emoji (pure, shared)
     errorSummary.ts    What log lines say about an error: name, code, status (pure, shared)
@@ -35,6 +36,7 @@ tests/
   api/                 Route handlers against a fake DB and stubbed Gemini
   integration/         Several routes together as one user journey
   db/                  Against a real Postgres on this machine (`npm run test:db`)
+  browser/             In a real Chrome (`npm run test:browser`)
   live/                Opt-in, hits the real Gemini API
   helpers/             Shared stubs and fakes
 scripts/               Dev tooling (okf-check.mjs)

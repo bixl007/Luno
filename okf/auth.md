@@ -9,7 +9,7 @@ sources:
   - id: clerk-csp
     resource: https://clerk.com/docs/guides/secure/best-practices/csp-headers
     title: Clerk CSP headers guide
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:38:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:31:11Z }
 ---
 
 # Pieces
@@ -21,7 +21,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:38:19Z }
 
 # Browser headers
 
-`next.config.ts` sends these with every response: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `Content-Security-Policy-Report-Only`. The policy lists the app itself and the hosts in Clerk's CSP guide[^clerk-csp]; the app's own Clerk host is decoded from `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` when the app is built. Report-only means browsers write what it would stop to the console and stop nothing. Development also allows `'unsafe-eval'` for hot reloading. A page that loads something from a new host needs that host in the policy.
+`next.config.ts` sends these with every response except the [Python sandbox](/ui/python-sandbox.md), which has its own: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` and `Content-Security-Policy-Report-Only`. The policy lists the app itself and the hosts in Clerk's CSP guide[^clerk-csp]; the app's own Clerk host is decoded from `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` when the app is built. Report-only means browsers write what it would stop to the console and stop nothing. Development also allows `'unsafe-eval'` for hot reloading. A page that loads something from a new host needs that host in the policy.
 
 # Configuration
 
