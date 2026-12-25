@@ -32,5 +32,6 @@ test("the saved answer is compared with the text in the log", () => {
 test("the crash stands in the log at its own time", () => {
   assert.deepEqual(readLog(run(400), whole).rows.map((row) => (row === "crash" ? row : row.seq)), [1, 2, "crash", 3, 4, 5, 6]);
   assert.deepEqual(readLog(run(400), whole.slice(0, 2)).rows.at(-1), "crash");
+  assert.deepEqual(readLog(run(200), whole).rows.at(2), "crash", "what was saved in the same millisecond came before it");
   assert.ok(!readLog(run(), whole).rows.includes("crash"));
 });

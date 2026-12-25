@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { Button } from "@/components/ui/button";
 import type { CrashMode } from "@/lib/lab/config";
 import type { LabEvent, LabRun, Recording } from "@/lib/lab/log";
 import { QUESTIONS } from "@/lib/lab/questions";
@@ -11,15 +12,17 @@ import { LabStage } from "./LabStage";
 const RETRY_MS = 1000;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: LabRun | null }) {
+/** `children` stand between the run and the explanation. */
+export function Lab({ crashMode, initial, children }: { crashMode: CrashMode; initial: LabRun | null; children?: ReactNode }) {
   const [run, setRun] = useState(initial);
   const [recording, setRecording] = useState<Recording | null>(null);
   const [events, setEvents] = useState<LabEvent[]>([]);
   const [connected, setConnected] = useState(true);
   const [starting, setStarting] = useState(false);
   const [crashing, setCrashing] = useState(false);
-  /** When this page heard of the crash, by its own clock: only for the stopwatch. */
+  /** Roughly when the crash was, by this page's own clock: only for the stopwatch. */
   const [crashSeenAt, setCrashSeenAt] = useState<number | null>(null);
+  const heardAt = useRef(0);
   const [problem, setProblem] = useState("");
   const stage = useRef<HTMLHeadingElement>(null);
 
@@ -42,6 +45,7 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
         const event = { seq: Number(message.lastEventId), ...JSON.parse(message.data) } as LabEvent;
         if (event.seq <= last) return;
         last = event.seq;
+        heardAt.current = Date.now();
         setEvents((all) => [...all, event]);
         if (event.type === "end") source.close();
       };
@@ -71,14 +75,15 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
     return () => timers.forEach(clearTimeout);
   }, [recording]);
 
-  async function start(question: number) {
+  /** Shows what the request gives: a live run or a recording. */
+  async function start(request: Promise<Response>) {
     setStarting(true);
     setProblem("");
     try {
-      const res = await fetch("/api/lab/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+      const res = await request;
       const body: { run?: LabRun; recording?: Recording | null; error?: string } = await res.json();
       const next = body.run ?? (body.recording && { ...body.recording.run, crashedAt: null });
-      if (!next) return setProblem(`${body.error ?? "That didn't work."}${body.recording === null ? " There is no recording to show yet." : ""}`);
+      if (!next) return setProblem([body.error, body.recording === null && "There is no recording to show yet."].filter(Boolean).join(" ") || "That didn't work.");
       setEvents([]);
       setCrashing(false);
       setCrashSeenAt(null);
@@ -97,6 +102,7 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
   }
 
   async function crash(id: string) {
+    const pressedAt = Date.now();
     setCrashing(true);
     setProblem("");
     // The server that is asked may be the one that ends, so no answer is not a failure: another one knows the time.
@@ -105,7 +111,7 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
       if (!res || res.status >= 500) continue;
       if (!res.ok) break;
       const { crashedAt } = await res.json();
-      setCrashSeenAt(Date.now());
+      setCrashSeenAt(Math.max(pressedAt, heardAt.current)); // this answer may have taken seconds to get here
       return setRun((run) => run && { ...run, crashedAt });
     }
     setCrashing(false);
@@ -140,7 +146,7 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => start(i)}
+                  onClick={() => start(fetch("/api/lab/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: i }) }))}
                   className="h-full w-full rounded-xl border border-border-strong bg-card px-4 py-3 text-left text-base font-medium shadow-xs transition-colors hover:bg-accent disabled:opacity-60 disabled:hover:bg-card"
                 >
                   {question}
@@ -148,6 +154,9 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
               </li>
             ))}
           </ul>
+          <Button variant="link" className="mt-3 px-0 text-base" disabled={busy} onClick={() => start(fetch("/api/lab/recording"))}>
+            Or watch a recording of an earlier run
+          </Button>
           <p role="alert" className="mt-4 text-base text-destructive empty:hidden">{problem}</p>
         </section>
 
@@ -163,6 +172,8 @@ export function Lab({ crashMode, initial }: { crashMode: CrashMode; initial: Lab
             onCrash={() => crash(run.id)}
           />
         )}
+
+        {children}
 
         <Explanation crashMode={crashMode} />
       </main>

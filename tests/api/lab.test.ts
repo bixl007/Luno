@@ -15,12 +15,14 @@ mock.module("../../src/lib/lab/worker", { exports: { workOnLabRun: async (runId:
 let runs: typeof import("@/app/api/lab/runs/route");
 let events: typeof import("@/app/api/lab/runs/[id]/events/route");
 let crash: typeof import("@/app/api/lab/runs/[id]/crash/route");
+let recorded: typeof import("@/app/api/lab/recording/route");
 let lab: typeof import("@/lib/lab/runs");
 
 before(async () => {
   runs = await import("@/app/api/lab/runs/route");
   events = await import("@/app/api/lab/runs/[id]/events/route");
   crash = await import("@/app/api/lab/runs/[id]/crash/route");
+  recorded = await import("@/app/api/lab/recording/route");
   lab = await import("@/lib/lab/runs");
 });
 beforeEach(async () => {
@@ -38,6 +40,8 @@ const start = (body: unknown, as?: string) => runs.POST(request("POST", "/api/la
 const follow = (id: string, as: string, query = "", headers = {}) => events.GET(request("GET", `/api/lab/runs/${id}/events${query}`, undefined, { ...cookie(as), ...headers }), withId(id));
 const crashIt = (id: string, as: string) => crash.POST(request("POST", `/api/lab/runs/${id}/crash`, undefined, cookie(as)), withId(id));
 const given = (res: Response) => /lab_visitor=([^;]+)/.exec(res.headers.get("set-cookie") ?? "")?.[1];
+
+const watch = () => recorded.GET(request("GET", "/api/lab/recording"));
 
 /** A visitor and their new run. */
 async function visit(question = 0) {
@@ -68,7 +72,7 @@ test("without LAB_ENABLED=1 every Lab route answers 404 and changes nothing", as
   for (const value of [undefined, "", "0", "true"]) {
     if (value === undefined) delete process.env.LAB_ENABLED;
     else process.env.LAB_ENABLED = value;
-    assert.deepEqual([(await start({ question: 0 }, cookie)).status, (await follow(id, cookie)).status, (await crashIt(id, cookie)).status], [404, 404, 404], String(value));
+    assert.deepEqual([(await start({ question: 0 }, cookie)).status, (await follow(id, cookie)).status, (await crashIt(id, cookie)).status, (await watch()).status], [404, 404, 404, 404], String(value));
   }
   assert.deepEqual(await db.query(`SELECT "crashEpoch" FROM "LabRun"`), [{ crashEpoch: null }]);
 });
@@ -155,6 +159,15 @@ test("a recording of the chosen question is preferred to a newer one", async () 
   await write((await visit(1)).id);
   process.env.LAB_DAILY_RUNS = "0";
   assert.equal((await (await start({ question: 3 })).json()).recording.run.id, chosen.id);
+});
+
+test("anyone can watch the newest recording, also while there are live runs left", async () => {
+  assert.deepEqual([(await watch()).status, await (await watch()).json()], [200, { recording: null }]);
+  await write((await visit(1)).id);
+  const newest = await visit(2);
+  await write(newest.id);
+  assert.equal((await (await watch()).json()).recording.run.id, newest.id);
+  assert.deepEqual(await db.query(`SELECT count FROM "Usage" WHERE key = 'lab'`), [{ count: 2 }], "watching is not counted");
 });
 
 test("a visitor follows their own run, with who wrote each event and when", async () => {

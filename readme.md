@@ -146,6 +146,7 @@ Set up a Clerk webhook for user.created and user.deleted and point it to:
 	- POST: start one of the fixed questions
 	- GET /api/lab/runs/:id/events: its log as Server-Sent Events
 	- POST /api/lab/runs/:id/crash: crash the server process that writes it
+	- GET /api/lab/recording: the log of an earlier run that was crashed and finished
 
 - /api/webhooks/clerk
 

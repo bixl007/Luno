@@ -19,7 +19,7 @@ export type Recording = { run: LabRun; events: LabEvent[] };
 /** What the log of a run says so far. Every time in it comes from the database's clock. */
 export function readLog({ crashedAt }: LabRun, events: LabEvent[]) {
   const crash = crashedAt === null ? Infinity : Date.parse(crashedAt);
-  const after = events.filter((event) => Date.parse(event.at) >= crash);
+  const after = events.filter((event) => Date.parse(event.at) > crash);
   const before = events.slice(0, events.length - after.length);
   const epoch = before.at(-1)?.epoch ?? 0;
   const next = after.find((event) => event.type === "text" && event.epoch > epoch);

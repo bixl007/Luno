@@ -82,15 +82,15 @@ export async function writerOf(runId: string, seq: number): Promise<Pick<LabEven
   return { ...writer, at: writer.at.toISOString() };
 }
 
-/** The log of a real run that crashed and was finished by another worker: the newest one of this question, or else of any. */
-export async function recording(question: number): Promise<Recording | null> {
+/** The log of a real run that crashed in the middle of its text and was finished by another worker: the newest one of this question, or else of any. */
+export async function recording(question = -1): Promise<Recording | null> {
   const [found] = await db.query<Recording>(
     `SELECT ${RUN} AS run, (
        SELECT jsonb_agg(jsonb_build_object('seq', e.seq, 'type', e.type, 'data', e.data, 'epoch', e.epoch, 'at', e."createdAt", 'worker', l.workers->>e.epoch::text) ORDER BY e.seq)
        FROM "RunEvent" e WHERE e."runId" = r.id
      ) AS events
      FROM "LabRun" l JOIN "Run" r ON r.id = l."runId"
-     WHERE r.status = 'done' AND l."crashedAt" IS NOT NULL AND r.takeovers > 0
+     WHERE r.status = 'done' AND r.takeovers > 0 AND EXISTS (SELECT 1 FROM "RunEvent" e WHERE e."runId" = r.id AND e.type = 'text' AND e."createdAt" <= l."crashedAt")
      ORDER BY (l.question = $1::int) DESC, r."endedAt" DESC LIMIT 1`,
     [question],
   );

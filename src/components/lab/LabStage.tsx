@@ -34,7 +34,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
 
   const status = (() => {
     if (last?.type === "end") {
-      if (last.data.status !== "done") return "The answer ended with an error, which its text describes.";
+      if (last.data.status !== "done") return "The answer ended with an error, which its text describes. You can watch a recorded run instead.";
       return recoveryMs === null ? "The answer is finished. Nobody crashed it." : `The answer is finished, by ${writer}.`;
     }
     if (waiting && last?.type === "takeover") return `${capital(writer!)} took over. It has read what was saved and is writing on.`;
@@ -55,10 +55,10 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
             {recorded && <Badge>Recorded</Badge>}
             {run.standIn && <Badge>Stand-in text, real crash and recovery</Badge>}
           </div>
-          <h2 id="lab-stage" ref={headingRef} tabIndex={-1} className="mt-1 text-xl font-semibold text-balance outline-none">
+          <h2 id="lab-stage" ref={headingRef} tabIndex={-1} className="mt-1 text-2xl font-semibold text-balance outline-none">
             {QUESTIONS[run.question]}
           </h2>
-          <p role="status" className="mt-1 text-base leading-relaxed text-muted-foreground lg:min-h-[3.25rem]">{status}</p>
+          <p role="status" className="mt-1 text-lg leading-snug text-muted-foreground lg:min-h-[3.1rem]">{status}</p>
         </div>
         {!recorded && (
           <Button
@@ -76,7 +76,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
 
       {(recorded || run.standIn) && (
         <p className="text-base leading-relaxed text-muted-foreground">
-          {recorded && events[0] && `This is not live. Today's live runs are used up, so you see the log of a real run from ${new Date(events[0].at).toLocaleDateString("en-GB", { dateStyle: "long" })}, at the speed at which it happened. `}
+          {recorded && events[0] && `This is not live. It is the log of a real run from ${new Date(events[0].at).toLocaleDateString("en-GB", { dateStyle: "long" })}, at the speed at which it happened. `}
           {run.standIn && "No AI is connected, so the text was written in advance. The crash, the log and the recovery are real."}
         </p>
       )}
@@ -97,12 +97,12 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="The answer">
-          <Scroller label="The answer" className="px-5 py-4 text-lg leading-relaxed whitespace-pre-wrap" grows={answer.length}>
+          <Scroller label="The answer" className="px-5 py-4 text-lg leading-relaxed whitespace-pre-wrap lg:text-xl lg:leading-relaxed" grows={answer.length}>
             {answer ? <p className={cn(last?.type !== "end" && !waiting && "caret")}>{answer}</p> : <p className="text-muted-foreground">Nothing is written yet.</p>}
           </Scroller>
         </Panel>
         <Panel title="Its log in the database">
-          <Scroller label="Log of the answer" className="font-mono text-[13px] sm:text-sm" grows={rows.length}>
+          <Scroller label="Log of the answer" className="font-mono text-[13px] sm:text-sm xl:text-base" grows={rows.length}>
             <ol>
               {rows.map((row) =>
                 row === "crash" ? (
@@ -111,7 +111,7 @@ export function LabStage({ run, events, recorded, connected, crashing, crashSeen
                   </li>
                 ) : (
                   <li key={row.seq} className={cn("flex gap-x-3 border-l-4 px-3 py-0.5", row.epoch > 1 ? "border-brand" : "border-border-strong", row.type === "takeover" && "bg-brand-soft py-2 font-semibold text-brand")}>
-                    <span className="w-7 shrink-0 text-right text-muted-foreground">{row.seq}</span>
+                    <span className="w-8 shrink-0 text-right text-muted-foreground">{row.seq}</span>
                     <span className="shrink-0 text-muted-foreground">{timeOf(row.at)}</span>
                     <span className="shrink-0 text-muted-foreground">e{row.epoch}</span>
                     <span className={cn("min-w-0", row.type === "takeover" ? "" : "truncate")}>{describe(row, row.worker)}</span>
@@ -149,7 +149,7 @@ function Fact({ label, strong, children }: { label: string; strong?: boolean; ch
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl border border-border bg-card px-4 py-3 sm:block">
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-0.5 text-lg font-semibold tabular-nums", strong && "text-brand")}>{children}</dd>
+      <dd className={cn("mt-0.5 text-xl font-semibold tabular-nums", strong && "text-brand")}>{children}</dd>
     </div>
   );
 }
