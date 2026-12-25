@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: The [chat interface](/ui/chat-ui.md) sends with `POST /api/runs` and follows the reply's events (`src/lib/http/runFollower.ts`): it survives a refresh, a lost connection and an expired sign-in, can be stopped, keeps one draft per chat, and can start a private chat.
 * **Creation**: Added the [engine](/engine/index.md) area: the [run store](/engine/store.md) (`src/lib/engine/store.ts`), which creates, claims, writes and ends runs with one SQL statement each, and the [transcript](/engine/transcript.md). No route uses them yet.
 * **Update**: Deleting a chat or an account is one statement; the database deletes what belongs to it. See [/api/chat](/api/chat.md) and [/api/account](/api/account.md).
 * **Creation**: Added the tables for [runs](/data/run.md), [files](/data/file.md), [memories](/data/memory.md) and [usage](/data/usage.md), new fields on [Chat](/data/chat.md) and [Message](/data/message.md) (migration `20261225120000_add_runs`), and schema tests on PGlite, see [testing](/operations/testing.md). The migration has to be applied before this version is deployed.

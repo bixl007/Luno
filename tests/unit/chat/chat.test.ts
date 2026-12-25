@@ -1,0 +1,433 @@
+import { test, before, beforeEach, afterEach, after, mock } from "node:test";
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import React, { act, createElement } from "react";
+import type { Root } from "react-dom/client";
+import type { ModelOption } from "@/lib/ai/models";
+import type { RunEventBody } from "@/lib/engine/types";
+
+const { window } = new JSDOM("<!doctype html><body></body>", { url: "http://localhost/dashboard", pretendToBeVisual: true });
+const { document } = window;
+
+type Call = { url: string; method: string; body: any };
+type Answer = { status: number; body?: unknown };
+
+let createRoot: typeof import("react-dom/client").createRoot;
+let Chat: typeof import("@/components/chat/Chat").default;
+let ThemeProvider: typeof import("@/components/theme/ThemeProvider").ThemeProvider;
+let root: Root;
+let calls: Call[];
+/** What the server answers; a test replaces the routes it cares about. */
+let server: Record<string, (call: Call) => Answer | Promise<Answer>>;
+let tokenRefreshes: number;
+let streams: FakeEventSource[];
+
+class FakeEventSource {
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { lastEventId: string; data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  private seq = 0;
+  constructor(readonly url: string) { streams.push(this); }
+  close() { this.readyState = 2; }
+  send(event: RunEventBody) { this.onmessage?.({ lastEventId: String(++this.seq), data: JSON.stringify(event) }); }
+}
+
+const MODELS: ModelOption[] = [
+  { id: "auto", label: "Auto", provider: "auto", note: "" },
+  { id: "gemini-x", label: "Gemini X", provider: "gemini", note: "" },
+  { id: "groq-a", label: "Groq A", provider: "groq", note: "" },
+  { id: "groq-b", label: "Groq B", provider: "groq", note: "" },
+];
+const user = { id: "user_1", firstName: "Asha" };
+
+before(async () => {
+  mock.module("@clerk/nextjs", {
+    namedExports: {
+      useUser: () => ({ user }),
+      useClerk: () => ({ signOut: async () => {} }),
+      useAuth: () => ({ getToken: async () => { tokenRefreshes++; return "token"; } }),
+      UserButton: () => null,
+    },
+  });
+  mock.module("next/navigation", { namedExports: { useRouter: () => ({ refresh() {} }) } });
+  window.matchMedia = ((query: string) => ({ matches: query.includes("reduced-motion"), addEventListener() {}, removeEventListener() {} })) as never;
+  window.HTMLElement.prototype.scrollTo = () => {};
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  // tsx compiles the components' JSX to `React.createElement`.
+  Object.assign(globalThis, { React, window, document, localStorage: window.localStorage, matchMedia: window.matchMedia, MutationObserver: window.MutationObserver, EventSource: FakeEventSource, IS_REACT_ACT_ENVIRONMENT: true });
+  // Loaded after `window` exists: React decides then how to listen for typing.
+  ({ createRoot } = await import("react-dom/client"));
+  ({ default: Chat } = await import("@/components/chat/Chat"));
+  ({ ThemeProvider } = await import("@/components/theme/ThemeProvider"));
+});
+
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  calls = []; streams = []; tokenRefreshes = 0;
+  window.history.replaceState(null, "", "/dashboard");
+  server = {
+    "GET /api/chat": () => ({ status: 200, body: [{ id: 1, title: "First", isPrivate: false }, { id: 2, title: "Second", isPrivate: false }] }),
+    "GET /api/preferences": () => ({ status: 404 }),
+    "GET /api/message": () => ({ status: 200, body: { messages: [], activeRun: null } }),
+    "POST /api/runs": ({ body }) => ({ status: 201, body: { runId: "run-1", chatId: body.chatId ?? 7, questionId: 70, title: "New one", remaining: 19 } }),
+    "POST /api/runs/run-1/stop": () => ({ status: 200, body: {} }),
+  };
+  globalThis.fetch = (async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input, "http://localhost");
+    const call: Call = { url: input, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined };
+    calls.push(call);
+    const { status, body } = await server[`${call.method} ${url.pathname}`](call);
+    return new Response(JSON.stringify(body ?? null), { status });
+  }) as never;
+  document.body.innerHTML = "<div id=root></div>";
+  root = createRoot(document.getElementById("root")!);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  globalThis.fetch = realFetch;
+});
+after(() => window.close());
+
+const open = () => act(async () => root.render(createElement(ThemeProvider, null, createElement(Chat, { models: MODELS }))));
+const later = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+const box = () => document.querySelector("textarea")!;
+const button = (label: string) => [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent!.trim()) === label)!;
+const click = (label: string) => act(async () => { assert.ok(button(label), `no button "${label}"`); button(label).click(); });
+const type = (value: string) => act(async () => {
+  Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(box(), value);
+  box().dispatchEvent(new window.Event("input", { bubbles: true }));
+});
+const emit = async (event: RunEventBody, stream = streams.at(-1)!) => {
+  await act(async () => stream.send(event));
+  await later(80);
+};
+const talk = () => document.querySelector("main")!.textContent!;
+const sends = () => calls.filter((c) => c.method === "POST" && c.url === "/api/runs");
+const text = (value: string): RunEventBody => ({ type: "text", data: { step: 0, text: value } });
+const end = (content: string, over: object = {}): RunEventBody => ({
+  type: "end",
+  data: { status: "done", message: { id: 71, chatId: 7, role: "assistant", content, createdAt: "2026-12-25T00:00:00Z", parentId: 70, runId: "run-1", sources: null, ...over } },
+});
+const count = (part: string) => talk().split(part).length - 1;
+
+test("a first message starts a chat, and its reply is followed until it ends", async () => {
+  await open();
+  await type("Why is the sky blue?");
+  await click("Send message");
+
+  const [{ body }] = sends();
+  assert.match(body.clientKey, /^[0-9a-f-]{36}$/);
+  assert.deepEqual({ ...body, clientKey: 0 }, { clientKey: 0, content: "Why is the sky blue?", attachments: [], model: "auto", isPrivate: false });
+  assert.equal(streams[0].url, "/api/runs/run-1/events?after=0");
+  assert.match(talk(), /Why is the sky blue\?.*Luno is thinking…/);
+  assert.equal(box().value, "");
+
+  await emit(text("Because of "));
+  await emit(text("scattering."));
+  assert.match(talk(), /Because of scattering\./);
+  await emit(end("Because of scattering."));
+  assert.equal(count("Because of scattering."), 1);
+  assert.equal(count("Why is the sky blue?"), 1);
+  assert.equal(streams[0].readyState, 2);
+  assert.ok(button("Send message"));
+});
+
+test("a double click sends once and does not stop the reply it started", async () => {
+  await open();
+  await type("Hello");
+  await act(async () => { button("Send message").click(); button("Send message").click(); });
+  await click("Stop the reply");
+  assert.equal(sends().length, 1);
+  assert.equal(calls.filter((c) => c.url.endsWith("/stop")).length, 0);
+});
+
+test("Stop asks the server once, and what was written stays", async () => {
+  await open();
+  await type("Tell me a long story");
+  await click("Send message");
+  await emit(text("Once upon a time"));
+  await later(600);
+  await click("Stop the reply");
+  await click("Stopping the reply");
+  assert.equal(calls.filter((c) => c.url === "/api/runs/run-1/stop").length, 1);
+  await emit({ ...end("Once upon a time"), data: { ...(end("Once upon a time") as any).data, status: "stopped" } });
+  assert.match(talk(), /Once upon a time/);
+  assert.ok(button("Send message"));
+});
+
+test("typing goes on during a reply, and Enter does not send", async () => {
+  await open();
+  await type("One");
+  await click("Send message");
+  await type("Two");
+  await act(async () => void box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  assert.equal(sends().length, 1);
+  await emit(end("Answer"));
+  assert.equal(box().value, "Two");
+});
+
+test("text typed while the first message of a chat is on its way stays in the box", async () => {
+  let answer = (_: Answer) => {};
+  server["POST /api/runs"] = () => new Promise((resolve) => { answer = resolve; });
+  await open();
+  await type("One");
+  await click("Send message");
+  await type("Two");
+  await act(async () => answer({ status: 201, body: { runId: "run-1", chatId: 7, questionId: 70, title: "New one", remaining: 3 } }));
+  assert.equal(box().value, "Two");
+  await click("New chat");
+  assert.equal(box().value, "");
+});
+
+test("a failed send gives the text back, and sending it again uses the same key", async () => {
+  const answers: Answer[] = [{ status: 503, body: { error: "The database is busy." } }];
+  const accept = server["POST /api/runs"];
+  server["POST /api/runs"] = (call) => answers.shift() ?? accept(call);
+  await open();
+  await click("First");
+  await type("Keep me");
+  await click("Send message");
+  assert.equal(box().value, "Keep me");
+  assert.match(document.body.textContent!, /The database is busy\./);
+
+  await click("Send message");
+  await emit(end("Fine"));
+  await type("Keep me");
+  await click("Send message");
+  const keys = sends().map((c) => c.body.clientKey);
+  assert.equal(keys[0], keys[1], "the same send");
+  assert.notEqual(keys[1], keys[2], "the same words again are a new send");
+});
+
+test("sending again what the server had received after all shows it once", async () => {
+  const accept = server["POST /api/runs"];
+  server["POST /api/runs"] = () => { throw new TypeError("Failed to fetch"); };
+  await open();
+  await click("First");
+  await type("Did you get this?");
+  await click("Send message");
+  server["POST /api/runs"] = accept;
+  server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 70, role: "user", content: "Did you get this?" }, { id: 71, role: "assistant", content: "Yes, I did." }], activeRun: null } });
+  await click("First");
+  await click("Send message");
+  await emit(text("Yes, I did."));
+  await emit(end("Yes, I did."));
+  assert.equal(count("Did you get this?"), 1);
+  assert.equal(count("Yes, I did."), 1);
+});
+
+test("text typed while a send was failing is kept behind the text given back, and is a new send", async () => {
+  let fail = () => {};
+  server["POST /api/runs"] = () => new Promise((_, reject) => { fail = () => reject(new TypeError("Failed to fetch")); });
+  await open();
+  await type("First");
+  await click("Send message");
+  await type("Second");
+  await act(async () => fail());
+  assert.equal(box().value, "First\n\nSecond");
+  await click("Send message");
+  const keys = sends().map((c) => c.body.clientKey);
+  assert.notEqual(keys[0], keys[1]);
+  await act(async () => fail());
+});
+
+test("a limit is explained in the server's words", async () => {
+  server["POST /api/runs"] = () => ({ status: 429, body: { error: "You have used today's 20 replies." } });
+  await open();
+  await type("One more");
+  await click("Send message");
+  assert.match(document.body.textContent!, /You have used today's 20 replies\./);
+  assert.equal(box().value, "One more");
+});
+
+test("an expired sign-in is renewed and the message sent once more with the same key", async () => {
+  const answers: Answer[] = [{ status: 401, body: { error: "Unauthorized" } }];
+  const accept = server["POST /api/runs"];
+  server["POST /api/runs"] = (call) => answers.shift() ?? accept(call);
+  await open();
+  await type("Good morning");
+  await click("Send message");
+  assert.equal(tokenRefreshes, 1);
+  assert.equal(sends().length, 2);
+  assert.equal(sends()[0].body.clientKey, sends()[1].body.clientKey);
+  assert.equal(streams.length, 1);
+});
+
+test("a chat that is busy shows the reply in progress and keeps the text", async () => {
+  await open();
+  await click("First");
+  server["POST /api/runs"] = () => ({ status: 409, body: { error: "busy", runId: "run-9" } });
+  server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 5, role: "user", content: "Asked in another tab" }], activeRun: { id: "run-9", questionId: 5 } } });
+  await type("My own question");
+  await click("Send message");
+  assert.equal(streams.at(-1)!.url, "/api/runs/run-9/events?after=0");
+  await emit(text("Working on it"));
+  assert.match(talk(), /Asked in another tab.*Working on it/);
+  assert.equal(box().value, "My own question");
+  assert.equal(count("My own question"), 1, "only in the box");
+});
+
+test("a refresh in the middle of a reply comes back to the chat and follows it from the start", async () => {
+  window.history.replaceState(null, "", "/dashboard?chat=2");
+  server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 5, role: "user", content: "Long question" }], activeRun: { id: "run-1", questionId: 5 } } });
+  await open();
+  assert.equal(calls.filter((c) => c.url === "/api/message?chatId=2").length, 1);
+  await emit(text("Half an answer"));
+  assert.match(talk(), /Long question.*Half an answer/);
+  assert.match(document.querySelector("header")!.textContent!, /Second/);
+});
+
+test("the open chat is kept in the address", async () => {
+  await open();
+  await click("First");
+  assert.equal(window.location.search, "?chat=1");
+  await click("New chat");
+  assert.equal(window.location.search, "");
+  await type("Hi");
+  await click("Send message");
+  assert.equal(window.location.search, "?chat=7");
+});
+
+test("leaving a chat during its reply closes the stream, and coming back follows it again", async () => {
+  await open();
+  await click("First");
+  await type("Question");
+  await click("Send message");
+  await emit(text("Part one"));
+  await click("Second");
+  assert.equal(streams[0].readyState, 2);
+  assert.doesNotMatch(talk(), /Part one|Question/);
+  assert.ok(button("Send message"), "the other chat is free");
+
+  server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 70, role: "user", content: "Question" }], activeRun: { id: "run-1", questionId: 70 } } });
+  await click("First");
+  assert.equal(streams.length, 2);
+  await emit(text("Part one"));
+  await emit(text(" and two"));
+  assert.equal(count("Part one and two"), 1);
+  assert.equal(count("Question"), 1);
+});
+
+test("a send that is answered after another chat was opened does not take over the screen", async () => {
+  let answer = (_: Answer) => {};
+  server["POST /api/runs"] = () => new Promise((resolve) => { answer = resolve; });
+  await open();
+  await type("For a new chat");
+  await click("Send message");
+  await click("Second");
+  await act(async () => answer({ status: 201, body: { runId: "run-1", chatId: 7, questionId: 70, title: "New one", remaining: 3 } }));
+  assert.equal(window.location.search, "?chat=2");
+  assert.equal(streams.length, 0);
+  assert.ok(button("New one"), "it is in the list");
+});
+
+test("a send that fails after another chat was opened gives its text back where it was typed", async () => {
+  let answer = (_: Answer) => {};
+  server["POST /api/runs"] = () => new Promise((resolve) => { answer = resolve; });
+  await open();
+  await click("Private");
+  await type("Something personal");
+  await click("Send message");
+  await click("Second");
+  await act(async () => answer({ status: 503, body: { error: "Busy" } }));
+  assert.equal(box().value, "");
+  await click("New chat");
+  assert.equal(box().value, "Something personal");
+  assert.equal(button("Private").getAttribute("aria-checked"), "true");
+});
+
+test("a chat does not send again before its last send was answered, also after a look at another chat", async () => {
+  let answer = (_: Answer) => {};
+  server["POST /api/runs"] = () => new Promise((resolve) => { answer = resolve; });
+  await open();
+  await click("First");
+  await type("One");
+  await click("Send message");
+  await click("Second");
+  await click("First");
+  await type("Two");
+  await click("Send message");
+  assert.equal(sends().length, 1);
+  assert.equal(box().value, "Two");
+  server["GET /api/message"] = () => ({ status: 200, body: { messages: [{ id: 70, role: "user", content: "One" }], activeRun: { id: "run-1", questionId: 70 } } });
+  await act(async () => answer({ status: 201, body: { runId: "run-1", chatId: 1, questionId: 70, title: "First", remaining: 3 } }));
+  assert.equal(streams.length, 1, "the reply is followed");
+  assert.equal(count("One"), 1);
+});
+
+test("messages that load after another chat was opened are ignored", async () => {
+  const waiting: ((a: Answer) => void)[] = [];
+  server["GET /api/message"] = () => new Promise((resolve) => waiting.push(resolve));
+  await open();
+  await click("First");
+  await click("Second");
+  await act(async () => waiting[1]({ status: 200, body: { messages: [{ id: 2, role: "user", content: "From the second" }], activeRun: null } }));
+  await act(async () => waiting[0]({ status: 200, body: { messages: [{ id: 1, role: "user", content: "From the first" }], activeRun: null } }));
+  assert.match(talk(), /From the second/);
+  assert.doesNotMatch(talk(), /From the first/);
+});
+
+test("a conversation that cannot be loaded says so and can be tried again", async () => {
+  const load = server["GET /api/message"];
+  server["GET /api/message"] = () => ({ status: 503 });
+  await open();
+  await click("First");
+  assert.match(talk(), /Couldn't load this conversation/);
+  server["GET /api/message"] = load;
+  await click("Try again");
+  assert.doesNotMatch(talk(), /Couldn't load/);
+});
+
+test("leaving the page closes the stream", async () => {
+  await open();
+  await type("Hi");
+  await click("Send message");
+  await act(async () => root.render(null));
+  assert.equal(streams[0].readyState, 2);
+});
+
+test("a private chat is chosen only at the start, stays marked, and offers only the models allowed in it", async () => {
+  await open();
+  await click("Private");
+  const options = () => [...document.querySelectorAll("select[aria-label=Model] option")].map((o) => o.textContent);
+  assert.deepEqual(options(), ["Groq A", "Groq B"]);
+  assert.match(talk(), /Groq only/);
+  await type("Just between us");
+  await click("Send message");
+  assert.equal(sends()[0].body.isPrivate, true);
+  assert.equal(sends()[0].body.model, "groq-a");
+  await emit(end("Of course"));
+
+  assert.equal(document.querySelectorAll("main [role=switch]").length, 0);
+  assert.match(document.querySelector("header")!.textContent!, /Private/);
+  assert.deepEqual(options(), ["Groq A", "Groq B"]);
+  await type("And this");
+  await click("Send message");
+  assert.equal(sends()[1].body.chatId, 7);
+
+  await click("New chat");
+  assert.equal(button("Private").getAttribute("aria-checked"), "false");
+  assert.equal(options().length, 4);
+});
+
+test("sources are listed under the answer and in the context panel, saved ones and those in older texts", async () => {
+  server["GET /api/message"] = () => ({ status: 200, body: { activeRun: null, messages: [
+    { id: 1, role: "assistant", content: "Old\n\n---\n**Sources**\n- [Old page](https://old.example/a)" },
+    { id: 2, role: "assistant", content: "New", sources: [{ title: "New page", url: "https://new.example/b" }, { title: "Bad", url: "javascript:alert(1)" }] },
+  ] } });
+  await open();
+  await click("First");
+  const links = (within: string) => [...document.querySelectorAll(`${within} a`)].map((a) => a.getAttribute("href"));
+  assert.deepEqual(links("main"), ["https://old.example/a", "https://new.example/b"]);
+  assert.deepEqual(links("aside[aria-label=Context]"), ["https://old.example/a", "https://new.example/b"]);
+});
+
+test("a reply stopped before its first word says so", async () => {
+  await open();
+  await type("Hi");
+  await click("Send message");
+  await emit(end(""));
+  assert.match(talk(), /Stopped before an answer was written/);
+});
