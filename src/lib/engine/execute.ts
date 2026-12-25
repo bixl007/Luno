@@ -1,7 +1,7 @@
 import { HELD_CHARACTERS, isRecognisable, joinContinuation } from "./continuation";
-import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, type Progress } from "./store";
+import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, startWaiting, type Progress } from "./store";
 import { textOf } from "./transcript";
-import type { EngineDeps, ModelOutput, RunRow, Source, StepRow, Tool, ToolCall, ToolOutput } from "./types";
+import type { EngineDeps, ModelOutput, RunRow, SavedMessage, Source, StepRow, Tool, ToolCall, ToolOutput } from "./types";
 import { ANSWER_MS, createWriter, withTimeLimit, type Writer } from "./writer";
 
 /** The host ends a function after 300 seconds; the rest is for handing over. */
@@ -10,6 +10,8 @@ const MAX_TAKEOVERS = 5;
 /** Handing over is not a takeover, so a run that is only ever handed over needs its own end. */
 const MAX_CLAIMS = 20;
 const MAX_FAILURES = 2;
+/** The first pause before a failed model is asked again; the next one is twice as long. */
+const PAUSE_MS = 1000;
 const SILENCE_MS = 60_000;
 /** How long a model or a tool may take to stop after it was told to. Then the worker goes on without it. */
 const GRACE_MS = 1000;
@@ -48,7 +50,8 @@ export async function execute(runId: string, given: EngineDeps, { startedAt }: {
 }
 
 async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void> {
-  const { db } = deps;
+  const { db, clock } = deps;
+  /** Each step at its own index. */
   const steps: StepRow[] = [];
   // As a write that saves nothing, so that a failed read is tried again and a lost run is noticed.
   await writer.write([], async () => {
@@ -74,7 +77,11 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
       const begun = steps.find((step) => step.kind === "model" && step.index >= first);
       const wanted = calls ?? (begun ? [] : await opening());
       const missing = wanted.map((call, i) => ({ call, index: first + i })).filter(({ index }) => !steps.some((step) => step.index === index && step.output));
-      if (missing.length) await together(missing.map(({ call, index }) => runTool(call, index)));
+      const here = missing.filter(({ call }) => toolOf(call)?.effect !== "browser");
+      if (here.length) await together(here.map(({ call, index }) => runTool(call, index)));
+      else if (missing.length) {
+        if (await runInPage(missing[0].call, missing[0].index)) return; // one at a time, and the next worker goes on
+      }
       else await runModel(begun?.index ?? first + wanted.length);
     } catch (error) {
       if (writer.lost) throw error;
@@ -90,30 +97,48 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
   async function opening(): Promise<ToolCall[]> {
     const begun = steps.filter((step) => step.kind === "tool").map((step) => step.input as ToolCall);
     if (begun.length) return begun;
-    const calls = await limited(() => deps.opening(run), { silence: ANSWER_MS }).catch(() => []);
+    const calls = await limited(() => deps.opening(run), { silence: ANSWER_MS }).catch((error) => {
+      writer.signal.throwIfAborted();
+      deps.log?.("Opening failed", error);
+      return [];
+    });
     writer.signal.throwIfAborted();
     return calls;
   }
 
   async function begin(step: Omit<StepRow, "output">, label: string) {
     await writer.write([mark(step, label, "started")], (at, events) => startStep(db, at, step, events));
-    keep({ ...step, output: null });
+    steps[step.index] = { ...step, output: null };
   }
 
   async function finish(step: Omit<StepRow, "output">, label: string, state: "finished" | "failed", output: (events: Progress[]) => ModelOutput | ToolOutput) {
     let saved!: ModelOutput | ToolOutput;
     await writer.write([mark(step, label, state)], (at, events) => finishStep(db, at, { index: step.index, output: (saved = output(events)) }, events));
-    keep({ ...step, output: saved });
+    steps[step.index] = { ...step, output: saved };
   }
 
-  function keep(step: StepRow) {
-    const old = steps.findIndex(({ index }) => index === step.index);
-    steps.splice(old < 0 ? steps.length : old, old < 0 ? 0 : 1, step);
-    steps.sort((a, b) => a.index - b.index);
+  function toolOf({ name }: ToolCall): Tool | undefined {
+    return Object.hasOwn(deps.tools, name) ? deps.tools[name] : undefined;
+  }
+
+  /** Gives code to the page and leaves the run waiting: true. A step that waited already and got no answer has failed. */
+  async function runInPage(call: ToolCall, index: number): Promise<boolean> {
+    const step = { index, kind: "tool", name: call.name, input: call } as const;
+    const label = labelOf(toolOf(call), call);
+    const { code } = call.args;
+    const valid = typeof code === "string" && code.trim() !== "";
+    if (valid && !steps[index]) {
+      await writer.write([mark(step, label, "waiting", { code })], (at, events) => startWaiting(db, at, step, events));
+      return true;
+    }
+    await begin(step, label);
+    const output = failure(valid ? "The code could not be run. Answer without it and say so." : "Invalid tool call.");
+    await finish(step, label, "failed", () => output);
+    return false;
   }
 
   async function runTool(call: ToolCall, index: number): Promise<void> {
-    const tool = Object.hasOwn(deps.tools, call.name) ? deps.tools[call.name] : undefined;
+    const tool = toolOf(call);
     const step = { index, kind: "tool", name: call.name, input: call } as const;
     const label = labelOf(tool, call);
     await begin(step, label);
@@ -126,16 +151,19 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
             signal.throwIfAborted(); // a tool can answer with what it has when it is told to stop
             return result;
           });
-    } catch {
+    } catch (error) {
       writer.signal.throwIfAborted();
+      deps.log?.(`Tool ${call.name} failed`, error);
       output = failure("This tool failed. Answer without it and say what you could not check.");
     }
+    // Only a tool that says it changes the person's data can, and nothing is kept from a private chat.
+    if (tool?.effect !== "own-data" || run.input.isPrivate) delete output.memory;
     await finish(step, label, output.failed ? "failed" : "finished", () => output);
   }
 
   async function runModel(index: number): Promise<void> {
     const step = { index, kind: "model", name: "answer", input: null } as const;
-    const label = "Thinking";
+    const label = THINKING;
     const done = steps.filter(({ output }) => output);
     const rounds = done.filter(({ kind, output }) => kind === "model" && (output as ModelOutput).toolCalls.length).length;
     const toolsAllowed = rounds < deps.maxToolRounds(run, done);
@@ -159,6 +187,9 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
         // A provider that refuses the content would refuse it again.
         const refused = Object(error).code === "ERR_BLOCKED";
         if (writer.signal.aborted || refused || ++failures > MAX_FAILURES) throw error;
+        deps.log?.("Model call failed", error);
+        await clock.sleep(PAUSE_MS * failures, writer.signal);
+        writer.signal.throwIfAborted();
         await writer.write(); // so that the next try goes on from all of its text
       }
     }
@@ -212,7 +243,6 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
    * for `silence`. If it has not settled a moment after that, it is left behind.
    */
   async function limited<T>(job: (signal: AbortSignal, alive: () => void) => Promise<T>, { silence = SILENCE_MS, until }: { silence?: number; until?: AbortSignal } = {}): Promise<T> {
-    const { clock } = deps;
     const silent = new AbortController();
     const settled = new AbortController();
     const signal = AbortSignal.any([writer.signal, silent.signal, ...(until ? [until] : [])]);
@@ -241,25 +271,45 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
   function end(status: "done" | "failed" | "stopped", error?: unknown): Promise<void> {
     const events: Progress[] = [];
     if (status === "failed") {
-      for (const step of steps) if (step.kind === "model" && !step.output) events.push(mark(step, "Thinking", "failed"));
-      events.push({ type: "text", data: { step: (steps.at(-1)?.index ?? -1) + 1, text: deps.describeFailure(error) } });
+      for (const step of steps) {
+        const label = step.kind === "model" ? THINKING : labelOf(deps.tools[step.name], step.input as ToolCall);
+        if (!step.output) events.push(mark(step, label, "failed"));
+      }
+      events.push({ type: "text", data: { step: steps.length, text: deps.describeFailure(error) } });
     }
-    const found = steps.flatMap((step) => (step.kind === "tool" && (step.output as ToolOutput | null)?.sources) || []);
-    const sources = found.filter(({ url }, i) => found.findIndex((other) => other.url === url) === i).slice(0, MAX_SOURCES);
+    const sourcesFor = (text: string): NonNullable<SavedMessage["sources"]> => {
+      if (!text) return [];
+      try {
+        if (deps.finish) return deps.finish(run, steps, text);
+      } catch (error) {
+        deps.log?.("Checking the sources failed", error);
+      }
+      return allSources();
+    };
     return writer.write(
       events,
-      (at, batch) => {
-        const answered = textOf([...writer.log, ...batch.slice(0, batch.length - events.length)]) !== "";
-        return finishRun(db, at, { status, content: textOf([...writer.log, ...batch]), sources: answered ? sources : [], events: batch });
-      },
+      (at, batch) =>
+        finishRun(db, at, {
+          status,
+          content: textOf([...writer.log, ...batch]),
+          sources: sourcesFor(textOf([...writer.log, ...batch.slice(0, batch.length - events.length)])),
+          events: batch,
+        }),
       1,
     );
   }
+
+  function allSources(): Source[] {
+    const found = steps.flatMap((step) => (step.kind === "tool" && (step.output as ToolOutput | null)?.sources) || []);
+    return found.filter(({ url }, i) => found.findIndex((other) => other.url === url) === i).slice(0, MAX_SOURCES);
+  }
 }
 
-const mark = ({ index, kind, name }: Pick<StepRow, "index" | "kind" | "name">, label: string, state: "started" | "finished" | "failed"): Progress => ({
+const THINKING = "Thinking";
+
+const mark = ({ index, kind, name }: Pick<StepRow, "index" | "kind" | "name">, label: string, state: "started" | "waiting" | "finished" | "failed", input?: { code: string }): Progress => ({
   type: "step",
-  data: { step: index, kind, name, label, state },
+  data: { step: index, kind, name, label, state, ...(input ? { input } : {}) },
 });
 
 /** What the page shows. A label is made from what the model wrote, so it can fail; the tool then decides about that. */

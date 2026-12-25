@@ -26,7 +26,7 @@ async function signUp(id: string, email: string) {
   assert.equal(res.status, 200);
 }
 
-const sidebar = async () => (await (await chats.GET(request("GET", "/api/chat"))).json()) as { id: number; title: string }[];
+const sidebar = async () => ((await (await chats.GET(request("GET", "/api/chat"))).json()) as { id: number; title: string; isPrivate: boolean }[]).map(({ id, title, isPrivate }) => ({ id, title, isPrivate }));
 const history = async (chatId: number) =>
   (await (await messages.GET(request("GET", `/api/message?chatId=${chatId}`))).json()).messages as { role: string; content: string }[];
 

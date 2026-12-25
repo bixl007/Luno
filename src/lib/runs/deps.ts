@@ -21,6 +21,7 @@ const deps: EngineDeps = {
   opening: createOpening({ db: limited }),
   maxToolRounds,
   describeFailure,
+  log: (what, error) => console.error(what, errorSummary(error)),
 };
 
 /** Works on a run until it ends or this server's time is up, unless another worker has it. `startedAt` is when this request came in. Never rejects. */

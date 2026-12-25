@@ -24,7 +24,9 @@ const ensureAiUser = () =>
 export const GET = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json([], { status: 401 });
-  return NextResponse.json(await listChats(userId));
+  const search = req.nextUrl.searchParams.get('q')?.trim() ?? '';
+  // Postgres cannot take a null character, and no message has one.
+  return NextResponse.json(search.includes('\0') ? [] : await listChats(userId, search.toWellFormed().slice(0, 200).toWellFormed()));
 });
 
 export const POST = route(async (req) => {
