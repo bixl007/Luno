@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextResponse } from 'next/server'
 import { deleteUserData } from '@/lib/db/deleteUser'
 import prisma from '@/lib/db/prisma'
-import { errorSummary } from '@/lib/errorSummary'
 import { Webhook } from 'svix'
+import { route } from '@/lib/http/route'
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   const svix_id = req.headers.get('svix-id')
   const svix_timestamp = req.headers.get('svix-timestamp')
   const svix_signature = req.headers.get('svix-signature')
@@ -27,13 +27,7 @@ export async function POST(req: NextRequest) {
   }
   if (evt.type === 'user.deleted') {
     if (!evt.data?.id) return NextResponse.json({ error: 'Missing user id' }, { status: 400 })
-    try {
-      await deleteUserData(evt.data.id)
-    } catch (error) {
-      console.error('Deleting user data failed:', errorSummary(error))
-      // Anything but a 2xx makes Clerk send the event again.
-      return NextResponse.json({ error: 'Could not delete the user' }, { status: 500 })
-    }
+    await deleteUserData(evt.data.id) // a failure answers 500, and Clerk sends the event again
     return NextResponse.json({ status: 'deleted' })
   }
   if (evt.type !== 'user.created') return NextResponse.json({ status: 'ignored' })
@@ -48,4 +42,4 @@ export async function POST(req: NextRequest) {
     data: { id, username, email },
   })
   return NextResponse.json(dbUser)
-}
+})

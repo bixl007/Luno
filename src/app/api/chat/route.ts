@@ -1,12 +1,13 @@
 import { getAuth } from '@clerk/nextjs/server';
 import prisma from '@/lib/db/prisma';
-import { NextResponse, NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { generateGeminiResponse, withoutSources } from '@/lib/ai/reply';
 import { ndjsonResponse } from '@/lib/http/ndjson';
 import { fallbackTitle, generateChatTitle } from '@/lib/ai/title';
 import { attachmentNote } from '@/lib/ai/prompt';
 import { attachmentMeta, parseAttachments } from '@/lib/attachments';
 import { readPreferences } from '@/lib/preferences';
+import { readBody, route } from '@/lib/http/route';
 
 // Replies that run a web search take several sequential model calls.
 export const maxDuration = 60;
@@ -18,7 +19,7 @@ const ensureAiUser = () =>
     create: { id: 'luno-ai', email: 'luno-ai@local', username: 'Luno' },
   });
 
-export async function GET(req: NextRequest) {
+export const GET = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json([], { status: 401 });
   const chats = await prisma.chat.findMany({
@@ -27,12 +28,15 @@ export async function GET(req: NextRequest) {
     select: { id: true, title: true }
   });
   return NextResponse.json(chats);
-}
+});
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { title, firstMessage, model, attachments: rawAttachments } = await req.json();
+  const body = await readBody(req);
+  if (!body) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  const { title, firstMessage, model, attachments: rawAttachments } = body;
+  if (title != null && typeof title !== 'string') return NextResponse.json({ error: 'The title must be text' }, { status: 400 });
   const parsed = parseAttachments(rawAttachments);
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { attachments } = parsed;
@@ -94,9 +98,9 @@ export async function POST(req: NextRequest) {
     }
     send({ type: 'done', data: { ...saved, messages: [...chat.messages, ...(assistantMessage ? [assistantMessage] : [])] } });
   });
-}
+});
 
-export async function DELETE(req: NextRequest) {
+export const DELETE = route(async (req) => {
   const { userId } = getAuth(req);
   const chatId = req.nextUrl.searchParams.get('chatId');
   if (!userId || !chatId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -105,4 +109,4 @@ export async function DELETE(req: NextRequest) {
   await prisma.message.deleteMany({ where: { chatId: Number(chatId) } });
   await prisma.chat.delete({ where: { id: Number(chatId) } });
   return NextResponse.json({ success: true });
-}
+});

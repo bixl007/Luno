@@ -5,7 +5,7 @@ description: List the signed-in user's chats, create a chat (optionally answerin
 resource: ../../src/app/api/chat/route.ts
 tags: [api, chat, prisma]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:13:04Z }
 ---
 
 All methods need a Clerk session ([auth](/auth.md)); without one they return `401`.
@@ -13,7 +13,7 @@ All methods need a Clerk session ([auth](/auth.md)); without one they return `40
 | Method | Input | Result |
 |--------|-------|--------|
 | `GET` | none | `[{ id, title }]` for the user's [chats](/data/chat.md), newest `updatedAt` first |
-| `POST` | JSON `{ firstMessage? , title? }` (`title` is only used when there is no `firstMessage`) | With `firstMessage`: a [stream](/ai/streaming.md) whose `done` event carries the chat with its messages. Without: the empty chat as plain JSON |
+| `POST` | JSON `{ firstMessage? , title? }` (`title` is only used when there is no `firstMessage`; a `title` that is not text is a `400`) | With `firstMessage`: a [stream](/ai/streaming.md) whose `done` event carries the chat with its messages. Without: the empty chat as plain JSON |
 | `DELETE` | query `chatId` | `{ success: true }`; `404` if the chat is missing or not the user's |
 
 # POST details
