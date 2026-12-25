@@ -1,0 +1,4753 @@
+{
+ "date": "2026-12-25T15:07:04.310Z",
+ "minutes": 6.9,
+ "runner": "7f4f4bf7209ef2bb5c3765cba4173c260dff0de5",
+ "systems": {
+  "ordinary": "challenge/start 9b189591c0419d8a4bec9ab10ae488c7cf5efca0",
+  "rival": "challenge/rival 281d0462f97315ffa5764abb693e775ec81cc3e0",
+  "luno": "commit 112fda0a39823dfbd95a9d5620d68c0c7d3e9d8a"
+ },
+ "settings": {
+  "seed": "1",
+  "rounds": 2,
+  "people": 5,
+  "PIECE_MS": 40,
+  "SEND_WITHIN_MS": 4000,
+  "STRIKE_MS": 5000,
+  "PATIENCE_MS": 45000,
+  "RELOAD_EVERY_MS": 5000,
+  "GIVE_UP_MS": 90000,
+  "AFTERMATH_MS": 10000
+ },
+ "machine": {
+  "node": "v26.12.1",
+  "postgres": "PostgreSQL 18.4",
+  "processors": 8,
+  "loadFrom": 1.978515625,
+  "loadTo": 11.16455078125
+ },
+ "failures": {
+  "none": {
+   "what": "Nothing goes wrong",
+   "prompt": null
+  },
+  "crash, restarted": {
+   "what": "The only server is killed (SIGKILL) and starts again after 1 second",
+   "prompt": 1
+  },
+  "crash, second server": {
+   "what": "One of two servers is killed (SIGKILL) and stays away; the other one gets the next requests",
+   "prompt": 2
+  },
+  "connection lost": {
+   "what": "The browser is offline for 1 second and then reaches the other server",
+   "prompt": 2
+  },
+  "page refreshed": {
+   "what": "The tab is loaded again and reaches the other server",
+   "prompt": 2
+  },
+  "server frozen": {
+   "what": "One of two servers stands still (SIGSTOP) for 45 seconds and then goes on (SIGCONT); after 3 seconds its connections are ended and the other one gets the requests",
+   "prompt": null
+  },
+  "sent twice": {
+   "what": "The network delivers the request with the question a second time, to the other server, up to 0.3 seconds later",
+   "prompt": null
+  },
+  "stop pressed": {
+   "what": "The person presses Stop",
+   "prompt": null
+  }
+ },
+ "summary": [
+  {
+   "failure": "none",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 67,
+   "pauseMaxMs": 101,
+   "modelCalls": 10
+  },
+  {
+   "failure": "none",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 70.5,
+   "pauseMaxMs": 102,
+   "modelCalls": 10
+  },
+  {
+   "failure": "none",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 348,
+   "pauseMaxMs": 397,
+   "modelCalls": 10
+  },
+  {
+   "failure": "crash, restarted",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 0,
+   "untouched": 0,
+   "lost": 10,
+   "repeated": 0,
+   "unfinished": 10,
+   "pauseMedianMs": null,
+   "pauseMaxMs": null,
+   "modelCalls": 10
+  },
+  {
+   "failure": "crash, restarted",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 7722.5,
+   "pauseMaxMs": 9780,
+   "modelCalls": 20
+  },
+  {
+   "failure": "crash, restarted",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 8083.5,
+   "pauseMaxMs": 10190,
+   "modelCalls": 20
+  },
+  {
+   "failure": "crash, second server",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 0,
+   "untouched": 0,
+   "lost": 10,
+   "repeated": 0,
+   "unfinished": 10,
+   "pauseMedianMs": null,
+   "pauseMaxMs": null,
+   "modelCalls": 10
+  },
+  {
+   "failure": "crash, second server",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 7396,
+   "pauseMaxMs": 9122,
+   "modelCalls": 20
+  },
+  {
+   "failure": "crash, second server",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 9114,
+   "pauseMaxMs": 10194,
+   "modelCalls": 20
+  },
+  {
+   "failure": "connection lost",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 0,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 7149.5,
+   "pauseMaxMs": 7411,
+   "modelCalls": 10
+  },
+  {
+   "failure": "connection lost",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 1028.5,
+   "pauseMaxMs": 1038,
+   "modelCalls": 10
+  },
+  {
+   "failure": "connection lost",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 1131,
+   "pauseMaxMs": 1164,
+   "modelCalls": 10
+  },
+  {
+   "failure": "page refreshed",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 0,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 5005.5,
+   "pauseMaxMs": 7554,
+   "modelCalls": 10
+  },
+  {
+   "failure": "page refreshed",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 503,
+   "pauseMaxMs": 934,
+   "modelCalls": 10
+  },
+  {
+   "failure": "page refreshed",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 489,
+   "pauseMaxMs": 506,
+   "modelCalls": 10
+  },
+  {
+   "failure": "server frozen",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 0,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 48874,
+   "pauseMaxMs": 48886,
+   "modelCalls": 10
+  },
+  {
+   "failure": "server frozen",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 7736.5,
+   "pauseMaxMs": 9735,
+   "modelCalls": 20
+  },
+  {
+   "failure": "server frozen",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 7946.5,
+   "pauseMaxMs": 10185,
+   "modelCalls": 20
+  },
+  {
+   "failure": "sent twice",
+   "system": "ordinary",
+   "trials": 10,
+   "complete": 0,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 10,
+   "unfinished": 0,
+   "pauseMedianMs": 52,
+   "pauseMaxMs": 58,
+   "modelCalls": 20
+  },
+  {
+   "failure": "sent twice",
+   "system": "rival",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 48,
+   "pauseMaxMs": 53,
+   "modelCalls": 10
+  },
+  {
+   "failure": "sent twice",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 0,
+   "unfinished": 0,
+   "pauseMedianMs": 363.5,
+   "pauseMaxMs": 374,
+   "modelCalls": 10
+  },
+  {
+   "failure": "stop pressed",
+   "system": "luno",
+   "trials": 10,
+   "complete": 10,
+   "untouched": 10,
+   "lost": 0,
+   "repeated": 2,
+   "unfinished": 0,
+   "pauseMedianMs": null,
+   "pauseMaxMs": null,
+   "modelCalls": 10
+  }
+ ],
+ "trials": [
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 299,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 76,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 344,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 89,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 101,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 491,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 89,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 98,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 552,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 512,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 58,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 49,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 217,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 56,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "none",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 263,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 49,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 293,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 90,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 339,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 99,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 89,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 486,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 100,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 102,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 552,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 512,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 50,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 47,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 217,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 49,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "none",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 263,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 47,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 268,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 344,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 299,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 345,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 441,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 345,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 451,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 381,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 146,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 347,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 522,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 397,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 451,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 364,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 425,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 346,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 365,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "none",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 222,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 349,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 177,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 258,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 212,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 562,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 547,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 187,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 167,
+   "end": {
+    "complete": false,
+    "lost": 135,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 385,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 375,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 572,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6042,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 258,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7248,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 207,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6837,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 562,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9712,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9069,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 187,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6690,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 167,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6541,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 385,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8279,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 375,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8197,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 572,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9780,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 141,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8101,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 217,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8104,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 167,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8092,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 517,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8040,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 502,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8095,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 146,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8072,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 146,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10190,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 324,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8075,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 324,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7821,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, restarted",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 527,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8020,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 293,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 430,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 167,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 248,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 425,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 207,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 471,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 288,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 187,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 502,
+   "end": {
+    "complete": false,
+    "lost": 148,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 18,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 293,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7324,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 436,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8958,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 167,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6307,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 248,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7448,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 425,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8387,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 207,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6686,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 471,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8863,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 288,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7344,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 187,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7018,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 502,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9122,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 273,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10186,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 395,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9121,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 121,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10187,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 197,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8830,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 395,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9934,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9102,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 425,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8856,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 222,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10194,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 146,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9107,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "crash, second server",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 451,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8849,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 217,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7244,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 400,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7349,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 542,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2236,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 136,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7378,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 253,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7411,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 507,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7150,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7145,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 400,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7149,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 618,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2074,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 212,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7145,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 217,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1015,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 400,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1022,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 542,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1022,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 136,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1024,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 253,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1027,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 507,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1037,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1037,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 400,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1037,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 618,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1038,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 212,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1030,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 177,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1152,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 344,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1153,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 496,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1138,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 70,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1164,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 192,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1142,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 451,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1092,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 420,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1101,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 349,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1123,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 573,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1116,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "connection lost",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 1124,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 608,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2482,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 273,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7529,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2481,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 293,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7537,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 441,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7537,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 542,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2470,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 583,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2477,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 263,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7554,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 167,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 2,
+   "pauseMs": 7554,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 491,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 1,
+   "pauseMs": 2477,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 613,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 502,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 273,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 502,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 505,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 298,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 502,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 441,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 934,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 542,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 503,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 583,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 502,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 263,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 504,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 167,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 504,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 491,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 503,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 503,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 248,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 506,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 420,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 486,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 273,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 486,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 405,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 473,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 471,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 498,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 552,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 491,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 222,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 487,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 96,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 497,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "page refreshed",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 446,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 482,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 339,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48886,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 583,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48882,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 425,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48881,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 349,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48880,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 131,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48879,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 217,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48869,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48864,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 263,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48861,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 588,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48859,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 212,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": false,
+   "reloads": 10,
+   "pauseMs": 48867,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 339,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7696,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 583,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9653,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 425,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 8389,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 349,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7777,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 131,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6518,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 222,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6808,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9412,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 268,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 7177,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 588,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9735,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 212,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6726,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 299,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6050,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 9836,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 400,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10148,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 299,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10106,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 70,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6048,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6057,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 527,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10185,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 248,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 10183,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 5746,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "server frozen",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 6051,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 172,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 50,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 243,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 50,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 598,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 53,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 273,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 53,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 207,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 48,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 172,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 58,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 588,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 349,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 212,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 49,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "ordinary",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 461,
+   "end": {
+    "complete": false,
+    "lost": 0,
+    "repeated": 148,
+    "added": 0,
+    "unfinished": false,
+    "questions": 2
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 56,
+   "modelCalls": 2,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 47,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 243,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 48,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 598,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 53,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 273,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 48,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 207,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 48,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 177,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 588,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 349,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 46,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 212,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 47,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "rival",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 461,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 52,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 146,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 363,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 197,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 355,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 547,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 372,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 222,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 354,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 358,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 146,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 367,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 552,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 374,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 299,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 368,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 172,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 364,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "sent twice",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 425,
+   "end": {
+    "complete": true,
+    "lost": 0,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": false,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": 363,
+   "modelCalls": 1,
+   "stopped": null
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 1,
+   "person": 1,
+   "shownBefore": 273,
+   "end": {
+    "complete": false,
+    "lost": 86,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 1,
+   "person": 2,
+   "shownBefore": 522,
+   "end": {
+    "complete": false,
+    "lost": 38,
+    "repeated": 0,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 1,
+   "person": 3,
+   "shownBefore": 476,
+   "end": {
+    "complete": false,
+    "lost": 47,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 1,
+   "person": 4,
+   "shownBefore": 172,
+   "end": {
+    "complete": false,
+    "lost": 106,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 1,
+   "person": 5,
+   "shownBefore": 222,
+   "end": {
+    "complete": false,
+    "lost": 91,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 2,
+   "person": 1,
+   "shownBefore": 522,
+   "end": {
+    "complete": false,
+    "lost": 43,
+    "repeated": 1,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 2,
+   "person": 2,
+   "shownBefore": 222,
+   "end": {
+    "complete": false,
+    "lost": 96,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 2,
+   "person": 3,
+   "shownBefore": 299,
+   "end": {
+    "complete": false,
+    "lost": 82,
+    "repeated": 1,
+    "added": 0,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 2,
+   "person": 4,
+   "shownBefore": 146,
+   "end": {
+    "complete": false,
+    "lost": 111,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  },
+  {
+   "system": "luno",
+   "failure": "stop pressed",
+   "round": 2,
+   "person": 5,
+   "shownBefore": 299,
+   "end": {
+    "complete": false,
+    "lost": 86,
+    "repeated": 0,
+    "added": 1,
+    "unfinished": true,
+    "questions": 1
+   },
+   "untouched": true,
+   "reloads": 0,
+   "pauseMs": null,
+   "modelCalls": 1,
+   "stopped": true
+  }
+ ]
+}

@@ -23,5 +23,5 @@
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts", ".next-check/types/**/*.ts", ".next-lab/types/**/*.ts"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "challenge/start", "challenge/rival"]
 }

@@ -5,7 +5,7 @@ description: "Runs the real engine through random failures that a seed decides, 
 resource: ../../sim
 tags: [engine, runs, testing, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:21:22Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:33:22Z }
 ---
 
 The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
@@ -48,7 +48,7 @@ Each is a small change to a temporary copy of the engine, for example a write th
 
 # The result file
 
-Written by the run itself, never by hand. `Results` in `results.ts` is the format:
+Written by the run itself, never by hand. `src/data/sim-results.json` is the file of a CI run, committed unchanged; the [Crash Lab](/api/lab.md) shows it. `Results` in `results.ts` is the format:
 
 | Field | Meaning |
 |-------|---------|
