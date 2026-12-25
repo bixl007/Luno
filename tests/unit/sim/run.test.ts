@@ -17,9 +17,11 @@ test(`${SEEDS} seeds break no rule, and every rule looks at something`, async ()
   assert.deepEqual(RULES.filter((_, i) => !results.some(({ checked }) => checked[i])), [], "rules that looked at nothing");
 });
 
-// Seeds of the large run that once broke a rule.
+// What broke a rule in the first large run. Its seeds were 2093, 3279 and 1402; these do the same since the engine changed.
 const FOUND = {
-  1402: "a send lands late, after every chat was opened again: its run ends once somebody opens the chat",
+  319: "a send that lands after its chat was deleted does not bring the chat back",
+  371: "nor when its answer came from a repeated send",
+  910: "a send lands late, after every chat was opened again: its run ends once somebody opens the chat",
 };
 for (const [seed, what] of Object.entries(FOUND))
   test(`seed ${seed}: ${what}`, async () => assert.deepEqual((await sim.runSeed(Number(seed))).violations, []));

@@ -71,6 +71,7 @@ const spoiled: [string, number, (e: Evidence) => void][] = [
   ["a run that never ended", 1, (e) => Object.assign(e.rows.runs[0], { status: "running", ended: false })],
   ["an accepted send without a run", 1, (e) => e.sends.push({ key: "k2", runId: "gone" })],
   ["one send that made two runs", 1, (e) => e.sends.push({ key: "k", runId: "other" })],
+  ["a deleted send that came back as another run", 1, (e) => ((e.sends = [{ key: "k", runId: "deleted" }]), e.deleted.add("deleted"))],
   ["two answers", 1, (e) => e.rows.answers.push(e.rows.answers[0])],
   ["a run that ended twice", 1, (e) => e.rows.writes.push(write(12, "b", "run", { epoch: 2, wasEpoch: 2, status: "done", wasStatus: "done", tx: 100 }))],
   ["work that never settles", 1, (e) => e.hanging.push("worker 3")],

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Prisma, PrismaClient } from "@/generated/prisma";
-import { append, claim, createRun, findAbandoned, finishRun, finishStep, loadRun, loadSteps, readEvents, release, requestStop, startStep } from "@/lib/engine/store";
+import { append, claim, createRun, findAbandoned, finishRun, finishStep, finishWaiting, loadRun, loadSteps, readEvents, release, requestStop, startStep, startWaiting } from "@/lib/engine/store";
 import type { Db } from "@/lib/engine/types";
 import { accepted, addPerson, everything, LIMITS, mark, send, text, working } from "../helpers/engine";
 import { withMigratedDatabase } from "../helpers/testDatabase";
@@ -84,6 +84,30 @@ test("runs on a real Postgres", (t) =>
         assert.equal((await client.message.findUniqueOrThrow({ where: { runId: id } })).createdAt.getTime(), Date.parse(message.createdAt));
       });
 
+      await step("another answer, a fork, a memory and code run by the page work through Prisma", async () => {
+        const { run, at } = await working(db, { files: [{ id: "f", name: "a.txt", mimeType: "text/plain", data: "YQ==" }] });
+        const output = { text: "Hel", toolCalls: [], model: "m" };
+        await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark(0, "started")]);
+        await finishStep(db, { ...at, seq: 1 }, { index: 0, output }, [mark(0, "finished")]);
+        await finishRun(db, { ...at, seq: 2 }, { status: "done", content: "Hel", sources: [], events: [] });
+
+        const steps = await loadSteps(db, run.id);
+        const fork = await accepted(db, { chatId: run.chatId, questionId: run.questionId, fileIds: ["f"], steps, forkOf: run.id, forkStep: 0 });
+        assert.deepEqual([fork.questionId, fork.input.fileIds, fork.seq], [run.questionId, ["f"], 3]);
+        await claim(db, fork.id);
+        const here = { runId: fork.id, epoch: 1, seq: 3 };
+        await startStep(db, here, { index: 1, kind: "tool", name: "remember", input: {} }, [mark(1, "started")]);
+        await finishStep(db, { ...here, seq: 4 }, { index: 1, output: { result: 1, memory: "Likes tea" } }, [mark(1, "finished")]);
+        assert.deepEqual(await db.query(`SELECT "userId", text FROM "Memory"`), [{ userId: "ann", text: "Likes tea" }]);
+
+        await startWaiting(db, { ...here, seq: 5 }, { index: 2, kind: "tool", name: "run_python", input: {} }, [mark(2, "started")]);
+        const answers = await Promise.all(times(5, () => finishWaiting(db, { runId: fork.id, userId: "ann", index: 2, output: { result: 1 } })));
+        assert.equal(count(answers, Boolean), 1);
+        assert.deepEqual([(await loadRun(db, fork.id))!.status, (await loadRun(db, fork.id))!.seq], ["queued", 7]);
+        await db.query(`UPDATE "Run" SET status = 'done'`);
+        assert.equal((await createRun(db, send({ chatId: run.chatId, parentId: null }))).kind, "created");
+      });
+
       await step("ten workers claim one run and one gets it", async () => {
         const { id } = await accepted(db);
         const race = () => overtake((tx) => tx.query(`UPDATE "Run" SET "leaseUntil" = "leaseUntil" WHERE id = $1`, [id]), 10, () => Promise.all(times(10, () => claim(db, id))));
@@ -108,6 +132,23 @@ test("runs on a real Postgres", (t) =>
         assert.equal(new Set(results.map((r) => "run" in r && r.run.id)).size, 1);
         const saved = await everything(db);
         assert.deepEqual([saved.Chat.length, saved.Message.length, saved.Run.length, (saved.Usage[0] as any).count], [1, 1, 1, 1]);
+      });
+
+      await step("a send whose connection dropped and that lands after its retry and after the chat was deleted saves nothing", async () => {
+        const sent = send();
+        let retried: string | undefined;
+        const late = await overtake(
+          (tx) => tx.query(`LOCK TABLE "Chat" IN ACCESS EXCLUSIVE MODE`),
+          1,
+          () => createRun(db, sent),
+          async (tx) => {
+            retried = (await createRun(tx, { ...sent, runId: "retry" })).kind;
+            await tx.query(`DELETE FROM "Chat"`);
+          },
+        );
+        assert.deepEqual([retried, late], ["created", { kind: "notFound" }]);
+        const left = await everything(db);
+        assert.deepEqual([left.Chat, left.Message, left.Run, (left.Usage[0] as any).count], [[], [], [], 1]);
       });
 
       await step("ten different sends in one chat make one question and one run", async () => {

@@ -1,4 +1,4 @@
-import type { Clock, Db, EngineDeps, Model, ModelOutput, Tool, ToolCall } from "@/lib/engine/types";
+import type { Clock, Db, EngineDeps, Model, ModelOutput, Tool, ToolCall, ToolOutput } from "@/lib/engine/types";
 import type { Faults } from "./faults";
 import { createRandom, type Random } from "./random";
 import type { Call } from "./rules";
@@ -18,7 +18,8 @@ export function planOf(runId: string, seed: number): Plan {
   const calls = (round: string, n: number): ToolCall[] =>
     Array.from({ length: n }, (_, i) => {
       const id = `${round}.${i}`;
-      return random.chance(0.4) ? { id, name: "remember", args: { note: `${runId} ${id}` } } : { id, name: "look", args: { q: id } };
+      if (random.chance(0.4)) return { id, name: "remember", args: { note: `${runId} ${id}` } };
+      return random.chance(0.3) ? { id, name: "code", args: { code: `print("${id}")` } } : { id, name: "look", args: { q: id } };
     });
   return {
     opening: random.chance(0.4) ? calls("opening", 1) : [],
@@ -99,7 +100,7 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
     },
   };
 
-  const tool = (effect: Tool["effect"], answer: (args: any, userId: string) => Promise<unknown>): Tool => ({
+  const tool = (effect: Tool["effect"], answer: (args: any, userId: string) => Promise<ToolOutput>): Tool => ({
     effect,
     label: () => "Working",
     async run(args, { run, signal }) {
@@ -111,7 +112,7 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
       if (breaks === "goes silent") await silence(signal);
       if (breaks === "never answers") return never;
       if (breaks) throw new Error("the tool failed");
-      return { result: await answer(args, run.userId) };
+      return answer(args, run.userId);
     },
   });
   return {
@@ -119,12 +120,13 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
     clock,
     model,
     tools: {
-      look: tool("read", async ({ q }) => ({ found: q })),
+      look: tool("read", async ({ q }) => ({ result: { found: q } })),
       remember: tool("own-data", async ({ note }, userId) => {
-        if (!memoryApart) return { remember: note };
+        if (!memoryApart) return { result: { remember: note }, memory: note };
         await worker.db.query(`INSERT INTO "Memory" ("userId", text) VALUES ($1::text, $2::text)`, [userId, note]);
-        return { remember: note };
+        return { result: { remember: note } };
       }),
+      code: { effect: "browser", label: () => "Running code", run: () => Promise.reject(new Error("only the page runs code")) },
     },
     opening: async (run) => {
       const { opening } = planOf(run.id, seed);
@@ -137,11 +139,3 @@ export function depsOf(worker: Worker, { seed, random, faults, calls, note }: Sc
     describeFailure: () => "Something went wrong. Please try again.",
   };
 }
-
-/**
- * The engine has no tool yet that changes a person's own data. This is the statement such a tool needs: the engine's own
- * statement for finishing a step, with the memory saved in it.
- */
-export const withMemory = (sql: string) => sql.replace("added AS (", `memory AS (
-       INSERT INTO "Memory" ("userId", text) SELECT r."userId", $6::jsonb->'result'->>'remember' FROM mine, "Run" r WHERE r.id = mine.id AND $6::jsonb->'result'->>'remember' IS NOT NULL
-     ), added AS (`);

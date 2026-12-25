@@ -7,12 +7,12 @@ import { createTestDb } from "../tests/helpers/pglite";
 import { addPerson, send } from "../tests/helpers/engine";
 import { createFaults, kindOf, type FaultKind } from "./faults";
 import { JOURNAL, readRows } from "./journal";
-import { depsOf, withMemory } from "./model";
+import { depsOf } from "./model";
 import { createRandom } from "./random";
 import { check, type Call, type Evidence, type Page, type Violation } from "./rules";
 import { createScheduler, Process, START, type Item } from "./scheduler";
 
-export type Engine = Pick<typeof engine, "execute"> & Pick<typeof reader, "followRun"> & Pick<typeof store, "createRun" | "requestStop" | "findAbandoned">;
+export type Engine = Pick<typeof engine, "execute"> & Pick<typeof reader, "followRun"> & Pick<typeof store, "createRun" | "requestStop" | "findAbandoned" | "finishWaiting">;
 export type Options = {
   /** Another engine than the real one: a copy with a deliberate bug. */
   engine?: Engine;
@@ -70,6 +70,7 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
   const deleted = new Set<string>();
   const working = new Set<{ name: string; process: Process }>();
   let statements = 0;
+  let lateSend = false;
   /** For each run, who took it last and whether that worker has written since. */
   const held = new Map<string, { writer: string; wrote: boolean }>();
   /** Workers that froze with a run, and the write they will wake up with. */
@@ -96,10 +97,9 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
   function dbOf(process: Process, writer: string): Db {
     let holds = false;
     return {
-      query: <T>(text: string, params: unknown[] = []) =>
+      query: <T>(sql: string, params: unknown[] = []) =>
         new Promise<T[]>((resolve, reject) => {
-          const kind = kindOf(text, params);
-          const sql = kind === "finish step" ? withMemory(text) : text;
+          const kind = kindOf(sql, params);
           const label = `${writer} ${kind ?? "reads"}`;
           const answer = (what: string, tell: () => void) => void post(process, random.int(1, 25), what, tell);
           const fail = (why: string) => answer(why, () => reject(new Error(why)));
@@ -149,8 +149,10 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
               return fail("the connection was lost");
             }
             if (fault === "lands late") {
+              if (kind === "create") lateSend = true;
               post(null, random.int(50, 20_000), `${label}, late`, async () => {
                 faults.count("write lands after its connection was lost");
+                if (kind === "create" && sends.some(({ key, runId }) => key === params[2] && deleted.has(runId))) faults.count("send lands after its chat was deleted");
                 const rows = await go().catch((error: Error) => (note(`${label}: ${error.message}`), []));
                 // A send that lands after every chat was opened again: its run waits for somebody to open the chat, as intended.
                 const late = kind === "create" && now() >= healAt && (rows as { kind: string; run: { id: string } }[])[0];
@@ -158,12 +160,6 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
               });
               // Either the connection drops, or the worker waits until its own patience ends.
               return random.chance(0.5) ? fail("the connection was lost") : undefined;
-            }
-            if (fault === "pauses" && holds) {
-              // Stands in for a run that waits for the browser to run code. The engine cannot start such a pause yet, but
-              // it has to take the run back when the browser never answers.
-              const paused = await run("sim", `UPDATE "Run" SET status = 'waiting', "leaseUntil" = engine_now() + interval '2 minutes' WHERE id = $1 AND status = 'running' RETURNING id`, [params[0]]);
-              if (paused.length) faults.count("browser never returns a result");
             }
             if (fault === "freezes") {
               const ms = faults.freeze();
@@ -277,6 +273,7 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
             if (!connected) return;
             page.seen.push(event as RunEvent);
             if (event.type === "end") page.state = "ended";
+            if (event.type === "step" && event.data.state === "waiting") runCode(page, event.data.step);
             if (++got === breaksInside) return drops();
           }
           over = true;
@@ -293,6 +290,21 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
     }
     note(`${page.name} ${page.state}`);
     return page;
+  }
+
+  /** Runs the code a run waits for, as an open page does, and sends back what came out of it. Two tabs both do. */
+  function runCode(page: Page, step: number) {
+    if (faults.chance(0.3)) return faults.count("browser never returns a result");
+    const slow = faults.chance(0.2);
+    if (slow) faults.count("browser returns a result about when the wait ends");
+    later(slow ? random.int(110_000, 130_000) : random.int(50, 3000), "the code has run", () => {
+      const answered = page.seen.some((e) => e.type === "step" && e.data.step === step && (e.data.state === "finished" || e.data.state === "failed"));
+      if (page.state !== "open" || answered) return;
+      return insist("code-", async (process, db) => {
+        if (await engine.finishWaiting(db, { runId: page.runId, userId: "ann", index: step, output: { result: { printed: "42" } } })) work(page.runId, process);
+        return true;
+      });
+    });
   }
 
   async function stop(runId: string) {
@@ -321,7 +333,7 @@ async function runSeed(pg: Awaited<ReturnType<typeof createTestDb>>, seed: numbe
       });
     }
     if (faults.chance(0.25)) later(random.int(0, 9000), "stop", () => stop(runId));
-    if (faults.chance(0.08)) {
+    if (faults.chance(lateSend ? 0.5 : 0.08)) {
       later(random.int(0, 12_000), "delete", async () => {
         faults.count("chat deleted");
         // Notes which runs go with the chat, in the same statement.

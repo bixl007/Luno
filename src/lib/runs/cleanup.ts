@@ -30,6 +30,12 @@ const DELETE_OLD_TEXT = `
     ORDER BY e."createdAt" LIMIT 1000 FOR UPDATE OF e SKIP LOCKED
   )`;
 
+// A send that is a day old cannot land any more.
+const DELETE_OLD_KEYS = `
+  DELETE FROM "SendKey" WHERE ("userId", "clientKey") IN (
+    SELECT "userId", "clientKey" FROM "SendKey" WHERE "createdAt" < (SELECT engine_now() - interval '1 day') ORDER BY "createdAt" LIMIT 1000 FOR UPDATE SKIP LOCKED
+  )`;
+
 /** Continues a run that may have lost its worker. A private chat past its time is left alone: a new answer would give it another day. */
 export const resume = (runId: string, startedAt: number) =>
   attempt("Continuing a run", async () => {
@@ -41,6 +47,7 @@ export const resume = (runId: string, startedAt: number) =>
 export async function tidyUp(startedAt: number) {
   await attempt("Deleting old private chats", () => db.query(DELETE_PRIVATE_CHATS));
   await attempt("Deleting old text events", () => db.query(DELETE_OLD_TEXT));
+  await attempt("Deleting old send keys", () => db.query(DELETE_OLD_KEYS));
   await attempt("Looking for an abandoned run", async () => {
     const runId = await findAbandoned(db);
     if (runId) await resume(runId, startedAt);

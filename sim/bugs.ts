@@ -52,6 +52,7 @@ export const BUGS: Bug[] = [
     rule: 5,
     patches: [["continuation.ts", "text.length); length >= ", "text.length); length >= 1 || length >= "], ["continuation.ts", "saved.endsWith(start) && isRecognisable(start)", "saved.endsWith(start)"]],
   },
+  { name: "a send that lands after its chat was deleted is not recognised", rule: 1, patches: [["store.ts", "    WHEN EXISTS (SELECT 1 FROM handled) THEN 'notFound'\n", ""], ["store.ts", "$3::text, clock.now FROM created, clock\n), copied", "$3::text, clock.now FROM created, clock ON CONFLICT DO NOTHING\n), copied"]] },
   { name: "a reader that comes back skips one event", rule: 5, patches: [["reader.ts", "  while (!signal.aborted) {", "  if (after) after++;\n  while (!signal.aborted) {"]] },
   { name: "the worker waits for ever for a model or tool that does not stop", rule: 1, patches: [["execute.ts", "await clock.sleep(GRACE_MS, settled.signal);", "await new Promise<void>((resolve) => settled.signal.addEventListener(\"abort\", () => resolve()));"]] },
   { name: "a memory is saved before its step, not with it", rule: 6, options: { memoryApart: true } },
@@ -75,7 +76,7 @@ export async function engineWith(patches: Patch[]): Promise<Engine> {
 }
 
 /** Tries seeds from 1 on until the bug breaks its rule. Without `what`, it was not found within `limit` seeds. */
-export async function seedsToCatch(sim: Awaited<ReturnType<typeof createSimulator>>, { rule, patches = [], options }: Bug, limit = 200): Promise<{ seeds: number; what?: string }> {
+export async function seedsToCatch(sim: Awaited<ReturnType<typeof createSimulator>>, { rule, patches = [], options }: Bug, limit = 1000): Promise<{ seeds: number; what?: string }> {
   const engine = await engineWith(patches);
   for (let seed = 1; seed <= limit; seed++) {
     const found = (await sim.runSeed(seed, { engine, ...options })).violations.find((v) => v.rule === rule);

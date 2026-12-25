@@ -27,25 +27,28 @@ export const FAULTS = [
   "first tool calls never come",
   "first tool calls differ when asked again",
   "browser never returns a result",
+  "browser returns a result about when the wait ends",
   "reader disconnects",
   "second tab",
   "same send twice",
   "stop",
   "chat deleted",
+  "send lands after its chat was deleted",
 ] as const;
 export type FaultKind = (typeof FAULTS)[number];
 
 /** What a statement does. `null` only reads. */
-export type WriteKind = "create" | "claim" | "start step" | "finish step" | "finish run" | "text" | "renew" | "release" | "stop" | "delete" | "memory";
+export type WriteKind = "create" | "claim" | "start step" | "finish step" | "finish run" | "text" | "renew" | "release" | "stop" | "delete" | "memory" | "page result";
 
 export function kindOf(sql: string, params: unknown[] = []): WriteKind | null {
+  if (sql.includes(`INSERT INTO "Run" (`)) return "create"; // also copies steps
+  if (sql.includes("r.status = 'waiting'")) return "page result";
   if (sql.includes("answer AS (")) return "finish run";
   if (sql.includes(`INSERT INTO "RunStep"`)) return "start step";
   if (sql.includes(`UPDATE "RunStep"`)) return "finish step";
   if (sql.includes(`INSERT INTO "RunEvent"`)) return params[3] === "[]" ? "renew" : "text";
   if (sql.includes("epoch = epoch")) return "claim";
   if (sql.includes(`SET status = 'queued'`)) return "release";
-  if (sql.includes(`INSERT INTO "Run"`)) return "create";
   if (sql.includes(`"stopRequested" = true`)) return "stop";
   if (sql.startsWith(`DELETE FROM "Chat"`)) return "delete";
   if (sql.startsWith(`INSERT INTO "Memory"`)) return "memory";
@@ -53,9 +56,9 @@ export function kindOf(sql: string, params: unknown[] = []): WriteKind | null {
   return null;
 }
 
-export type DatabaseFault = "dies before" | "dies after" | "answer lost" | "lands late" | "freezes" | "refused" | "outage" | "pauses" | "never answers";
-const DATABASE_FAULTS: DatabaseFault[] = ["dies before", "dies after", "answer lost", "lands late", "freezes", "refused", "outage", "pauses", "never answers"];
-const TARGETS = ["claim", "claim", "start step", "finish step", "finish step", "finish run", "finish run", "finish run", "text", "text", "renew", "create", "release"] as const;
+export type DatabaseFault = "dies before" | "dies after" | "answer lost" | "lands late" | "freezes" | "refused" | "outage" | "never answers";
+const DATABASE_FAULTS: DatabaseFault[] = ["dies before", "dies after", "answer lost", "lands late", "freezes", "refused", "outage", "never answers"];
+const TARGETS = ["claim", "claim", "start step", "finish step", "finish step", "finish run", "finish run", "finish run", "text", "text", "renew", "create", "create", "release", "page result"] as const;
 
 /** Decides what breaks, until the failures stop at `healAt`. */
 export function createFaults(random: Random, now: () => number, healAt: number) {

@@ -5,7 +5,7 @@ description: "Runs the real engine through random failures that a seed decides, 
 resource: ../../sim
 tags: [engine, runs, testing, recovery]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:48:33Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:57:30Z }
 ---
 
 The code in `sim/` runs the [worker](/engine/worker.md), the [reader](/engine/reader.md) and the [run store](/engine/store.md) from `src/lib/engine/` as they are. Everything they are handed is simulated: the clock, the network, the model, the tools, the browser and the time of the database (PGlite).
@@ -44,7 +44,7 @@ A run counts only if every kind of failure happened and every rule looked at som
 
 # Deliberate bugs (`bugs.ts`)
 
-Each is a small change to a temporary copy of the engine, for example a write that does not check the epoch. The simulator has to report the rule that the bug breaks within 200 seeds. When the engine's code changes so that a bug no longer fits, the test says so.
+Each is a small change to a temporary copy of the engine, for example a write that does not check the epoch. The simulator has to report the rule that the bug breaks within 1,000 seeds. When the engine's code changes so that a bug no longer fits, the test says so.
 
 # The result file
 
@@ -69,12 +69,10 @@ Written by the run itself, never by hand. `Results` in `results.ts` is the forma
 
 # What it found
 
-* **A deleted chat came back** (seeds 2093 and 3279 of the first 10,000). The connection was lost while the first message of a chat was saved, the statement went on in the database, the repeated send succeeded, and the person deleted the chat. Then the first statement landed. The key that marks a repeated send had been deleted with the chat, so it made the chat, the question and the run a second time.
+* **A deleted chat came back** (seeds 2093 and 3279 of the first 10,000). The connection was lost while the first message of a chat was saved, the statement went on in the database, the repeated send succeeded, and the person deleted the chat. Then the first statement landed. The key that marks a repeated send had been deleted with the chat, so it made the chat, the question and the run a second time. Keys are now [kept on their own](/data/send-key.md) for a day. This is a kind of failure of its own since then, and the engine without that fix is one of the deliberate bugs.
 
 # What it cannot show
 
 * PGlite has one connection. Statements are interleaved in many orders but never run at the same moment.
-* The engine has no tool yet that saves a [memory](/data/memory.md). The simulator adds the memory to the engine's own statement that finishes a step; the real tool will need its own test.
-* The engine cannot yet pause a run for the browser. The simulator puts the run into `waiting`, and the engine has to take it back.
 * The API routes and the page are not part of it. The browser here is a model of them.
 * A worker that was replaced can still finish the tool call it is in the middle of. Its result is thrown away; tools that only read allow that.

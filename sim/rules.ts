@@ -90,6 +90,7 @@ export function check({ rows, pages, calls, sends, deleted, stopped, hanging }: 
     const gaveUp = mine.some((call) => mine.filter((c) => c.failed && c.worker === call.worker && c.step === call.step).length >= 3);
 
     // 1
+    expect(1, sends.every(({ key, runId }) => key !== run.clientKey || runId === id), () => `${id} was made from the send ${run.clientKey}, which had made another run`);
     expect(1, ENDED.includes(run.status) && run.ended, () => `${id} did not end, it is ${run.status}`);
     expect(1, endings.length === 1, () => `${id} was ended ${endings.length} times`);
     expect(1, answers.length === 1 && answers[0].parentId === run.questionId, () => `${id} has ${answers.length} answers`);
@@ -117,8 +118,10 @@ export function check({ rows, pages, calls, sends, deleted, stopped, hanging }: 
         claims.set(w.writer, w.n);
         continue;
       }
-      if (w.writer === "sim") {
-        holder = null;
+      if (w.what === "run" && w.wasStatus === "waiting" && w.status === "queued") {
+        // The page sent the result the run waited for. Nobody has the run then, and that one statement may write.
+        expect(3, w.epoch === epoch && lastTx !== undefined, () => `${id}: ${w.writer} answered a run that did not wait (write ${w.n})`);
+        [holder, lastTx] = [w.writer, w.tx];
         continue;
       }
       expect(3, w.writer === holder && (lastTx === undefined || w.tx === lastTx), () => `${id}: ${w.writer} wrote (${w.what}, write ${w.n}) while ${lastTx === undefined ? holder ?? "nobody" : "nobody"} had the run`);
@@ -137,7 +140,7 @@ export function check({ rows, pages, calls, sends, deleted, stopped, hanging }: 
       if (type === "takeover" || type === "end") continue;
       // The line that says why a run failed belongs to a step of its own.
       expect(4, !over.has(data.step), () => `${id}: step ${data.step} went on after it was finished (event ${seq})`);
-      if (type === "step" && data.state !== "started") over.add(data.step);
+      if (type === "step" && data.state !== "started" && data.state !== "waiting") over.add(data.step);
     }
     for (const call of mine) {
       const step = names.get(call.step);

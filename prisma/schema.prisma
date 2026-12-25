@@ -25,6 +25,7 @@ model User {
   files     File[]
   memories  Memory[]
   usage     Usage[]
+  sendKeys  SendKey[]
   // Profile and AI personalisation, validated by src/lib/preferences.ts
   preferences Json?
   createdAt DateTime @default(now())
@@ -199,4 +200,15 @@ model LabRun {
   crashedAt  DateTime? @db.Timestamptz(3)
   // Epoch to the process that had it, as { "1": "a1b2c3" }
   workers    Json      @default("{}")
+}
+
+/// The key of each send for a day. It outlives the chat, so that a send that lands late does not bring a deleted chat back.
+model SendKey {
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  clientKey String
+  createdAt DateTime @default(dbgenerated("engine_now()")) @db.Timestamptz(3)
+
+  @@id([userId, clientKey])
+  @@index([createdAt])
 }
