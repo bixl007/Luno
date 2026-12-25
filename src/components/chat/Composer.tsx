@@ -6,6 +6,7 @@ import { kindOf, MAX_ATTACHMENTS, type Attachment } from "@/lib/attachments";
 import type { ModelOption } from "@/lib/ai/models";
 import { cn } from "@/lib/utils";
 import { Companion } from "./Companion";
+import { FileNote } from "./FileNote";
 
 const ACCEPT =
   "image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf,text/*,.md,.csv,.json,.yml,.yaml,.xml,.py,.ts,.tsx,.js,.jsx,.go,.rs,.java,.sql,.sh";
@@ -150,6 +151,7 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
             <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />
           </button>
         </div>
+        <FileNote />
       </div>
     </form>
   );

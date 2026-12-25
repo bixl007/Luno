@@ -57,6 +57,16 @@ test("deleting the account asks first, and says what is deleted and that it is f
   assert.equal(deletions, 1);
 });
 
+test("settings say where they are sent, and link to the download and the privacy page", async () => {
+  await show(async () => {});
+
+  assert.match(document.querySelector("dialog header")!.textContent!, /sent to the AI services that answer you/);
+  const link = (href: string) => document.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
+  assert.equal(link("/api/account/export").textContent, "Download my data");
+  assert.equal(link("/api/account/export").hasAttribute("download"), true);
+  assert.equal(link("/privacy").target, "_blank");
+});
+
 test("Escape closes the confirmation and leaves the settings open", async () => {
   let closed = 0;
   await show(async () => {}, () => void closed++);
@@ -89,6 +99,8 @@ test("the dashboard signs out to the home page once the account is deleted, and 
   const requests: unknown[][] = [];
   t.mock.method(globalThis, "fetch", async (...args: unknown[]) => (requests.push(args), answers.shift()!));
   await act(async () => root.render(createElement(ThemeProvider, null, createElement(Chat, { models: [] }))));
+  const note = [...document.querySelectorAll("form p")].find((p) => p.textContent!.startsWith("Files go to"))!;
+  assert.equal(note.querySelector("a")!.getAttribute("href"), "/privacy", "the note at the file button");
 
   await click("Delete my account");
   await click("Delete account");

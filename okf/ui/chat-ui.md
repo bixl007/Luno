@@ -5,7 +5,7 @@ description: Client-side dashboard that lists chats, sends messages, renders Mar
 resource: ../../src/components/chat/Chat.tsx
 tags: [ui, react, dashboard]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:50:10Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:09:28Z }
 ---
 
 `/dashboard` (`src/app/dashboard/page.tsx`) renders `Chat` from `src/components/chat/` and is protected by the [auth](/auth.md) middleware. Visual rules are in the [design system](/ui/design-system.md).
@@ -27,6 +27,7 @@ Sidebar (recent chats, new chat), a slim header (chat title, theme toggle, conte
 * **Context panel:** shows the conversation's title, how many questions were asked, and the **sources** parsed from the appended source lists of its replies, as links.
 * **States:** skeletons while the chat list and a conversation load, an empty-list message, the welcome screen with prompt suggestions, the thinking indicator, and error toasts when loading or sending fails.
 * **Identity:** Clerk's `UserButton` and `useUser`.
-* **Delete my account:** the last section of the settings dialog. It asks first in a `ConfirmDialog` (its buttons are off while the request runs), calls [`DELETE /api/account`](/api/account.md), then signs out to `/`. A failure is shown in the settings dialog.
+* **Download my data:** a link in the last section of the settings dialog to [`GET /api/account/export`](/api/account-export.md). The dialog and `FileNote.tsx`, under the file button, say that settings and files go to the AI services, and link to the [privacy page](/ui/privacy-page.md).
+* **Delete my account:** in the last section of the settings dialog. It asks first in a `ConfirmDialog` (its buttons are off while the request runs), calls [`DELETE /api/account`](/api/account.md), then signs out to `/`. A failure is shown in the settings dialog.
 
 A search is visible as the "Searching the web…" status and the appended source list.
