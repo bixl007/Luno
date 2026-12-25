@@ -22,7 +22,7 @@ type MessageBubbleProps = {
   /** Whether another answer or question can be started now. */
   canBranch: boolean;
   onRetry: (message: Message) => void;
-  /** Resolves to false when the new question was not accepted. */
+  /** Resolves to false when the new question was not accepted and only the editor holds it. */
   onEdit: (message: Message, text: string) => Promise<boolean>;
   onShowBranch: (id: number) => void;
   load: (url: string) => Promise<Response>;
@@ -114,7 +114,9 @@ function ActionButton({ label, onClick, active, children }: { label: string; onC
 }
 
 function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, onSpeak, onExport, canBranch, onRetry, onEdit, onShowBranch, load, results }: MessageBubbleProps) {
-  const [isEditing, setIsEditing] = useState(false);
+  /** The question whose editor is open. After a switch of version another question can stand here. */
+  const [editing, setEditing] = useState<number | null>(null);
+  const isEditing = editing !== null && (message.id === undefined || message.id === editing); // it has no id while it is sent
   const hasVersions = (message.siblings?.length ?? 0) > 1;
   const isUser = message.role === "user";
   const content = message.content;
@@ -135,7 +137,7 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
             </ul>
           )}
           {isEditing ? (
-            <EditQuestion text={content} onSave={(text) => onEdit(message, text)} onCancel={() => setIsEditing(false)} />
+            <EditQuestion text={content} onSave={(text) => onEdit(message, text)} onCancel={() => setEditing(null)} />
           ) : content && (
             <div className="whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-secondary px-4 py-2.5 text-[15px] leading-7 text-foreground">
               {content}
@@ -145,7 +147,7 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
             <div className={cn(actionsStyle, "mt-0", hasVersions && "opacity-100")}>
               <Branches message={message} canBranch={canBranch} onShowBranch={onShowBranch} />
               {canBranch && (
-                <ActionButton label="Edit question" onClick={() => setIsEditing(true)}>
+                <ActionButton label="Edit question" onClick={() => setEditing(message.id!)}>
                   <Pencil className="size-3.5" aria-hidden />
                 </ActionButton>
               )}
@@ -162,8 +164,14 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
         <LogoMark className="size-4" />
       </div>
       <div className="min-w-0 flex-1">
-        {message.live ? <LiveActivity status={content ? null : message.status} activity={message.activity ?? []} /> : message.runId && <SavedActivity runId={message.runId} load={load} />}
-        <PythonResults runId={message.runId} results={results} />
+        {message.live ? (
+          <>
+            <LiveActivity status={content ? null : message.status} activity={message.activity ?? []} />
+            <PythonResults runId={message.runId} results={results} />
+          </>
+        ) : (
+          message.runId && <SavedActivity runId={message.runId} ranPython={message.ranPython} results={results} load={load} />
+        )}
         {(content || !message.live) && (
           <div data-message-index={index}>
             {content ? <ChatMessage message={content} sources={sources} onCopyCode={onCopyCode} /> : <p className="py-1 text-sm text-muted-foreground">Stopped before an answer was written.</p>}
@@ -196,17 +204,21 @@ function MessageBubbleView({ message, index, isListening, onCopy, onCopyCode, on
             {message.status}
           </div>
         )}
-        {content && !message.live && (
+        {!message.live && (
           <div className={cn(actionsStyle, "-ml-1.5", hasVersions && "opacity-100")}>
-            <ActionButton label="Copy message" onClick={() => onCopy(content)}>
-              <Copy className="size-3.5" aria-hidden />
-            </ActionButton>
-            <ActionButton label={isListening ? "Stop reading" : "Read aloud"} active={isListening} onClick={() => onSpeak(content, index)}>
-              {isListening ? <Square className="size-3.5" aria-hidden /> : <Volume2 className="size-3.5" aria-hidden />}
-            </ActionButton>
-            <ActionButton label="Export as PDF" onClick={() => onExport(content, index)}>
-              <Download className="size-3.5" aria-hidden />
-            </ActionButton>
+            {content && (
+              <>
+                <ActionButton label="Copy message" onClick={() => onCopy(content)}>
+                  <Copy className="size-3.5" aria-hidden />
+                </ActionButton>
+                <ActionButton label={isListening ? "Stop reading" : "Read aloud"} active={isListening} onClick={() => onSpeak(content, index)}>
+                  {isListening ? <Square className="size-3.5" aria-hidden /> : <Volume2 className="size-3.5" aria-hidden />}
+                </ActionButton>
+                <ActionButton label="Export as PDF" onClick={() => onExport(content, index)}>
+                  <Download className="size-3.5" aria-hidden />
+                </ActionButton>
+              </>
+            )}
             {canBranch && message.id !== undefined && (
               <ActionButton label="Answer again" onClick={() => onRetry(message)}>
                 <RotateCcw className="size-3.5" aria-hidden />

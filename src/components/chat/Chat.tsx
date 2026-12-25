@@ -30,6 +30,7 @@ const SEND_TIMEOUT_MS = 90_000; // long enough for 3 MB of files on a slow phone
 // Send and Stop are one button. A click just after it changed was meant for what it was before.
 const CHANGED_BUTTON_MS = 600;
 const FEW_REPLIES = 5;
+const BUSY_TEXT = "Luno is still answering in this chat. Your message is kept in the box.";
 
 /** Keeps the open chat in the address, so a refresh comes back to it. */
 const rememberChat = (id: number | null) => window.history.replaceState(null, "", id === null ? window.location.pathname : `?chat=${id}`);
@@ -111,10 +112,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   useEffect(() => {
     if (user) {
       fetchChats();
-      fetch("/api/preferences")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((saved) => saved && setPreferences(saved))
-        .catch(() => {}); // defaults are fine if this fails
+      void loadPreferences(); // defaults are fine if this fails
     }
   }, [user]);
 
@@ -251,6 +249,21 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     }
   }
 
+  /** Resolves to whether the saved settings are here now. */
+  async function loadPreferences(): Promise<boolean> {
+    const res = await signedInFetch("/api/preferences").catch(() => null);
+    const saved = res?.ok ? await res.json().catch(() => null) : null;
+    if (saved) setPreferences(saved);
+    return Boolean(saved);
+  }
+
+  /** Saving replaces all settings, so the dialog opens only with those that are saved now. */
+  async function openSettings() {
+    closeDrawerOnMobile();
+    if (await loadPreferences()) setIsSettingsOpen(true);
+    else notify.error("Couldn't load your settings. Please try again.", 3000);
+  }
+
   async function savePreferences(next: Preferences) {
     try {
       const res = await fetch("/api/preferences", {
@@ -326,9 +339,10 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
   /**
    * Asks for another version of something in the open chat: a new answer, a changed question, or an answer from one of
-   * its steps. `kept` is what stays on screen above it. Resolves to whether it was accepted.
+   * its steps. `kept` is what stays on screen above it. Resolves to whether an editor can close:
+   * it was accepted, or its text is in the message box.
    */
-  async function startBranch(wanted: object, kept: Message[]): Promise<boolean> {
+  async function startBranch(wanted: { content?: string; [key: string]: unknown }, kept: Message[]): Promise<boolean> {
     const mine = view.current;
     const key = String(mine.chatId);
     if (!canBranch || !chat || sendsInFlight.current.has(key)) return false;
@@ -350,9 +364,14 @@ export default function Chat({ models }: { models: ModelOption[] }) {
         setMessages(before);
         setSending(null);
       }
-      if (res?.status === 409 && isOnScreen) openChat(chat);
-      explainFailure(res, body);
-      return false;
+      const isBusy = res?.status === 409;
+      // Reading the chat again, or having left it, closes the editor that holds the new question.
+      const isGivenBack = Boolean(wanted.content) && (isBusy || !isOnScreen);
+      if (isGivenBack) updateDraft(key, (now) => giveBack({ ...EMPTY_DRAFT, text: wanted.content! }, now));
+      if (isBusy && isOnScreen) openChat(chat);
+      if (isBusy && wanted.content) notify.info(BUSY_TEXT, 4000);
+      else explainFailure(res, body);
+      return isGivenBack;
     }
     failedBranch.current = null;
     if (typeof body.remaining === "number") setRemaining(body.remaining);
@@ -415,6 +434,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
 
     const asPrivate = chatId === undefined ? sent.isPrivate : isPrivate;
     const { res, body } = await postRun({
+      // The message above this one here: another tab can have opened another version.
+      parentId: messages.at(-1)?.id,
       clientKey, chatId, content: sent.text, attachments: sent.files, model: chosenModel, isPrivate: asPrivate,
       ...(sent.isResearch && !asPrivate ? { mode: "research" } : {}),
     });
@@ -433,7 +454,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
         setSending(null);
       }
       if (res?.status === 409) {
-        notify.info("Luno is still answering in this chat. Your message is kept in the box.", 4000);
+        notify.info(BUSY_TEXT, 4000);
         if (isOnScreen && selectedChat) openChat(selectedChat);
       } else explainFailure(res, body);
       return;
@@ -521,10 +542,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
         onStop={stopReply}
         onClose={() => setIsSidebarOpen(false)}
         onCollapse={() => setIsSidebarCollapsed(true)}
-        onOpenSettings={() => {
-          setIsSettingsOpen(true);
-          closeDrawerOnMobile();
-        }}
+        onOpenSettings={openSettings}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

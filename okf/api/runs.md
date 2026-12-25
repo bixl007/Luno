@@ -5,7 +5,7 @@ description: Send a message and get a run back at once, read the run's events as
 resource: ../../src/app/api/runs/route.ts
 tags: [api, runs, sse, limits]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:24:58Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:39:40Z }
 ---
 
 A reply is a [run](/data/run.md) that the [engine](/engine/index.md) works on. The [chat interface](/ui/chat-ui.md) uses these routes.
@@ -14,7 +14,7 @@ All routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and set `ma
 
 # POST /api/runs
 
-`{ clientKey, chatId?, content, attachments?, model?, mode?, isPrivate? }`. `clientKey` is a UUID the browser makes for each send. Without `chatId` a new chat is made; `isPrivate` makes it a private one. With the `chatId` of a chat that is not private, `isPrivate: true` is a `400`, because the message would go to the normal providers. `model` is an id from the picker, anything else means Auto. `mode` is `normal` (default) or `research`. `attachments` is up to four `{ name, mimeType, data }` files with base64 `data` ([models and files](/ai/models-and-files.md)); they are stored ([File](/data/file.md)).
+`{ clientKey, chatId?, parentId?, content, attachments?, model?, mode?, isPrivate? }`. `clientKey` is a UUID the browser makes for each send. `parentId` is the message of the chat that the new one follows; without it that is the last one. A `parentId` of another chat is a `404`. Without `chatId` a new chat is made; `isPrivate` makes it a private one. With the `chatId` of a chat that is not private, `isPrivate: true` is a `400`, because the message would go to the normal providers. `model` is an id from the picker, anything else means Auto. `mode` is `normal` (default) or `research`. `attachments` is up to four `{ name, mimeType, data }` files with base64 `data` ([models and files](/ai/models-and-files.md)); they are stored ([File](/data/file.md)).
 
 | Status | Body | When |
 |--------|------|------|
