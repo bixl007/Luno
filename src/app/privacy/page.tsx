@@ -13,13 +13,13 @@ const SERVICES = [
   {
     name: "Groq",
     role: "AI",
-    gets: "Your message, recent messages of the same chat, the files sent with them, your personal settings and any search results.",
+    gets: "Your message, recent messages of the same chat, the files sent with them, your personal settings, what you asked Luno to remember, and the results of any searches, opened pages and code.",
     does: "Groq says it does not train AI on this unless its customer allows it, and does not normally keep it. It may record some of it for up to 30 days to look into faults or misuse.",
   },
   {
     name: "Google Gemini",
     role: "AI",
-    gets: "The same as Groq. It also gets the first message of every new chat that is not private, to write the chat's title, even when another AI answers, and your search words when the other search services find nothing. PDFs and HEIC photos are only read by Gemini.",
+    gets: "The same as Groq. It also gets the first message of every new chat that is not private, to write the chat's title, even when another AI answers, and your search words when the other search services find nothing. PDFs and HEIC photos are only read by Gemini, and research answers are only written by it.",
     does: "Luno uses the free version. Google may use what it receives to improve its products, and people who check its quality may read it. Google asks you not to send it anything sensitive or personal.",
   },
   {
@@ -31,14 +31,20 @@ const SERVICES = [
   {
     name: "DuckDuckGo, Bing, Google News and Wikipedia",
     role: "Web search",
-    gets: "The search words, not the rest of the chat. If a message of up to 500 characters contains words such as “today”, “this week”, “latest” or “news”, or a year from 2025 on, the whole message is sent to them word for word, whatever it is about. The AI can also decide to search, and then writes the search words itself. Nothing from a private chat is sent to them.",
-    does: "They answer the search. They see Luno's server, not your device. Luno also opens a few of the pages it finds, and those websites see a visit from Luno's server.",
+    gets: "The search words, not the rest of the chat. The AI writes them from your message and the chat, so they can contain details you wrote. Nothing from a private chat is sent to them.",
+    does: "They answer the search. They see Luno's server, not your device. Luno also opens pages it finds, or whose address you wrote, and those websites see a visit from Luno's server.",
   },
   {
     name: "Open-Meteo",
     role: "Weather and local time",
     gets: "The name and position of the place, when you ask about its weather or time.",
     does: "It answers with the weather.",
+  },
+  {
+    name: "jsDelivr",
+    role: "Files for running Python",
+    gets: "Your internet address, when an answer runs Python code. The code runs in your own browser, which fetches Python from jsDelivr.",
+    does: "It sends the files. It does not get your messages or the code.",
   },
   {
     name: "Clerk",
@@ -94,16 +100,15 @@ export default function PrivacyPage() {
           <List>
             <li>Your email address, and your username if you have one.</li>
             <li>Your chats: your messages, the answers, and the files you attach.</li>
-            <li>How each answer was made, such as which AI wrote it, what was searched for and what was found.</li>
+            <li>How each answer was made, such as which AI wrote it, what was searched for and found, and any code that was run with its result.</li>
             <li>
-              Your personal settings, such as your nickname and custom instructions. A copy of them, as they were at that moment, is also kept
-              with each answer.
+              Your personal settings, such as your nickname and custom instructions. While an answer is being written, a copy of them is kept with it.
             </li>
+            <li>What you asked Luno to remember. You can see it, delete it and turn it off in Personalise. While it is off, nothing new is saved and nothing saved is used.</li>
             <li>How many answers you asked for each day, to share the free service fairly.</li>
           </List>
           <p>
-            Chats and settings stay until you delete them. The copies of your settings stay until you delete the chat they belong to, even if
-            you have changed or cleared your settings since. The daily counts stay until you delete your account.
+            Chats, settings and what Luno remembers stay until you delete them. The daily counts stay until you delete your account.
           </p>
           <p>
             Clerk, which handles sign-in, keeps cookies in your browser so that you stay signed in. Your browser also remembers a few choices
@@ -137,7 +142,7 @@ export default function PrivacyPage() {
           <p>You can make a new chat private with the Private button in the message box. Then:</p>
           <List>
             <li>Only one AI service, Groq, is used. If Groq is busy or your message is too long for it, Luno tells you and asks no other AI.</li>
-            <li>There is no web search, no weather lookup and no title written by AI.</li>
+            <li>There is no web search, no weather lookup, no code and no title written by AI. What Luno remembers is not used, and nothing is added to it.</li>
             <li>
               24 hours after its last message, Luno stops showing the chat. It is then deleted the next time Luno cleans up, which happens when
               someone sends a message.
@@ -150,12 +155,12 @@ export default function PrivacyPage() {
           <List>
             <li>
               <span className="text-foreground">Download:</span> open Personalise, at the bottom of the chat list, and choose Download
-              my data. You get one file with your account details, settings, chats, messages and files. Not in it are the notes on how each answer
-              was made (with their copies of your settings), the daily counts, an answer that is still being written, and a private chat whose
+              my data. You get one file with your account details, settings, chats, messages, files and what Luno remembers. Not in it are the
+              notes on how each answer was made, the daily counts, an answer that is still being written, and a private chat whose
               24 hours are over but which has not been deleted yet.
             </li>
-            <li><span className="text-foreground">Delete a chat:</span> its messages, files, notes and copies of your settings are deleted with it.</li>
-            <li><span className="text-foreground">Delete everything:</span> open Personalise and choose Delete my account. Your sign-in is deleted too.</li>
+            <li><span className="text-foreground">Delete a chat:</span> its messages, files and notes are deleted with it.</li>
+            <li><span className="text-foreground">Delete everything:</span> open Personalise and choose Delete my account. What Luno remembers and your sign-in are deleted too.</li>
           </List>
           <p>
             Deleted data can still be recovered from the database&rsquo;s history for up to 6 hours. After that it is gone from Luno. Luno cannot take

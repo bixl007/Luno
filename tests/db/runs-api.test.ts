@@ -12,7 +12,8 @@ test("reading chats and cleaning up on a real Postgres", () =>
     process.env.DATABASE_URL = url.href; // read by the app's client, which is loaded next
     const { default: client } = await import("@/lib/db/prisma");
     const { db } = await import("@/lib/db/sql");
-    const { findRun, listChats, openChat } = await import("@/lib/runs/chats");
+    const { changeChat, findRun, listChats, openChat } = await import("@/lib/runs/chats");
+    const { readTimeline } = await import("@/lib/runs/steps");
     const { tidyUp } = await import("@/lib/runs/cleanup");
     const errors: string[] = [];
     console.error = (...args: unknown[]) => void errors.push(args.join(" "));
@@ -20,7 +21,10 @@ test("reading chats and cleaning up on a real Postgres", () =>
     try {
       await addPerson(db, "ann");
       const run = await accepted(db, { runId: randomUUID(), isPrivate: true });
-      assert.deepEqual(await listChats("ann"), [{ id: run.chatId, title: "Hi", isPrivate: true }]);
+      const [listed] = await listChats("ann", "hI");
+      assert.deepEqual([listed.id, listed.title, listed.isPrivate, listed.updatedAt instanceof Date], [run.chatId, "Hi", true, true]);
+      assert.ok(await changeChat(run.chatId, "ann", { pinned: true, leafId: run.questionId }));
+      assert.equal((await readTimeline(run.id, "ann"))!.status, "queued");
       assert.deepEqual(await findRun(run.id, "ann"), { status: "queued", seq: 0 });
       assert.equal(await findRun(run.id, "bob"), null);
       const { epoch } = (await claim(db, run.id))!;

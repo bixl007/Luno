@@ -214,13 +214,16 @@ npm run lint
 ## API Endpoints Overview
 
 - /api/chat
-	- GET: list chats for authenticated user
+	- GET: list or search (q) chats for authenticated user
+	- PATCH /api/chat/:id: rename, pin or show another branch
 	- POST: create chat; with a first message the reply is streamed as newline-delimited JSON events (status, delta, done, error)
 	- DELETE: delete chat by chatId
 
 - /api/runs
 	- POST: save a message and start its reply; answers at once with the run's id
 	- GET /api/runs/:id/events: the reply as Server-Sent Events, can be resumed
+	- GET /api/runs/:id/steps: how the answer was made
+	- POST /api/runs/:id/steps/:index: the result of code the browser ran
 	- POST /api/runs/:id/stop: stop the reply, keeping what was written
 
 - /api/message
