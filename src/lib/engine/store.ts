@@ -47,6 +47,14 @@ export type Send = {
   mode: RunInput["mode"];
   /** `id` is a UUID made by the server, `data` is base64. */
   files: { id: string; name: string; mimeType: string; data: string }[];
+  /** Another answer to this question of the chat, with its files. `content` and `files` are not used. */
+  questionId?: number;
+  /** The new question stands beside this one of the chat: after the same message, and with its files. */
+  editOf?: number;
+  /** Finished steps of the run `forkOf` in the same chat, from the first to `forkStep`. The new run goes on after them. */
+  steps?: StepRow[];
+  forkOf?: string;
+  forkStep?: number;
   limits: Limits;
 };
 export type CreateResult =
@@ -301,6 +309,14 @@ export async function requestStop(db: Db, runId: string, userId: string): Promis
     [runId, userId],
   );
   return found ?? null;
+}
+
+/**
+ * Saves what the page sent back for a step it had to run, and gives the run to the next worker. Once: false when the run
+ * is not this person's, does not wait for this step, or already has its result.
+ */
+export async function finishWaiting(db: Db, given: { runId: string; userId: string; index: number; output: ToolOutput }): Promise<boolean> {
+  throw new Error("not written yet");
 }
 
 export async function loadRun(db: Db, runId: string): Promise<RunRow | null> {
