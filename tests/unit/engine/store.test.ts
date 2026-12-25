@@ -13,12 +13,10 @@ import {
   release,
   requestStop,
   startStep,
-  type Position,
-  type Progress,
 } from "@/lib/engine/store";
 import type { Db } from "@/lib/engine/types";
 import { createTestDb } from "../../helpers/pglite";
-import { accepted, addPerson, everything, LIMITS, send } from "../../helpers/engine";
+import { accepted, addPerson, everything, LIMITS, mark, send, text, working } from "../../helpers/engine";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
 const NOON = Date.parse("2026-01-01T12:00:00Z");
@@ -41,18 +39,11 @@ beforeEach(async () => {
 after(() => db.close());
 
 const one = async <T = any>(sql: string, params?: unknown[]) => (await db.query<T>(sql, params))[0];
-const text = (step: number, text: string): Progress => ({ type: "text", data: { step, text } });
-const mark = (step: number, state: "started" | "finished"): Progress => ({ type: "step", data: { step, kind: "model", name: "answer", label: "", state } });
 const changesNothing = async (what: () => Promise<unknown>) => {
   const before = await everything(db);
   const result = await what();
   assert.deepEqual(await everything(db), before);
   return result;
-};
-/** A run that a worker has just claimed. */
-const working = async (more: Parameters<typeof send>[0] = {}) => {
-  const run = (await claim(db, (await accepted(db, more)).id))!;
-  return { run, at: { runId: run.id, epoch: run.epoch, seq: run.seq } as Position };
 };
 const setStatus = (runId: string, status: string) => db.query(`UPDATE "Run" SET status = $2 WHERE id = $1`, [runId, status]);
 
@@ -90,7 +81,7 @@ test("a first send saves the chat, the question, the run and the count together"
 });
 
 test("a later send continues the branch on screen and keeps the title", async () => {
-  const { run, at } = await working();
+  const { run, at } = await working(db);
   const { message } = (await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] }))!;
   await pass(60_000);
 
@@ -193,6 +184,21 @@ test("the last allowed reply is accepted, the next is refused and leaves nothing
   assert.equal((await one(`SELECT count FROM "Usage" WHERE day = '2026-01-02'`)).count, 1);
 });
 
+test("the day that is counted is the UTC day, whatever the time zone of the connection", async (t) => {
+  await db.query(`SET TimeZone = 'Asia/Tokyo'`);
+  t.after(() => db.query(`RESET TimeZone`));
+  await setClock(Date.parse("2026-01-01T22:00:00Z")); // already January 2 in Tokyo
+  await accepted(db);
+  assert.deepEqual(await db.query(`SELECT day::text, count FROM "Usage"`), [{ day: "2026-01-01", count: 1 }]);
+  assert.equal((await one(`SELECT "createdAt"::text AS at FROM "Message"`)).at, "2026-01-01 22:00:00");
+});
+
+test("a person who is called Luno does not keep the assistant's row from being made", async () => {
+  await db.query(`UPDATE "User" SET username = 'Luno'`);
+  const { at } = await working(db);
+  assert.ok(await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] }));
+});
+
 test("a research answer also counts as a reply, and has a limit for each person and one for everyone", async () => {
   await addPerson(db, "bob");
   await addPerson(db, "cy");
@@ -280,7 +286,7 @@ test("a queued run is claimed once, and again only after its lease ran out", asy
 
 test("a waiting run is claimed when its time is over or Stop was pressed, and that is not a takeover", async () => {
   for (const stop of [false, true]) {
-    const { run } = await working();
+    const { run } = await working(db);
     await db.query(`UPDATE "Run" SET status = 'waiting', "leaseUntil" = engine_now() + interval '2 minutes' WHERE id = $1`, [run.id]);
     assert.equal(await claim(db, run.id), null);
     if (stop) await requestStop(db, run.id, "ann");
@@ -304,7 +310,7 @@ test("a run that ended or does not exist cannot be claimed", async () => {
 // append
 
 test("events are numbered on from the last one and read back in order", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   const pieces = Array.from({ length: 12 }, (_, i) => text(0, `${i} `));
   assert.deepEqual(await append(db, at, pieces), { seq: 12, stopRequested: false });
   assert.deepEqual(await append(db, { ...at, seq: 12 }, [text(0, "end"), { type: "reset", data: { step: 0 } }]), { seq: 14, stopRequested: false });
@@ -320,13 +326,13 @@ test("events are numbered on from the last one and read back in order", async ()
 });
 
 test("writing the same batch again changes nothing", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await append(db, at, [text(0, "once")]);
   assert.equal(await changesNothing(() => append(db, at, [text(0, "once")])), null);
 });
 
 test("a write keeps the lease for 8 more seconds, also one without events", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await pass(5000);
   await append(db, at, []);
   await pass(8000);
@@ -337,7 +343,7 @@ test("a write keeps the lease for 8 more seconds, also one without events", asyn
 });
 
 test("a worker that slept past its lease can go on until it is replaced, and then writes nothing", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark(0, "started")]);
   const old = { ...at, seq: 1 };
   await pass(60_000);
@@ -357,7 +363,7 @@ test("a worker that slept past its lease can go on until it is replaced, and the
 });
 
 test("nothing is written to a run that is not running", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark(0, "started")]);
   const here = { ...at, seq: 1 };
   for (const status of ["queued", "waiting", "done", "failed", "stopped"]) {
@@ -374,13 +380,13 @@ test("nothing is written to a run that is not running", async () => {
 });
 
 test("a write tells the worker that Stop was pressed", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await requestStop(db, at.runId, "ann");
   assert.deepEqual(await append(db, at, []), { seq: 0, stopRequested: true });
 });
 
 test("events and results Postgres cannot store as they are get cleaned, object keys too", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await append(db, at, [text(0, "a\u0000\ude00b")]);
   assert.deepEqual((await readEvents(db, at.runId, 0))!.events[0].data, { step: 0, text: "a\ufffdb" });
   await startStep(db, { ...at, seq: 1 }, { index: 0, kind: "tool", name: "t", input: { "k\u0000": "\u0000" } }, [mark(0, "started")]);
@@ -391,7 +397,7 @@ test("events and results Postgres cannot store as they are get cleaned, object k
 // steps
 
 test("a step is started and finished together with its events", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   const output = { text: "Hello", toolCalls: [], model: "m", raw: [{ thoughtSignature: "abc" }] };
   assert.deepEqual(await startStep(db, at, { index: 0, kind: "model", name: "answer", input: { round: 0 } }, [mark(0, "started")]), { seq: 1, stopRequested: false });
   assert.deepEqual(await loadSteps(db, at.runId), [{ index: 0, kind: "model", name: "answer", input: { round: 0 }, output: null }]);
@@ -403,7 +409,7 @@ test("a step is started and finished together with its events", async () => {
 });
 
 test("a finished step is neither started nor finished again", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   const step = { index: 0, kind: "tool", name: "t", input: {} } as const;
   await startStep(db, at, step, [mark(0, "started")]);
   await finishStep(db, { ...at, seq: 1 }, { index: 0, output: { result: 1 } }, [mark(0, "finished")]);
@@ -413,7 +419,7 @@ test("a finished step is neither started nor finished again", async () => {
 });
 
 test("the next worker starts an unfinished step again and only then can finish it", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await startStep(db, at, { index: 0, kind: "tool", name: "t", input: { try: 1 } }, [mark(0, "started")]);
   await pass(8001);
   await claim(db, at.runId);
@@ -429,7 +435,7 @@ test("the next worker starts an unfinished step again and only then can finish i
 // finishRun
 
 test("a finished run saves its answer and writes the end last, with the message as it was saved", async () => {
-  const { run, at } = await working({ content: "Hi there" });
+  const { run, at } = await working(db, { content: "Hi there" });
   await append(db, at, [text(0, "Hel")]);
   await pass(60_000);
   const sources = [{ title: "BBC", url: "https://bbc.com" }];
@@ -449,21 +455,21 @@ test("a finished run saves its answer and writes the end last, with the message 
 });
 
 test("a run ends once", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   const finish = (seq: number) => finishRun(db, { ...at, seq }, { status: "done", content: "Hello", sources: [], events: [] });
   const { seq } = (await finish(at.seq))!;
   for (const from of [at.seq, seq]) assert.equal(await changesNothing(() => finish(from)), null);
 });
 
 test("a run is not ended by a worker that does not know its last event", async () => {
-  const { at } = await working();
+  const { at } = await working(db);
   await append(db, at, [text(0, "a"), text(0, "b")]);
   for (const seq of [0, 1, 3]) assert.equal(await changesNothing(() => finishRun(db, { ...at, seq }, { status: "done", content: "a", sources: [], events: [] })), null);
 });
 
 test("a failed or stopped run saves its message too, even an empty one", async () => {
   for (const [status, content] of [["failed", "Please try again."], ["stopped", ""]] as const) {
-    const { run, at } = await working();
+    const { run, at } = await working(db);
     const { message } = (await finishRun(db, at, { status, content, sources: [], events: [] }))!;
     assert.deepEqual([message.content, message.sources], [content, null]);
     assert.equal((await loadRun(db, run.id))!.status, status);
@@ -473,15 +479,15 @@ test("a failed or stopped run saves its message too, even an empty one", async (
 
 test("the text history grows by one exchange in the format the older version reads", async () => {
   const file = (name: string) => ({ id: name, name, mimeType: "text/plain", data: "YQ==" });
-  const first = await working({ content: "Read these", files: [file("a.txt"), file("b.txt")] });
+  const first = await working(db, { content: "Read these", files: [file("a.txt"), file("b.txt")] });
   await finishRun(db, first.at, { status: "done", content: "Done", sources: [], events: [] });
-  const second = await working({ chatId: first.run.chatId, content: "Thanks" });
+  const second = await working(db, { chatId: first.run.chatId, content: "Thanks" });
   await finishRun(db, second.at, { status: "done", content: "Sure", sources: [], events: [] });
   assert.equal((await one(`SELECT context FROM "Chat"`)).context, "User: Read these\n(Attached: a.txt, b.txt)\nAI: Done\nUser: Thanks\nAI: Sure");
 });
 
 test("the branch on screen moves to the answer only if it still ends at the question", async () => {
-  const { run, at } = await working();
+  const { run, at } = await working(db);
   const other = await one(`INSERT INTO "Message" (content, "chatId", "userId", role) VALUES ('Other', $1, 'ann', 'user') RETURNING id`, [run.chatId]);
   await db.query(`UPDATE "Chat" SET "leafId" = $1`, [other.id]);
   await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] });
@@ -491,7 +497,7 @@ test("the branch on screen moves to the answer only if it still ends at the ques
 // release, stop, reading
 
 test("a run that is handed over can be claimed at once, and that is not a takeover", async () => {
-  const { run, at } = await working();
+  const { run, at } = await working(db);
   assert.equal(await release(db, at), true);
   assert.equal((await loadRun(db, run.id))!.status, "queued");
   const next = (await claim(db, run.id))!;
@@ -534,7 +540,7 @@ test("an abandoned run is one nobody took or kept, the longest abandoned first",
   assert.equal(await findAbandoned(db), null);
   const queued = await accepted(db);
   await pass(1000);
-  const { run: held, at } = await working();
+  const { run: held, at } = await working(db);
   assert.equal(await findAbandoned(db), null, "a new run is left to the worker that is about to take it");
   await pass(7001);
   assert.equal(await findAbandoned(db), queued.id);
@@ -549,7 +555,7 @@ test("an abandoned run is one nobody took or kept, the longest abandoned first",
 });
 
 test("a run whose chat was deleted accepts nothing and nothing comes back", async () => {
-  const { run, at } = await working();
+  const { run, at } = await working(db);
   await db.query(`DELETE FROM "Chat" WHERE id = $1`, [run.chatId]);
   for (const write of [
     () => claim(db, run.id),

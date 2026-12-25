@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Prisma, PrismaClient } from "@/generated/prisma";
-import { append, claim, createRun, findAbandoned, finishRun, finishStep, loadRun, loadSteps, readEvents, release, requestStop, startStep, type Position, type Progress } from "@/lib/engine/store";
+import { append, claim, createRun, findAbandoned, finishRun, finishStep, loadRun, loadSteps, readEvents, release, requestStop, startStep } from "@/lib/engine/store";
 import type { Db } from "@/lib/engine/types";
-import { accepted, addPerson, everything, LIMITS, send } from "../helpers/engine";
+import { accepted, addPerson, everything, LIMITS, mark, send, text, working } from "../helpers/engine";
 import { withMigratedDatabase } from "../helpers/testDatabase";
 
 // What PGlite cannot show, because it has one connection: statements that wait for each other. Also every statement
 // through Prisma, which types parameters differently.
 
-const text = (text: string): Progress => ({ type: "text", data: { step: 0, text } });
-const mark = (state: "started" | "finished"): Progress => ({ type: "step", data: { step: 0, kind: "model", name: "answer", label: "", state } });
 const count = <T>(items: T[], is: (item: T) => boolean) => items.filter(is).length;
 const times = <T>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
 
@@ -43,10 +41,6 @@ test("runs on a real Postgres", (t) =>
         )
         .then(() => result);
     };
-    const working = async (more: Parameters<typeof send>[0] = {}) => {
-      const run = (await claim(db, (await accepted(db, more)).id))!;
-      return { run, at: { runId: run.id, epoch: run.epoch, seq: run.seq } as Position };
-    };
     const expire = (runId: string) => db.query(`UPDATE "Run" SET "leaseUntil" = engine_now() - interval '1 second' WHERE id = $1`, [runId]);
     const step = async (name: string, run: () => Promise<void>) =>
       t.test(name, async () => {
@@ -69,10 +63,10 @@ test("runs on a real Postgres", (t) =>
         const { id } = created.run;
         const run = (await claim(db, id))!;
         const at = { runId: id, epoch: run.epoch, seq: 0 };
-        await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark("started")]);
-        await append(db, { ...at, seq: 1 }, [text("Hel")]);
+        await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark(0, "started")]);
+        await append(db, { ...at, seq: 1 }, [text(0, "Hel")]);
         const output = { text: "Hello", toolCalls: [], model: "m" };
-        assert.deepEqual(await finishStep(db, { ...at, seq: 2 }, { index: 0, output }, [text("lo"), mark("finished")]), { seq: 4, stopRequested: false });
+        assert.deepEqual(await finishStep(db, { ...at, seq: 2 }, { index: 0, output }, [text(0, "lo"), mark(0, "finished")]), { seq: 4, stopRequested: false });
         assert.deepEqual(await loadSteps(db, id), [{ index: 0, kind: "model", name: "answer", input: null, output }]);
         assert.deepEqual(await requestStop(db, id, "ann"), { claimable: false });
 
@@ -83,7 +77,7 @@ test("runs on a real Postgres", (t) =>
         const { message } = (await finishRun(db, { ...at, epoch: 2, seq: 4 }, { status: "stopped", content: "Hello", sources: [], events: [] }))!;
         const log = (await readEvents(db, id, 3))!;
         assert.deepEqual(log.events, [
-          { seq: 4, ...mark("finished") },
+          { seq: 4, ...mark(0, "finished") },
           { seq: 5, type: "end", data: { status: "stopped", message } },
         ]);
         assert.equal((await loadRun(db, id))!.seq, 5);
@@ -117,7 +111,7 @@ test("runs on a real Postgres", (t) =>
       });
 
       await step("ten different sends in one chat make one question and one run", async () => {
-        const { run, at } = await working();
+        const { run, at } = await working(db);
         await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] });
         const results = await Promise.all(times(10, () => createRun(db, send({ chatId: run.chatId }))));
         const [won] = results.filter((r) => r.kind === "created");
@@ -163,13 +157,13 @@ test("runs on a real Postgres", (t) =>
       });
 
       await step("a write that waited for a takeover is refused", async () => {
-        const { run, at } = await working();
-        await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark("started")]);
+        const { run, at } = await working(db);
+        await startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark(0, "started")]);
         const old = { ...at, seq: 1 };
         const late = [
-          () => append(db, old, [text("late")]),
-          () => startStep(db, old, { index: 1, kind: "tool", name: "t", input: {} }, [mark("started")]),
-          () => finishStep(db, old, { index: 0, output: { text: "late", toolCalls: [], model: "m" } }, [mark("finished")]),
+          () => append(db, old, [text(0, "late")]),
+          () => startStep(db, old, { index: 1, kind: "tool", name: "t", input: {} }, [mark(0, "started")]),
+          () => finishStep(db, old, { index: 0, output: { text: "late", toolCalls: [], model: "m" } }, [mark(0, "finished")]),
           () => finishRun(db, old, { status: "done", content: "late", sources: [], events: [] }),
         ];
         await expire(run.id);
@@ -181,15 +175,15 @@ test("runs on a real Postgres", (t) =>
       });
 
       await step("a batch sent again while the first try is still running is saved once", async () => {
-        const { at } = await working();
-        const again = await overtake((tx) => append(tx, at, [text("once")]), 1, () => append(db, at, [text("once")]));
+        const { at } = await working(db);
+        const again = await overtake((tx) => append(tx, at, [text(0, "once")]), 1, () => append(db, at, [text(0, "once")]));
         assert.equal(again, null);
         const log = (await readEvents(db, at.runId, 0))!;
-        assert.deepEqual(log.events, [{ seq: 1, ...text("once") }]);
+        assert.deepEqual(log.events, [{ seq: 1, ...text(0, "once") }]);
       });
 
       await step("finishing keeps a change to the chat that it waited for", async () => {
-        const { run, at } = await working();
+        const { run, at } = await working(db);
         const other = await one(`INSERT INTO "Message" (content, "chatId", "userId", role) VALUES ('Other', $1, 'ann', 'user') RETURNING id`, [run.chatId]);
         await overtake(
           (tx) => tx.query(`UPDATE "Chat" SET title = 'Renamed', context = 'Before', "leafId" = $2 WHERE id = $1`, [run.chatId, other.id]),
@@ -200,7 +194,7 @@ test("runs on a real Postgres", (t) =>
       });
 
       await step("a send follows the branch the chat moved to while it waited", async () => {
-        const { run, at } = await working();
+        const { run, at } = await working(db);
         const { message } = (await finishRun(db, at, { status: "done", content: "Hello", sources: [], events: [] }))!;
         const sent = await overtake((tx) => tx.query(`UPDATE "Chat" SET "leafId" = $2 WHERE id = $1`, [run.chatId, run.questionId]), 1, () => createRun(db, send({ chatId: run.chatId })));
         assert.ok(sent.kind === "created");
@@ -209,17 +203,17 @@ test("runs on a real Postgres", (t) =>
       });
 
       await step("work that waited for the chat to be deleted stops quietly, and nothing comes back", async () => {
-        const { run, at } = await working();
+        const { run, at } = await working(db);
         await expire(run.id); // so that claiming waits too
         const waiting = [
-          () => append(db, at, [text("x")]),
+          () => append(db, at, [text(0, "x")]),
           () => finishRun(db, at, { status: "done", content: "x", sources: [], events: [] }),
-          () => startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark("started")]),
+          () => startStep(db, at, { index: 0, kind: "model", name: "answer", input: null }, [mark(0, "started")]),
           () => claim(db, run.id),
         ];
         assert.deepEqual(await overtake((tx) => tx.query(`DELETE FROM "Chat" WHERE id = $1`, [run.chatId]), 4, () => Promise.all(waiting.map((write) => write()))), [null, null, null, null]);
 
-        const next = await working();
+        const next = await working(db);
         await finishRun(db, next.at, { status: "done", content: "x", sources: [], events: [] });
         const refused = await overtake((tx) => tx.query(`DELETE FROM "Chat" WHERE id = $1`, [next.run.chatId]), 1, () => createRun(db, send({ chatId: next.run.chatId })));
         assert.deepEqual(refused, { kind: "notFound" });
@@ -228,11 +222,11 @@ test("runs on a real Postgres", (t) =>
       });
 
       await step("work that waited for the account to be deleted stops quietly, and the account does not come back", async () => {
-        const { at } = await working();
+        const { at } = await working(db);
         const results = await overtake(
           (tx) => tx.query(`DELETE FROM "User" WHERE id = 'ann'`),
           3,
-          () => Promise.all([createRun(db, send()), append(db, at, [text("x")]), finishRun(db, at, { status: "done", content: "x", sources: [], events: [] })]),
+          () => Promise.all([createRun(db, send()), append(db, at, [text(0, "x")]), finishRun(db, at, { status: "done", content: "x", sources: [], events: [] })]),
         );
         assert.deepEqual(results, [{ kind: "noUser" }, null, null]);
         const left = await everything(db);
@@ -242,7 +236,7 @@ test("runs on a real Postgres", (t) =>
 
       await step("statements lock rows in the order deletes do, so neither waits for the other", async () => {
         // A delete locks the row it names and only then the rows below it. Whoever holds a lower one already is stuck with it.
-        const { run, at } = await working();
+        const { run, at } = await working(db);
         const finished = await overtake(
           (tx) => tx.query(`SELECT 1 FROM "Chat" WHERE id = $1 FOR UPDATE`, [run.chatId]),
           1,
@@ -251,7 +245,7 @@ test("runs on a real Postgres", (t) =>
         );
         assert.equal(finished, null);
 
-        const next = await working();
+        const next = await working(db);
         await finishRun(db, next.at, { status: "done", content: "x", sources: [], events: [] });
         const sent = await overtake(
           (tx) => tx.query(`SELECT 1 FROM "User" WHERE id = 'ann' FOR UPDATE`),
@@ -264,7 +258,7 @@ test("runs on a real Postgres", (t) =>
 
       await step("a statement that waits for a row holds no lock on the rows below it", async () => {
         const free = (table: "Chat" | "Run", id: unknown) => db.query(`SELECT 1 AS free FROM "${table}" WHERE id = $1 FOR UPDATE SKIP LOCKED`, [id]);
-        const { run, at } = await working();
+        const { run, at } = await working(db);
         let unlocked: unknown[] = [];
         const finished = await overtake(
           (tx) => tx.query(`SELECT 1 FROM "Chat" WHERE id = $1 FOR UPDATE`, [run.chatId]),
@@ -285,11 +279,11 @@ test("runs on a real Postgres", (t) =>
 
       await step("deleting while a run is written, finished and sent to never deadlocks", async () => {
         for (let i = 0; i < 40; i++) {
-          const { run, at } = await working({ limits: { ...LIMITS, replies: 1000 } });
+          const { run, at } = await working(db, { limits: { ...LIMITS, replies: 1000 } });
           const whole = i % 2 === 0;
           const wait = () => new Promise((resolve) => setTimeout(resolve, Math.random() * 3));
           const results = await Promise.allSettled([
-            append(db, at, [text("x")]),
+            append(db, at, [text(0, "x")]),
             wait().then(() => finishRun(db, at, { status: "done", content: "", sources: [], events: [] })),
             wait().then(() => createRun(db, send({ chatId: run.chatId, limits: { ...LIMITS, replies: 1000 } }))),
             wait().then(() => db.query(whole ? `DELETE FROM "User" WHERE id = 'ann'` : `DELETE FROM "Chat" WHERE id = ${run.chatId}`)),
