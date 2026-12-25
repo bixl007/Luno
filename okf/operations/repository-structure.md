@@ -5,7 +5,7 @@ description: Where each kind of file lives, what may import what, and where to p
 resource: ../../src
 tags: [structure, conventions, layout]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:04:17Z }
 ---
 
 ```
@@ -20,7 +20,7 @@ src/
     ui/                Reusable visual building blocks (button, dialog, toasts)
   lib/
     ai/                Everything about the models: gemini, compat, models, prompt, reply, title, webSearch, openPage, needsSearch
-    db/                prisma.ts (client singleton), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
+    db/                prisma.ts (the one client of a process, replaced when the server closed its connections), connection.ts (the address it uses), sql.ts (plain SQL for the engine), deleteUser.ts (removes everything a person owns), ensureUser.ts (finds or creates a person's row)
     engine/            Replies as runs: types, transcript, store, writer, continuation, execute, reader. Imports nothing from the other folders
     http/              ndjson.ts (streaming wire format, server and client), route.ts (wrapper, body and id readers for API routes)
     runs/              What the runs API does around the engine: deps (the engine with this app's database, models and tools), limits, chats (reading), cleanup (work beside the reply)

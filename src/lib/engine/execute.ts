@@ -1,8 +1,8 @@
 import { HELD_CHARACTERS, isRecognisable, joinContinuation } from "./continuation";
 import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, type Progress } from "./store";
 import { textOf } from "./transcript";
-import type { EngineDeps, ModelOutput, RunRow, Source, StepRow, ToolCall, ToolOutput } from "./types";
-import { createWriter, withTimeLimit, type Writer } from "./writer";
+import type { EngineDeps, ModelOutput, RunRow, Source, StepRow, Tool, ToolCall, ToolOutput } from "./types";
+import { ANSWER_MS, createWriter, withTimeLimit, type Writer } from "./writer";
 
 /** The host ends a function after 300 seconds; the rest is for handing over. */
 const WORK_MS = 270_000;
@@ -11,6 +11,8 @@ const MAX_TAKEOVERS = 5;
 const MAX_CLAIMS = 20;
 const MAX_FAILURES = 2;
 const SILENCE_MS = 60_000;
+/** How long a model or a tool may take to stop after it was told to. Then the worker goes on without it. */
+const GRACE_MS = 1000;
 const MAX_SOURCES = 6;
 
 /**
@@ -18,7 +20,8 @@ const MAX_SOURCES = 6;
  * What to do next is read only from the saved steps, so any worker can go on where another one stopped.
  *
  * `startedAt` is when the function this runs in started. It rejects only when the run could not be claimed because the
- * database failed. The model and the tools must settle soon after their signal is aborted, because it waits for them.
+ * database failed. Nothing it waits for can hold the run: what gives no sign of life is given up, so that a worker that
+ * gets nowhere does not go on renewing its lease.
  */
 export async function execute(runId: string, given: EngineDeps, { startedAt }: { startedAt: number }): Promise<void> {
   const deps = { ...given, db: withTimeLimit(given) };
@@ -58,7 +61,6 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
   const untold = run.takeovers - writer.log.filter((event) => event.type === "takeover").length;
   if (untold > 0) await writer.write(Array.from({ length: untold }, () => ({ type: "takeover", data: { epoch: run.epoch } })));
 
-  let opening: ToolCall[] | undefined;
   for (;;) {
     const turn = steps.findLast((step) => step.kind === "model" && step.output);
     const calls = (turn?.output as ModelOutput | undefined)?.toolCalls;
@@ -70,7 +72,7 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
       // The calls of a model turn, or the opening, take the places after it; the next model turn comes after them.
       const first = turn ? turn.index + 1 : 0;
       const begun = steps.find((step) => step.kind === "model" && step.index >= first);
-      const wanted = calls ?? (begun ? [] : (opening ??= await deps.opening(run).catch(() => [])));
+      const wanted = calls ?? (begun ? [] : await opening());
       const missing = wanted.map((call, i) => ({ call, index: first + i })).filter(({ index }) => !steps.some((step) => step.index === index && step.output));
       if (missing.length) await together(missing.map(({ call, index }) => runTool(call, index)));
       else await runModel(begun?.index ?? first + wanted.length);
@@ -83,6 +85,15 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
   if (!writer.stopRequested) await writer.write(); // time is up: save the text, and look for a stop once more
   if (writer.stopRequested) return end("stopped");
   await writer.write([], async (at) => ((await release(db, at)) ? {} : null));
+
+  /** The first tool calls. Once one was begun they are what the steps say: asking again could give another answer. */
+  async function opening(): Promise<ToolCall[]> {
+    const begun = steps.filter((step) => step.kind === "tool").map((step) => step.input as ToolCall);
+    if (begun.length) return begun;
+    const calls = await limited(() => deps.opening(run), { silence: ANSWER_MS }).catch(() => []);
+    writer.signal.throwIfAborted();
+    return calls;
+  }
 
   async function begin(step: Omit<StepRow, "output">, label: string) {
     await writer.write([mark(step, label, "started")], (at, events) => startStep(db, at, step, events));
@@ -104,11 +115,17 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
   async function runTool(call: ToolCall, index: number): Promise<void> {
     const tool = Object.hasOwn(deps.tools, call.name) ? deps.tools[call.name] : undefined;
     const step = { index, kind: "tool", name: call.name, input: call } as const;
-    const label = tool?.label(call.args) ?? "Using a tool";
+    const label = labelOf(tool, call);
     await begin(step, label);
     let output: ToolOutput;
     try {
-      output = tool ? await limited((signal) => tool.run(call.args, { run, signal })) : failure("There is no such tool.");
+      output = !tool
+        ? failure("There is no such tool.")
+        : await limited(async (signal) => {
+            const result = await tool.run(call.args, { run, signal });
+            signal.throwIfAborted(); // a tool can answer with what it has when it is told to stop
+            return result;
+          });
     } catch {
       writer.signal.throwIfAborted();
       output = failure("This tool failed. Answer without it and say what you could not check.");
@@ -183,32 +200,39 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
         signal.throwIfAborted();
         if (nothingNew && !toolCalls.length) throw new Error("The model answered with nothing");
         return { ...output, toolCalls };
-      }, restart.signal);
+      }, { until: restart.signal });
     } catch (error) {
       if (restart.signal.aborted && !writer.signal.aborted) return "restart";
       throw error;
     }
   }
 
-  /** Gives `job` a signal that is aborted when the work has to stop, or when `job` shows no sign of life for a minute. */
-  async function limited<T>(job: (signal: AbortSignal, alive: () => void) => Promise<T>, ...more: AbortSignal[]): Promise<T> {
+  /**
+   * Gives `job` a signal that is aborted when the work has to stop, when `until` is, or when `job` shows no sign of life
+   * for `silence`. If it has not settled a moment after that, it is left behind.
+   */
+  async function limited<T>(job: (signal: AbortSignal, alive: () => void) => Promise<T>, { silence = SILENCE_MS, until }: { silence?: number; until?: AbortSignal } = {}): Promise<T> {
     const { clock } = deps;
     const silent = new AbortController();
-    const over = new AbortController();
+    const settled = new AbortController();
+    const signal = AbortSignal.any([writer.signal, silent.signal, ...(until ? [until] : [])]);
+    signal.throwIfAborted();
     let last = clock.now();
     const watch = (async () => {
-      while (clock.now() - last < SILENCE_MS) {
-        await clock.sleep(last + SILENCE_MS - clock.now(), over.signal);
-        if (over.signal.aborted) return;
-      }
+      const wake = AbortSignal.any([signal, settled.signal]);
+      while (!wake.aborted && clock.now() - last < silence) await clock.sleep(last + silence - clock.now(), wake);
+      if (settled.signal.aborted) return;
       silent.abort();
+      await clock.sleep(GRACE_MS, settled.signal);
     })();
-    const signal = AbortSignal.any([writer.signal, silent.signal, ...more]);
+    const leave = async () => {
+      await watch;
+      throw new Error("No sign of life");
+    };
     try {
-      signal.throwIfAborted();
-      return await job(signal, () => (last = clock.now()));
+      return await Promise.race([job(signal, () => (last = clock.now())), leave()]);
     } finally {
-      over.abort();
+      settled.abort();
       await watch;
     }
   }
@@ -237,6 +261,14 @@ const mark = ({ index, kind, name }: Pick<StepRow, "index" | "kind" | "name">, l
   type: "step",
   data: { step: index, kind, name, label, state },
 });
+
+/** What the page shows. A label is made from what the model wrote, so it can fail; the tool then decides about that. */
+function labelOf(tool: Tool | undefined, { args }: ToolCall): string {
+  try {
+    if (tool) return tool.label(args);
+  } catch {}
+  return "Using a tool";
+}
 
 const failure = (error: string): ToolOutput => ({ result: { error }, failed: true });
 

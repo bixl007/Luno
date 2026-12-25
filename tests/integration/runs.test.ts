@@ -191,6 +191,29 @@ test("reading a run whose worker is gone continues it, also when that reader lea
   assert.match(JSON.stringify(api.chatCalls()[0].body.contents), /Tea is a drink that people make/);
 });
 
+test("a page whose database stops answering is told to connect again within seconds", async (t) => {
+  const { runId } = await send();
+  left.length = 0;
+  await claim(db, runId); // somebody works on it, so this page only reads
+  const { query } = db;
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  try {
+    const page = await follow(runId);
+    await page.until(() => true);
+    db.query = (() => new Promise(() => {})) as typeof query;
+    let closed = false;
+    void page.until().then(() => (closed = true));
+    let waited = 0;
+    for (; waited < 20_000 && !closed; waited += 50) {
+      t.mock.timers.tick(50);
+      for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    }
+    assert.ok(closed && waited < 6000, `closed after ${waited} ms`);
+  } finally {
+    db.query = query;
+  }
+});
+
 test("a private reply contacts only Groq, from the question to its end", async () => {
   process.env.GROQ_API_KEY = "made-up";
   const words = "What is the news today about zebras?"; // a normal chat would search first
