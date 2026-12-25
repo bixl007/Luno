@@ -5,7 +5,7 @@ description: Send a message and get a run back at once, read the run's events as
 resource: ../../src/app/api/runs/route.ts
 tags: [api, runs, sse, limits]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:14:13Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:46:42Z }
 ---
 
 A reply is a [run](/data/run.md) that the [engine](/engine/index.md) works on. The [chat interface](/ui/chat-ui.md) uses these routes.
@@ -21,7 +21,7 @@ All three routes need a Clerk session ([auth](/auth.md)), otherwise `401`, and s
 | `201` | `{ runId, chatId, questionId, title, remaining }` | The question and its run are saved; `remaining` is how many replies the person has left today |
 | `200` | the same | `clientKey` was already accepted: nothing new is saved or counted |
 | `400` | `{ error }` | The body is refused; nothing is saved |
-| `404` | `{ error }` | No such chat for this person |
+| `404` | `{ error }` | No such chat for this person, or a repeated `clientKey` whose private chat is past its time |
 | `409` | `{ error, runId }` | The chat has a reply in progress: `runId` |
 | `413` | `{ error }` | The person's file storage would be over its limit |
 | `429` | `{ error }` | A daily allowance is used up ([usage](/data/usage.md), UTC days) |

@@ -4,7 +4,7 @@ import type { Db, Model, ModelOutput, ModelRequest, RunRow, StepRow, ToolCall, T
 import { errorSummary } from "@/lib/errorSummary";
 import { readPreferences } from "@/lib/preferences";
 import { streamCompat, userContent, type CompatMessage, type CompatProvider, type CompatToolCall } from "./compat";
-import { FILE_PATIENCE, GEMINI_MODELS, streamWithFailover, textOf, type Content, type Part } from "./gemini";
+import { closeBody, FILE_PATIENCE, GEMINI_MODELS, streamWithFailover, textOf, type Content, type Part } from "./gemini";
 import { loadHistory, type Turn } from "./history";
 import { availableModels, fastFirstModel, pickModel, type ModelOption } from "./models";
 import { attachmentParts, buildSystemInstruction, withSearchNotes, type SearchNote } from "./prompt";
@@ -12,6 +12,13 @@ import { MAX_CALLS_PER_ROUND, TOOL_DECLARATIONS } from "./tools";
 
 /** Groq's limit for its image model; more make the whole request fail. */
 const MAX_IMAGES = 3;
+// Groq's free plan refuses any request over this many tokens, which is also all it allows in a minute (read on 2026-12-25).
+// shortcut: the same for every GROQ_MODELS entry and plan, change it when another one is used.
+const GROQ_MAX_TOKENS = 8000;
+const GROQ_IMAGE_TOKENS = 2048;
+// English takes about 4 bytes a token, code and most other scripts about 3.
+const LIKELY_BYTES = 4;
+const CAREFUL_BYTES = 3;
 // The fast providers' free tiers allow few input tokens a minute, and every round sends the whole conversation again.
 const GEMINI_TOOL_ROUNDS = 2;
 const COMPAT_TOOL_ROUNDS = 1;
@@ -28,11 +35,13 @@ class ReplyError extends Error {}
 const INTERRUPTED = "_The response was interrupted. Please try again._";
 const PRIVATE_NOT_SET_UP = "Private chat uses only Groq, and Groq is not set up here. Your message was sent to no other provider. You can start a normal chat instead.";
 const PRIVATE_DOWN = "Private chat uses only Groq, and Groq is not answering right now. Your message was sent to no other provider. Please try again in a few minutes.";
+const PRIVATE_TOO_LONG = "This is too long for a private chat, which uses only Groq's free plan. Your message was sent to no other provider. Please shorten it or attach a smaller file, or start a normal chat.";
 const PRIVATE_FILES = "Private chat can't read these files. It reads text files and up to 3 images (PNG, JPEG or WebP) at a time. For other files, start a normal chat.";
 
 export function failureText(status?: number, code?: string): string {
   if (status === 429) return "I'm getting a lot of requests right now and have hit my rate limit. Please try again in a minute.";
   if (status === 503) return "The AI models are temporarily overloaded. Please try again in a few moments.";
+  if (code === "ERR_BLOCKED") return "The AI provider declined to answer this. Try asking in a different way.";
   if (code === "ECONNABORTED" || code === "ETIMEDOUT") {
     return "The AI models took too long to start answering. Please try again, or pick a different model from the list.";
   }
@@ -91,7 +100,7 @@ function echo({ text, raw }: ModelOutput): Part[] {
 }
 
 const isImage = (file: Attachment) => kindOf(file.mimeType) === "image";
-const compatCanRead = ({ files }: Turn) => files.every(isVisionReadable) && files.filter(isImage).length <= MAX_IMAGES;
+const compatCanRead = (files: Attachment[]) => files.every(isVisionReadable) && files.filter(isImage).length <= MAX_IMAGES;
 
 function geminiContents(turns: Turn[], { rounds }: Gathered, soFar: string): Content[] {
   const contents: Content[] = turns.map(({ role, text, files }) => ({ role: role === "user" ? "user" : "model", parts: [...attachmentParts(files), { text }] }));
@@ -130,6 +139,25 @@ function compatMessages(turns: Turn[], { rounds }: Gathered, soFar: string, tool
   return messages;
 }
 
+/** About how many tokens a request takes on Groq. */
+function groqTokens(messages: CompatMessage[], bytesPerToken: number): number {
+  let images = 0;
+  const text = JSON.stringify(messages, (key, value) => {
+    if (key !== "image_url") return value;
+    images++;
+  });
+  return images * GROQ_IMAGE_TOKENS + Buffer.byteLength(text) / bytesPerToken;
+}
+
+/** The same conversation, smaller each time: without its older files, oldest first, and then without its older turns. */
+function* smaller(turns: Turn[], questionFiles: number): Generator<Turn[]> {
+  yield turns;
+  for (let i = 0; i < turns.length - 1; i++) if (turns[i].files.length) yield (turns = turns.with(i, { ...turns[i], files: [] }));
+  const question = turns.at(-1)!;
+  if (question.files.length > questionFiles) yield (turns = turns.with(-1, { ...question, files: question.files.slice(0, questionFiles) }));
+  while (turns.length > 1) yield (turns = turns.slice(2)); // a question and its answer
+}
+
 function argumentsOf(json: string): Record<string, unknown> {
   try {
     const args = JSON.parse(json || "{}");
@@ -150,7 +178,7 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
     onText(text);
   };
 
-  const withNotes = ({ notes }: Gathered): Turn[] => [...turns.slice(0, -1), { ...turns.at(-1)!, text: withSearchNotes(turns.at(-1)!.text, notes) }];
+  const withNotes = ({ notes }: Gathered): Turn[] => turns.with(-1, { ...turns.at(-1)!, text: withSearchNotes(turns.at(-1)!.text, notes) });
 
   const finish = (model: string, calls: ToolCall[], raw: unknown): ModelOutput => {
     signal.throwIfAborted();
@@ -176,8 +204,15 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
     return finish(model, calls.map(({ id, name, args }, i) => ({ id: id ?? `call_${i}`, name, args: args ?? {} })), parts);
   };
 
-  const askCompat = async ({ provider, id }: ModelOption, gathered: Gathered, tools: boolean) => {
-    const messages: CompatMessage[] = [{ role: "system", content: system }, ...compatMessages(withNotes(gathered), gathered, soFar, tools)];
+  const messagesOf = (conversation: Turn[], gathered: Gathered, tools: boolean): CompatMessage[] => [
+    { role: "system", content: system },
+    ...compatMessages(conversation, gathered, soFar, tools),
+  ];
+
+  const askCompat = async ({ provider, id }: ModelOption, gathered: Gathered, tools: boolean, messages = messagesOf(withNotes(gathered), gathered, tools)) => {
+    if (provider === "groq" && groqTokens(messages, LIKELY_BYTES) > GROQ_MAX_TOKENS) {
+      throw Object.assign(new Error("Too large for Groq"), { code: "ERR_TOO_LARGE" });
+    }
     const declared = tools ? TOOL_DECLARATIONS.map((declaration) => ({ type: "function", function: declaration })) : undefined;
     const { toolCalls } = await streamCompat(provider as CompatProvider, id, messages, declared, say, signal);
     const calls = tools ? toolCalls : [];
@@ -191,13 +226,23 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
     // Nothing below this block runs for a private chat: Groq is the only provider it may reach.
     const groq = picked?.provider === "groq" ? picked : availableModels().find((option) => option.provider === "groq");
     if (!groq) throw new ReplyError(PRIVATE_NOT_SET_UP);
-    if (!compatCanRead(turns.at(-1)!)) throw new ReplyError(PRIVATE_FILES);
+    // An earlier question that got no answer is part of the last turn. Its files come after the question's own.
+    const questionFiles = run.input.fileIds.length;
+    if (!compatCanRead(turns.at(-1)!.files.slice(0, questionFiles))) throw new ReplyError(PRIVATE_FILES);
+    const gathered = gather(steps);
+    const messages = smaller(withNotes(gathered), questionFiles)
+      .map((conversation) => messagesOf(conversation, gathered, false))
+      .find((candidate) => groqTokens(candidate, CAREFUL_BYTES) <= GROQ_MAX_TOKENS);
+    if (!messages) throw new ReplyError(soFar ? INTERRUPTED : PRIVATE_TOO_LONG);
     try {
-      return await askCompat(groq, gather(steps), false);
-    } catch (error) {
-      if (signal.aborted) throw error;
+      return await askCompat(groq, gathered, false, messages);
+    } catch (error: any) {
+      closeBody(error);
+      signal.throwIfAborted();
       console.error("Groq error in a private chat:", errorSummary(error));
-      throw new ReplyError(said.trim() || soFar ? INTERRUPTED : PRIVATE_DOWN);
+      if (error.code === "ERR_BLOCKED") throw error;
+      if (said.trim() || soFar) throw new ReplyError(INTERRUPTED);
+      throw new ReplyError(error.response?.status === 413 ? PRIVATE_TOO_LONG : PRIVATE_DOWN);
     }
   }
 
@@ -211,7 +256,7 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
   }
   const notes = gather(steps);
   const first = picked ?? fastFirstModel();
-  if (first && first.provider !== "gemini" && first.id !== pinned?.id && turns.every(compatCanRead)) {
+  if (first && first.provider !== "gemini" && first.id !== pinned?.id && turns.every((turn) => compatCanRead(turn.files))) {
     attempts.push(() => askCompat(first, notes, toolsAllowed && !pinned));
   }
   const chain = picked?.provider === "gemini" ? [picked.id] : GEMINI_MODELS;
@@ -221,16 +266,20 @@ async function answer(turns: Turn[], { run, steps, toolsAllowed, signal, ...requ
   for (const attempt of attempts) {
     try {
       return await attempt();
-    } catch (error) {
+    } catch (error: any) {
+      closeBody(error);
       signal.throwIfAborted();
       console.error("Model call failed:", errorSummary(error));
+      if (error.code === "ERR_BLOCKED") throw error;
       // Text is on screen already, so no other model may start over.
       if (said.trim()) throw new ReplyError(INTERRUPTED);
       failure = error;
+      // A picked model that just ran out of requests would only refuse again.
+      if (chain.length === 1 && chain[0] === pinned?.id && error.response?.status === 429) break;
     }
   }
-  // Something in the request was refused, so ask with nothing but the question.
-  if (failure.response?.status === 400 && !soFar) return askGemini(chain, { notes: [], rounds: [] }, false, true);
+  // Something in the request was refused, so ask with nothing but the question. After a tool turn, asking with notes was that second try.
+  if (failure.response?.status === 400 && !soFar && !pinned) return askGemini(chain, { notes: [], rounds: [] }, false, true);
   throw soFar ? new ReplyError(INTERRUPTED) : failure;
 }
 

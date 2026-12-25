@@ -97,7 +97,7 @@ async function check({ id }: RunRow, seen: RunEvent[]) {
   return { run, content: messages[0].content as string, sources: messages[0].sources };
 }
 
-for (const fault of ["refused", "answer lost", "dies before", "dies after", "freezes", 100, 400, 20_000] as const) {
+for (const fault of ["refused", "answer lost", "dies before", "dies after", "is slow", "freezes", 100, 400, 20_000] as const) {
   test(`a worker whose database call is broken (${typeof fault === "number" ? `lands ${fault} ms late` : fault}), at any call, leaves a complete answer`, async () => {
     let at = 1;
     for (; ; at++) {
@@ -110,7 +110,7 @@ for (const fault of ["refused", "answer lost", "dies before", "dies after", "fre
       assert.equal(content, `${INTRO}\n\n${ANSWER}`, where);
       assert.deepEqual([run.status, sources], ["done", [SOURCE]], where);
       // A worker that lives goes on by itself, unless it never learned that it had the run.
-      if (at > 1 && (typeof fault === "number" || fault === "refused" || fault === "answer lost")) assert.equal(run.epoch, 1, where);
+      if (at > 1 && (typeof fault === "number" || fault === "is slow" || fault === "refused" || fault === "answer lost")) assert.equal(run.epoch, 1, where);
       else assert.ok(run.epoch <= 2 && run.takeovers <= 1, where);
     }
     assert.ok(at > 20, `only ${at - 1} calls were tried`);

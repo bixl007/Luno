@@ -82,6 +82,23 @@ test("messages from before branches are shown, also when a run follows them", as
   assert.deepEqual(await contents(chatId), ["a", "b", "c", "d", "Re: d"]);
 });
 
+test("old-style messages saved after a chat was given branches are shown in their place", async () => {
+  const chatId = await oldChat();
+  await oldMessages(chatId, ["a", "b", "c"]);
+  await db.query(`UPDATE "Message" SET "parentId" = id - 1 WHERE id > 1`);
+  await db.query(`UPDATE "Chat" SET "leafId" = 3`);
+  await oldMessages(chatId, ["d", "e"]);
+  assert.deepEqual(await contents(chatId), ["a", "b", "c", "d", "e"]);
+
+  await reply("f", chatId);
+  assert.deepEqual(await contents(chatId), ["a", "b", "c", "d", "e", "f", "Re: f"]);
+  await oldMessages(chatId, ["g"]);
+  assert.deepEqual(await contents(chatId), ["a", "b", "c", "d", "e", "f", "Re: f", "g"]);
+
+  await db.query(`UPDATE "Chat" SET "leafId" = NULL`); // read from "g", which leads back to nothing
+  assert.deepEqual(await contents(chatId), ["a", "b", "c", "d", "e", "g"]);
+});
+
 test("another first question of a chat is a branch, not an older message", async () => {
   const { run } = await reply("One");
   const [second] = await db.query<{ id: number }>(`INSERT INTO "Message" (content, "chatId", "userId", role) VALUES ('Edited', $1, 'ann', 'user') RETURNING id`, [run.chatId]);
