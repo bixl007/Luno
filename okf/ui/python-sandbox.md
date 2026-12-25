@@ -5,7 +5,7 @@ description: Runs Python written by the model in the reader's browser, in a fram
 resource: ../../src/lib/python/runPython.ts
 tags: [ui, python, security, sandbox]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:31:11Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T15:39:40Z }
 ---
 
 `runPython(code, { signal, onProgress })` gives `{ ok, stdout, stderr, images, error?, seconds }`. It needs no component: it adds a hidden frame to the page and removes it at the end. It only rejects when cancelled, with the signal's reason; every other failure is `ok: false` with an `error`. The chat does not use it yet.
@@ -17,7 +17,7 @@ The code may come from a model that read a hostile page, so it is treated as hos
 1. The page opens `public/python-sandbox.html` in `<iframe sandbox="allow-scripts">` and sends it the code and a random token.
 2. The frame starts a worker, which loads Pyodide 314.0.8 and the packages the code imports from jsDelivr (90 seconds at most, reported through `onProgress`).
 3. The frame tells the page that the code starts. The page's 20 second limit begins there, and removing the frame ends even an endless loop (Chrome may take a few seconds to end a busy worker).
-4. The worker sends one message: the output, the open matplotlib figures as PNG, and the error. The frame ends the worker, cuts the message to size and passes it on with the token. The page checks the window it came from, the token and the shape, and cuts again.
+4. The worker sends one message: the output, the open matplotlib figures as PNG, and the error. The frame ends the worker, cuts the message to size and passes it on with the token. The page checks the window it came from, the token and the shape, takes out characters the database cannot store, and cuts again.
 
 Limits (`PYTHON_LIMITS`): 20,000 characters each of output and error output, 4,000 of the error, 4 pictures, 500,000 bytes of pictures together, 16 million pixels a picture.
 

@@ -1,6 +1,7 @@
 # Luno Update Log
 
 ## 2026-12-25
+* **Update**: In the [chat interface](/ui/chat-ui.md) settings are loaded when their dialog opens, every finished answer can be answered again, a message names the one it follows (`parentId` in [`POST /api/runs`](/api/runs.md)), an edited question is kept when the chat is busy, code blocks without a language are blocks, and [Python](/ui/python-sandbox.md) output is cleaned before it is sent.
 * **Update**: Python output and charts are shown in their answer after a refresh too, and once when the steps are open. [`GET /api/message`](/api/message.md) says with `ranPython` which answers have any. See the [chat interface](/ui/chat-ui.md).
 * **Update**: Rewrote the readme around surviving a crash, added a [video script](/video-script.md), and extended the [go-live steps](/operations/go-live.md) to every migration of this version.
 * **Creation**: Added the challenge's rival (`challenge/rival/`), the first measured result and its explanation (`challenge/README.md`): under six failures the rival did as well as Luno. See [repository structure](/operations/repository-structure.md).

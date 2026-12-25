@@ -60,3 +60,11 @@ test("a rendered message holds text and links only", () => {
   assert.equal($("img, iframe, style, link, script, video, audio, object, embed, source").length, 0);
   assert.equal($("[src], [srcset], [style*='url(']").length, 0);
 });
+
+test("a code block without a language is a block of its own, and inline code stays inline", () => {
+  const $ = render("Use `npm test`:\n\n```\n$ npm test\nok\n```");
+
+  assert.equal($("pre code.rounded-md").length, 0);
+  assert.match($("pre > div").text(), /^text\$ npm test\nok$/);
+  assert.equal($("p code").text(), "npm test");
+});

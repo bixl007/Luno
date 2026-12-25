@@ -86,6 +86,29 @@ test("a send to a chat adds the question to its end", async () => {
   assert.equal((await one(`SELECT "runId" FROM "Message" WHERE id = $1`, [parentId])).runId, first.runId);
 });
 
+test("a send goes after the message it names, also when another version was opened since, and only in its own chat", async () => {
+  const first = await sent();
+  await end(first.runId);
+  const shown = (await one(`SELECT id FROM "Message" WHERE "runId" = $1`, [first.runId])).id;
+  const again = await sent({ retryOf: shown });
+  await end(again.runId);
+
+  const next = await sent({ chatId: first.chatId, content: "Shorter", parentId: shown });
+  assert.equal((await one(`SELECT "parentId" FROM "Message" WHERE id = $1`, [next.questionId])).parentId, shown);
+
+  const other = await sent();
+  assert.equal((await post({ chatId: other.chatId, parentId: shown })).status, 404);
+  assert.equal((await post({ parentId: shown })).status, 404, "a new chat has no message to come after");
+});
+
+test("a named message from before branches is followed like the last one", async () => {
+  const [{ id: chatId }] = await db.query<{ id: number }>(`INSERT INTO "Chat" ("userId", "updatedAt") VALUES ('ann', engine_now() AT TIME ZONE 'UTC') RETURNING id`);
+  const old = await db.query<{ id: number }>(`INSERT INTO "Message" (content, "chatId", "userId", role) VALUES ('One', $1, 'ann', 'user'), ('Two', $1, 'ann', 'user') RETURNING id`, [chatId]);
+
+  const next = await sent({ chatId, content: "Three", parentId: old[1].id });
+  assert.equal((await one(`SELECT "parentId" FROM "Message" WHERE id = $1`, [next.questionId])).parentId, old[1].id);
+});
+
 test("without a session nothing is saved", async () => {
   signInAs(null);
   assert.equal((await post({})).status, 401);
@@ -99,6 +122,7 @@ test("bad input is answered 400 and nothing is saved", async () => {
     { clientKey: undefined }, { clientKey: "1" }, { clientKey: 7 },
     { content: undefined }, { content: "  \n" }, { content: 5 }, { content: ["Hi"] }, { content: "a\u0000b" },
     { chatId: "abc" }, { chatId: 0 }, { chatId: 1.5 }, { chatId: 2 ** 31 }, { chatId: "" },
+    { parentId: "abc" }, { parentId: 0 }, { parentId: "" },
     { mode: "fast" }, { isPrivate: "yes" }, { isPrivate: 0 },
     { attachments: "x" }, { attachments: [{ name: "a.zip", mimeType: "application/zip", data: "AAAA" }] },
     ...["YQ", "SGVsbG8", "YQ=", "=", "Y Q="].map((data) => ({ attachments: [{ name: "a.txt", mimeType: "text/plain", data }] })),

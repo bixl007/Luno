@@ -5,6 +5,7 @@ import React, { act, createElement } from "react";
 import type { Root } from "react-dom/client";
 import type { ModelOption } from "@/lib/ai/models";
 import type { RunEventBody } from "@/lib/engine/types";
+import { DEFAULT_PREFERENCES } from "@/lib/preferences";
 
 const { window } = new JSDOM("<!doctype html><body></body>", { url: "http://localhost/dashboard", pretendToBeVisual: true });
 const { document } = window;
@@ -460,6 +461,8 @@ test("a reply stopped before its first word says so", async () => {
   await click("Send message");
   await emit(end(""));
   assert.match(talk(), /Stopped before an answer was written/);
+  assert.ok(button("Answer again"));
+  assert.equal(button("Copy message"), undefined, "there is nothing to copy");
 });
 
 // What is written in private stays in private.
@@ -690,6 +693,13 @@ const conversation = (over: object = {}) => ({ isPrivate: false, activeRun: null
     { n: 2, title: "Everest page", url: "https://everest.example/", site: "everest.example", excerpt: "8,849 m", claims: [{ quote: "Everest is 8,000 m high [2].", status: "notFound" }] },
   ] },
 ], ...over });
+const editQuestion = async (text: string) => {
+  const field = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Edit your question']")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
+    field.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+};
 const openFirst = async () => {
   server["GET /api/message"] = () => ({ status: 200, body: conversation() });
   await open();
@@ -723,11 +733,7 @@ test("an edited question replaces what came after it, and a refused one brings e
   await openFirst();
   const edit = async (text: string) => {
     await click("Edit question");
-    const field = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Edit your question']")!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
-      field.dispatchEvent(new window.Event("input", { bubbles: true }));
-    });
+    await editQuestion(text);
     await click("Ask again");
   };
   const accept = server["POST /api/runs"];
@@ -856,4 +862,59 @@ test("output made in this visit is shown once when the steps are opened", async 
   await click("How Luno answered");
   assert.match(talk(), /Ran Python once/);
   assert.equal(count("ran 3+3"), 1);
+});
+
+test("a retry stopped before its first word still leads back to the earlier answer", async () => {
+  await openFirst();
+  await click("Answer again");
+  server["GET /api/message"] = () => ({ status: 200, body: conversation({ messages: [{ id: 1, role: "user", content: "Which is taller?", siblings: [1] }, { id: 71, role: "assistant", content: "", runId: "run-1", siblings: [2, 71] }] }) });
+  await emit(end(""));
+  assert.match(talk(), /Stopped before an answer was written.*2 of 2/);
+  assert.equal(button("Previous version").disabled, false);
+});
+
+test("a follow-up names the message it follows on screen", async () => {
+  await openFirst();
+  await type("Make it shorter");
+  await click("Send message");
+  assert.equal(sends()[0].body.parentId, 2);
+});
+
+test("an edited question that meets a busy chat is given back in the message box", async () => {
+  await openFirst();
+  server["POST /api/runs"] = () => ({ status: 409, body: { error: "Luno is still answering in this chat.", runId: "run-9" } });
+  await click("Edit question");
+  await editQuestion("A long question, rewritten");
+  await click("Ask again");
+  assert.equal(document.querySelectorAll("textarea[aria-label='Edit your question']").length, 0);
+  assert.equal(box().value, "A long question, rewritten");
+});
+
+test("an open editor does not move to the question of another version", async () => {
+  const both = (second: object) => ({ status: 200, body: conversation({ messages: [{ id: 1, role: "user", content: "First", siblings: [1, 5] }, { id: 2, role: "assistant", content: "One" }, second] }) });
+  server["GET /api/message"] = () => both({ id: 3, role: "user", content: "Second", siblings: [3] });
+  server["PATCH /api/chat/1"] = () => ({ status: 200, body: {} });
+  await open();
+  await click("First");
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>("button[aria-label='Edit question']")].at(-1)!.click());
+  await editQuestion("Second, changed");
+  server["GET /api/message"] = () => both({ id: 7, role: "user", content: "Another second", siblings: [7] });
+  await click("Next version");
+  assert.match(talk(), /Another second/);
+  assert.equal(document.querySelectorAll("textarea[aria-label='Edit your question']").length, 0);
+});
+
+test("the settings open with what is saved now, and not at all when that cannot be loaded", async () => {
+  const personalise = () => act(async () => [...document.querySelectorAll("button")].find((b) => /^Personalise/.test(b.textContent!))!.click());
+  const dialog = () => document.querySelector<HTMLInputElement>("dialog input[placeholder=Nickname]")!;
+  server["GET /api/preferences"] = () => ({ status: 503 });
+  await open();
+  await personalise();
+  assert.equal(dialog().closest("dialog")!.open, false);
+  assert.match(document.body.textContent!, /Couldn't load your settings/);
+
+  server["GET /api/preferences"] = () => ({ status: 200, body: { ...DEFAULT_PREFERENCES, nickname: "Ash", memory: false } });
+  await personalise();
+  assert.equal(dialog().closest("dialog")!.open, true);
+  assert.equal(dialog().value, "Ash");
 });

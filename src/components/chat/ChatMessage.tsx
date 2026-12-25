@@ -19,11 +19,7 @@ interface ChatMessageProps {
   onCopyCode?: (code: string, language?: string) => Promise<void>;
 }
 
-interface CodeComponentProps extends HTMLAttributes<HTMLElement> {
-  inline?: boolean;
-}
-
-function CopyCodeButton({ code, language, onCopy }: { code: string; language: string; onCopy: NonNullable<ChatMessageProps["onCopyCode"]> }) {
+function CopyCodeButton({ code, language, onCopy }: { code: string; language?: string; onCopy: NonNullable<ChatMessageProps["onCopyCode"]> }) {
   const [copied, setCopied] = React.useState(false);
   return (
     <button
@@ -80,19 +76,22 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, sources = NO_SOURCES
             const { "data-n": n, "data-at": at } = props as { "data-n"?: string; "data-at"?: string };
             return n === undefined ? <cite>{children}</cite> : <Citation n={Number(n)} at={Number(at)} />;
           },
-          code({ className, children, inline, ...props }: CodeComponentProps) {
-            const match = /language-(\w+)/.exec(className || "");
-            const codeContent = String(children).replace(/\n$/, "");
+          code({ className, children, ...props }: HTMLAttributes<HTMLElement>) {
+            const text = String(children ?? "");
+            const language = /language-(\w+)/.exec(className || "")?.[1];
+            // Only a block ends with a line break, whether it names its language or not.
+            const isBlock = language !== undefined || text.endsWith("\n");
+            const codeContent = text.replace(/\n$/, "");
 
-            return !inline && match ? (
+            return isBlock ? (
               <div className="my-4 overflow-hidden rounded-xl border border-border bg-code">
                 <div className="flex items-center justify-between border-b border-border px-3.5 py-1.5">
-                  <span className="font-mono text-xs text-muted-foreground">{match[1]}</span>
-                  {onCopyCode && <CopyCodeButton code={codeContent} language={match[1]} onCopy={onCopyCode} />}
+                  <span className="font-mono text-xs text-muted-foreground">{language ?? "text"}</span>
+                  {onCopyCode && <CopyCodeButton code={codeContent} language={language} onCopy={onCopyCode} />}
                 </div>
                 <SyntaxHighlighter
                   style={(resolvedTheme === "dark" ? oneDark : oneLight) as any}
-                  language={match[1]}
+                  language={language ?? "text"}
                   PreTag="div"
                   customStyle={{
                     margin: 0,
