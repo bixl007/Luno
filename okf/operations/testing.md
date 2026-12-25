@@ -5,7 +5,7 @@ description: The test layers, what each one proves, how to run them, the shared 
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:20:48Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -20,8 +20,8 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
-| `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
-| `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, saving during a deletion, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, an upgrade of a database that has rows, and run store statements that wait for each other | a real Postgres on this machine |
+| `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery. `runs.test.ts` does it for [runs](/api/runs.md) with the real engine: leaving and resuming, Stop, takeover, private replies | the same fakes, state carried between steps |
+| `tests/db/` | The migrations apply to an empty database and `prisma migrate diff` finds no difference from `prisma/schema.prisma`. It does not see partial indexes, functions or CHECK constraints, so those are tested in `tests/unit/db/`. Also what needs several connections or the real Prisma client: simultaneous sends, a process killed with `SIGKILL` in the middle of an answer that another process finishes, saving during a deletion, run store statements that wait for each other, dates, file bytes, account deletion, the `db` adapter compared with PGlite, what the `luno_app` role may do, and an upgrade of a database that has rows | a real Postgres on this machine |
 | `tests/live/` | The real Gemini API: chat streaming, title generation, grounded search | your `BOT_API` key and free-tier quota |
 
 # Running
@@ -42,12 +42,14 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 # Helpers (`tests/helpers/`)
 
 * `gemini.ts`: `stubGemini({ replies, title })` replaces `axios.post`, tells chat, search and title calls apart by URL, and records them. Also `stream(...)`, `failure(status)` and `searchCall(query)` for building replies, and `openEndedServer(...)`, a real local server for showing that cancelling closes a connection.
-* `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable.
+* `db.ts`: `createFakeDb()`, an in-memory Prisma stand-in covering only the calls the routes make (deletes cascade as in the database), with a clock that always moves forward so ordering is testable. SQL that only reads runs on PGlite, on a copy of its rows.
 * `pglite.ts`: `createTestDb()`, PGlite with every migration applied, giving `query()`, `exec()`, `reset()` and `close()`. It has a single connection, so it cannot show two connections waiting for each other.
 * `world.ts`: `createWorld()` gives the engine and PGlite one clock that jumps to the next sleeper when nothing else goes on; `faulty()` breaks one worker's database at a chosen call; `scripted()` and `slowTool()` are a model and a tool.
-* `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
 * `engine.ts`: `send()` and `accepted()` make sends and runs, `everything()` reads all rows, to show that a refused write changed nothing.
 * `testDatabase.ts`: `localDatabaseUrl()` refuses any `TEST_DATABASE_URL` that is not on this machine; `withMigratedDatabase(run)` creates a uniquely named database, applies the migrations, passes its URL to `run` and drops it.
+* `runs.ts`: adds chats, messages and files to a `createTestDb()` database, and builds a run to ask a model with.
+* `runWorker.ts`: a server process of its own for the test that kills one; its model is a server of the test.
+* `runsApi.ts`: `mockRunServer()` puts a PGlite database behind the routes, holds back what they leave for `after()` until `background()` runs it, and `parseSse()` reads an event stream.
 * `routes.ts`: `mockServerDeps()` fakes Clerk and Prisma (call it before importing a route) and sets the webhook secret, plus `request()`, `signedWebhook()`, `readEvents()` and `deltasOf()`.
 
 # Writing tests here

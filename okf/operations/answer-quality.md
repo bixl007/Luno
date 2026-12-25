@@ -22,7 +22,7 @@ Options: `--model <id>` (default Auto) and `--pause <seconds>` (default 30).
 
 # How it works
 
-`quality/runner.ts` asks each question as a normal, non-private chat through [the engine](/engine/index.md), [the models in a run](/ai/run-model.md), the tools and the prompt, on a database in memory (PGlite, the same helper the tests use). No Luno database, Clerk or server is needed. No route uses the engine yet, so until one does the deployed site answers through the older [reply loop](/ai/reply-loop.md), and results here are not a measure of it.
+`quality/runner.ts` asks each question as a normal, non-private chat through [the engine](/engine/index.md), [the models in a run](/ai/run-model.md), the tools and the prompt, on a database in memory (PGlite, the same helper the tests use). No Luno database, Clerk or server is needed. [/api/runs](/api/runs.md) uses the same parts, but the page still sends through the older [reply loop](/ai/reply-loop.md), so results here are not yet a measure of what the page shows.
 
 * `--limit` is the most requests a day to each AI provider (days are UTC). Every one is counted before it is sent, including retries, hedges and the Gemini search fallback. When one would pass the limit it is not sent, the answer being made is thrown away and the pass stops. Free web searches and weather lookups are not counted.
 * Each answer is saved at once to `quality/results/results.json` (git-ignored) with its model, sources, tools that failed, time and commit. A later start asks only what has no answer, or whose question changed.
