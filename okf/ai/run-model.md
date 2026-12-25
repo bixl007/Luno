@@ -5,7 +5,7 @@ description: How one step of a run is written, what history, files and tool resu
 resource: ../../src/lib/ai/model.ts
 tags: [models, runs, history, tools, private]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:32:56Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T16:10:56Z }
 ---
 
 `src/lib/ai/model.ts`, `history.ts` and `tools.ts` give Luno's models and tools the shape of `src/lib/engine/types.ts`. `src/lib/runs/deps.ts` hands them to the [engine](/engine/index.md).
@@ -15,7 +15,7 @@ generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:32:56Z }
 | `createModel({ db })` | `Model`: writes one step, or rejects |
 | `createTools({ db })` | The tools below |
 | `createOpening({ db })` | No calls: nothing is looked up before the model's first turn |
-| `maxToolRounds(run, steps)` | Model turns that may ask for tools, counting those that did: 2 on Gemini, 1 on the other providers, 4 in research mode, 0 in a private chat |
+| `maxToolRounds(run, steps)` | Model turns that may ask for tools, counting those that did: 2, 4 in research mode, 0 in a private chat |
 | `finish(run, steps, text)` | The sources to save with the answer, [checked](/ai/citations.md) |
 | `removeSource(steps, n)` | The steps as if source `n` had never been found, or `null` |
 | `describeFailure(error)` | The friendly text for a failed reply |

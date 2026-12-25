@@ -45,11 +45,13 @@ type ComposerProps = {
   placeholder: string;
   extras: ComposerExtras;
   autoFocus?: boolean;
+  /** A conversation scrolls above the box: Chopper floats over it and is quiet. */
+  overConversation?: boolean;
   className?: string;
 };
 
 /** Auto-growing message box with file attachments and a model picker. Enter sends, Shift+Enter adds a line. */
-export function Composer({ value, onChange, onSubmit, disabled, placeholder, extras, autoFocus, className }: ComposerProps) {
+export function Composer({ value, onChange, onSubmit, disabled, placeholder, extras, autoFocus, overConversation = false, className }: ComposerProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy, onStop, stopping, justEnded, privacy, research } = extras;
@@ -77,7 +79,7 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
       }}
       className={cn("relative w-full", className)}
     >
-      {companion && <Companion busy={busy} />}
+      {companion && <Companion busy={busy} isOverText={overConversation} />}
       <div className={cn("rounded-2xl border border-border-strong bg-card shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:shadow-md", companion && "pt-6")}>
         {attachments.length > 0 && (
           <ul className="flex flex-wrap gap-1.5 px-3 pt-3" aria-label="Attached files">

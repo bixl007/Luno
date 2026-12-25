@@ -594,7 +594,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
                 }}
                 className="scrollbar-quiet flex-1 overflow-y-auto"
               >
-                <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pt-6 pb-8">
+                <div className="mx-auto w-full max-w-3xl space-y-8 px-4 pt-6 pb-4">
                   {loading === "loading" ? (
                     <div className="space-y-8" aria-label="Loading conversation" role="status">
                       <div className="flex justify-end"><div className="h-10 w-2/5 animate-pulse rounded-2xl bg-muted" /></div>
@@ -636,7 +636,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
               <div className="shrink-0 bg-gradient-to-t from-background from-70% to-transparent px-4 pt-2 pb-4">
                 <div className="mx-auto w-full max-w-3xl">
                   {/* The first message of a chat is typed in another box, so the focus is carried over to this one. */}
-                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null || privacy === undefined} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} />
+                  <Composer value={draft.text} onChange={setInput} onSubmit={handleSend} disabled={isReplying || loading !== null || privacy === undefined} placeholder="Ask a follow-up…" extras={composerExtras} autoFocus={sending !== null} overConversation />
                   <p className="mt-2 text-center text-xs text-subtle-foreground">
                     {isPrivate ? "Deleted 24 hours after its last message. " : ""}
                     {remaining !== null && remaining <= FEW_REPLIES ? `${remaining} ${remaining === 1 ? "reply" : "replies"} left today. ` : ""}

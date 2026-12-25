@@ -46,6 +46,13 @@ export function matchesQuery(query: string, hit: RawHit): boolean {
   return words.some((w) => text.includes(w));
 }
 
+/** The hits that share more words with the query first, so that those pages are opened: not one about India for a question about a cricket match there. A year alone says nothing. */
+export function mostRelevantFirst<T extends RawHit>(query: string, hits: T[]): T[] {
+  const words = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu))].filter((w) => !FILLER.has(w) && !/^\d+$/.test(w));
+  const shared = new Map(hits.map((hit) => [hit, words.filter((w) => `${hit.title} ${hit.excerpt}`.toLowerCase().includes(w)).length]));
+  return hits.toSorted((a, b) => shared.get(b)! - shared.get(a)!);
+}
+
 const snippet = (text: string) => cutText(clean(text), MAX_SNIPPET_CHARS);
 
 /** Bing's RSS feed: title, link, snippet and publish date per item. */
@@ -278,7 +285,7 @@ export async function searchKeyless(query: string, signal?: AbortSignal): Promis
   const kept = lists.map((hits) => hits.filter((hit) => matchesQuery(query, hit)).slice(0, PER_SOURCE));
   const merged: RawHit[] = [];
   for (let i = 0; i < PER_SOURCE; i++) for (const hits of kept) if (hits[i]) merged.push(hits[i]);
-  const hits = toHits(merged);
+  const hits = toHits(mostRelevantFirst(query, merged));
 
   const sites = new Set<string>();
   const pages = hits.filter((hit) => hit.kind === "web" && canRead(new URL(hit.url)) && !sites.has(hit.site) && sites.add(hit.site)).slice(0, MAX_PAGES);

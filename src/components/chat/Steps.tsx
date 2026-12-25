@@ -114,7 +114,7 @@ type StepListProps = {
   run: RunSteps;
   /** Given where an answer can be started again from one of its steps. */
   onRestart?: (step: number, change?: StepChange) => void;
-  /** The Python output is shown elsewhere beside this list. */
+  /** What Python printed and drew is shown in the answer beside this list, which then has only its errors. */
   withoutOutput?: boolean;
 };
 
@@ -148,7 +148,7 @@ function StepItem({ step, next, onRestart, withoutOutput }: { step: Step; next?:
             ))}
           </ul>
         )}
-        {(step.code || step.output) && <PythonResult code={step.code} output={withoutOutput ? undefined : step.output} />}
+        {(step.code || step.output) && <PythonResult code={step.code} output={withoutOutput && step.output ? { ...step.output, stdout: "", images: [] } : step.output} />}
         {onRestart && query === null && (
           <div className="mt-0.5 -ml-1.5 flex flex-wrap">
             <button type="button" className={cn(small, "flex items-center gap-1")} onClick={() => onRestart(step.index)}>
@@ -211,13 +211,16 @@ type PythonResultsProps = {
   run?: RunSteps | null;
 };
 
-/** What the Python of an answer printed and drew, each step once, whether it ran in this visit or is saved. */
+/** What the Python of an answer printed and drew, each step once, whether it ran in this visit or is saved. Its errors are for the model, and are with the steps. */
 export function PythonResults({ runId, results, run }: PythonResultsProps) {
   const outputs = new Map(run?.steps.flatMap((step) => (step.output ? [[step.index, step.output] as const] : [])));
   for (const [key, output] of Object.entries(results)) {
     if (runId && key.startsWith(resultKey(runId, ""))) outputs.set(Number(key.slice(resultKey(runId, "").length)), output);
   }
-  return [...outputs].sort(([a], [b]) => a - b).map(([step, output]) => <PythonResult key={step} output={output} />);
+  return [...outputs]
+    .filter(([, { stdout, images }]) => stdout || images.length)
+    .sort(([a], [b]) => a - b)
+    .map(([step, { stdout, images }]) => <PythonResult key={step} output={{ stdout, stderr: "", images }} />);
 }
 
 type SavedActivityProps = Pick<PythonResultsProps, "results"> & { runId: string; ranPython?: boolean; load: Load };

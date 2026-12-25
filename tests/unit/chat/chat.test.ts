@@ -918,3 +918,25 @@ test("the settings open with what is saved now, and not at all when that cannot 
   assert.equal(dialog().closest("dialog")!.open, true);
   assert.equal(dialog().value, "Ash");
 });
+
+test("over a conversation Chopper floats and is quiet, and on the first screen he has his place and his bubble", async () => {
+  await open();
+  const chopper = () => document.querySelector("[aria-label^=Chopper]")!.parentElement!;
+  assert.ok(!chopper().classList.contains("absolute") && !chopper().querySelector("p")!.classList.contains("invisible"));
+  await click("First");
+  assert.ok(chopper().classList.contains("absolute") && chopper().querySelector("p")!.classList.contains("invisible"));
+});
+
+test("an error of Python that Luno got over is with the steps, not in the answer", async () => {
+  server["GET /api/message"] = () => ({ status: 200, body: { isPrivate: false, activeRun: null, messages: [
+    { id: 1, role: "user", content: "Read it" }, { id: 2, role: "assistant", content: "It says 5.", runId: "run-9", ranPython: true },
+  ] } });
+  server["GET /api/runs/run-9/steps"] = () => ({ status: 200, body: { status: "done", seconds: 3, takeovers: 0, forkOf: null, steps: [
+    { index: 1, kind: "tool", name: "run_python", label: "Running Python", state: "finished", seconds: 1, code: "print(4); open('a')", output: { stdout: "printed first", stderr: "", images: [], error: "FileNotFoundError" } },
+  ] } });
+  await open();
+  await click("First");
+  assert.deepEqual([count("printed first"), count("FileNotFoundError")], [1, 0]);
+  await click("How Luno answered");
+  assert.deepEqual([count("printed first"), count("FileNotFoundError")], [1, 1]);
+});

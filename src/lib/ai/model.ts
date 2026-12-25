@@ -22,9 +22,8 @@ const GROQ_IMAGE_TOKENS = 2048;
 // English takes about 4 bytes a token, code and most other scripts about 3. Every digit is a token of its own.
 const LIKELY_BYTES = 4;
 const CAREFUL_BYTES = 3;
-// The fast providers' free tiers allow few input tokens a minute, and every round sends the whole conversation again.
-const GEMINI_TOOL_ROUNDS = 2;
-const COMPAT_TOOL_ROUNDS = 1;
+// The second is for a search that missed. Every round sends the whole conversation again; what is too much for Groq's free plan goes to Gemini.
+const TOOL_ROUNDS = 2;
 /** With MAX_CALLS_PER_ROUND, 8 searches and pages at most. */
 const RESEARCH_TOOL_ROUNDS = 4;
 /** About how much of the memories fits in every request, the newest first. */
@@ -65,11 +64,9 @@ export function describeFailure(error: unknown): string {
 const lastModelOutput = (steps: StepRow[]) => steps.findLast((step) => step.kind === "model" && step.output)?.output as ModelOutput | undefined;
 
 /** How many model turns of a reply may ask for tools, counting the ones that already did. */
-export function maxToolRounds(run: RunRow, steps: StepRow[]): number {
+export function maxToolRounds(run: RunRow): number {
   if (run.input.isPrivate) return 0;
-  if (run.input.mode === "research") return RESEARCH_TOOL_ROUNDS;
-  const last = lastModelOutput(steps);
-  return !last || pickModel(last.model)?.provider === "gemini" ? GEMINI_TOOL_ROUNDS : COMPAT_TOOL_ROUNDS;
+  return run.input.mode === "research" ? RESEARCH_TOOL_ROUNDS : TOOL_ROUNDS;
 }
 
 type Round = { output: ModelOutput; results: unknown[] };
