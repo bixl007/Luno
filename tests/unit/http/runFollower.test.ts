@@ -130,7 +130,7 @@ test("after an error response it refreshes the sign-in and reads on from the las
   streams[1].onopen?.();
   streams[1].send(3, text(0, "After."));
   await pass(200);
-  assert.deepEqual(views.at(-1), { text: "Before. Still before. After.", status: null });
+  assert.deepEqual(views.at(-1), { text: "Before. Still before. After.", status: null, activity: [] });
 });
 
 test("it waits longer after each failure, up to 15 seconds, and starts over once events arrive", async () => {
@@ -251,8 +251,25 @@ test("a reply that stands still in the middle of its text says that it is not fi
   await pass(1000);
   assert.equal(views.at(-1)!.status, null);
   await pass(2000);
-  assert.deepEqual(views.at(-1), { text: "Half a sent", status: "Luno is thinking…" });
+  assert.deepEqual(views.at(-1), { text: "Half a sent", status: "Luno is thinking…", activity: [] });
   streams[0].send(2, text(0, "ence."));
   await pass(100);
-  assert.deepEqual(views.at(-1), { text: "Half a sentence.", status: null });
+  assert.deepEqual(views.at(-1), { text: "Half a sentence.", status: null, activity: [] });
+});
+
+test("the activity lists each tool once with its latest state, the code to run, and a change of server", async () => {
+  follow(false);
+  const tool = (n: number, state: "started" | "waiting" | "finished", input?: { code: string }): RunEventBody => ({ type: "step", data: { step: n, kind: "tool", name: "x", label: `Step ${n}`, state, input } });
+  streams[0].send(1, step(0, "model", "started"));
+  streams[0].send(2, tool(1, "started"));
+  streams[0].send(3, tool(1, "finished"));
+  streams[0].send(4, { type: "takeover", data: { epoch: 2 } });
+  streams[0].send(5, tool(2, "waiting", { code: "print(1)" }));
+  await pass(100);
+  assert.deepEqual(views.at(-1)!.activity.map(({ label, state, code }) => [label, state, code]), [
+    ["Step 1", "finished", undefined],
+    ["Server stopped. Continued on another one", "finished", undefined],
+    ["Step 2", "waiting", "print(1)"],
+  ]);
+  assert.equal(views.at(-1)!.status, "Step 2…");
 });

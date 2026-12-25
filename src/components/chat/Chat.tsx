@@ -19,9 +19,10 @@ import { EmptyState } from "./EmptyState";
 import { MessageBubble } from "./MessageBubble";
 import { SettingsDialog } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
-import type { Chat as ChatType, Message } from "./types";
+import type { Chat as ChatType, Message, StepChange } from "./types";
 import { prepareFile, sizeOf } from "./files";
 import { useMessageActions } from "./useMessageActions";
+import { usePython } from "./usePython";
 import { useRun, useSignedInFetch } from "./useRun";
 
 const MODEL_KEY = "luno.model";
@@ -65,6 +66,12 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const replyStartedAt = useRef(0);
   /** A reply has just ended, see CHANGED_BUTTON_MS. */
   const [justEnded, setJustEnded] = useState(false);
+  /** The last retry, edit or restart without a clear answer: pressed again, it goes out with the same key. */
+  /** A run whose answer has other versions beside it, which the page learns by reading the chat again when it ends. */
+  const versionedRun = useRef<string | null>(null);
+  /** Counts what was sent, so that a chat read before the last send does not replace what is on screen. */
+  const sendCount = useRef(0);
+  const failedBranch = useRef<{ wanted: string; clientKey: string } | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   /** What is on screen. Replaced whenever another chat is opened, so a late answer can tell it is no longer wanted. */
   const view = useRef<{ chatId: number | null }>({ chatId: null });
@@ -81,6 +88,8 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     setJustEnded(true);
   });
 
+  const results = usePython(runId, reply.activity, signedInFetch);
+
   const isReplying = sending !== null || runId !== null;
   const draftKey = String(selectedChat?.id ?? "new");
   const draft = drafts[draftKey] ?? EMPTY_DRAFT;
@@ -94,7 +103,9 @@ export default function Chat({ models }: { models: ModelOption[] }) {
   const allowedModels = privacy === undefined ? [] : isPrivate ? privateModels : models;
   const wantedModel = isPrivate ? (privateModel ?? model) : model;
   const chosenModel = allowedModels.some((m) => m.id === wantedModel) ? wantedModel : (allowedModels[0]?.id ?? "auto");
-  const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, live: true }), [reply.text, reply.status]);
+  const liveMessage = useMemo<Message>(() => ({ role: "assistant", content: reply.text, status: reply.status, activity: reply.activity, live: true }), [reply.text, reply.status, reply.activity]);
+  /** Whether another version of a question or an answer can be started or shown now. */
+  const canBranch = !isReplying && loading === null && privacy !== undefined;
   const visibleMessages = isReplying ? [...messages, liveMessage] : messages;
 
   useEffect(() => {
@@ -174,6 +185,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       setSelectedChat({ ...next, isPrivate: body.isPrivate });
       setMessages(body.messages);
       setRunId(body.activeRun?.id ?? null);
+      versionedRun.current = body.activeRun?.id ?? null;
       setLoading(null);
     } else if (res?.status === 404) {
       setChats((prev) => prev.filter((c) => c.id !== next.id));
@@ -184,11 +196,24 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     }
   }
 
+  /** Reads the open chat again without clearing it: the versions of its messages, or another branch of it. */
+  async function refreshMessages(): Promise<void> {
+    const mine = view.current;
+    const sends = sendCount.current;
+    if (mine.chatId === null) return;
+    const res = await signedInFetch(`/api/message?chatId=${mine.chatId}`).catch(() => null);
+    const body = res?.ok ? await res.json().catch(() => null) : null;
+    if (!body || mine !== view.current || sends !== sendCount.current) return;
+    setMessages(body.messages);
+    setRunId(body.activeRun?.id ?? null);
+  }
+
   function replyEnded({ message }: RunEnd) {
     setJustEnded(true);
     setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
     setRunId(null);
     fetchChats(); // its order, and a title made meanwhile
+    if (message.runId === versionedRun.current) void refreshMessages();
   }
 
   function updateDraft(key: string, change: (draft: Draft) => Draft) {
@@ -275,8 +300,96 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     onStop: runId ? stopReply : undefined,
     justEnded,
     stopping: stoppingRun !== null && stoppingRun === runId,
+    research: isPrivate || privacy === undefined ? undefined : { isOn: draft.isResearch, onChange: (on) => editDraft((d) => ({ ...d, isResearch: on })) },
     privacy: !chat && !sending && privateModels.length > 0 ? { isPrivate, onChange: (on) => editDraft((d) => ({ ...d, isPrivate: on })) } : undefined,
   };
+
+  async function postRun(payload: object): Promise<{ res: Response | null; body: any }> {
+    let res: Response | null = null;
+    try {
+      res = await signedInFetch("/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
+      return { res, body: await res.json() };
+    } catch {
+      return { res, body: null }; // no answer, or not one of ours: a failed send
+    }
+  }
+
+  function explainFailure(res: Response | null, body: any) {
+    const reason = res?.status === 401 ? "Your sign-in has expired. Please sign in again." : body?.error;
+    notify.error(typeof reason === "string" ? reason : "Failed to send message. Please try again.", 4000);
+  }
+
+  /**
+   * Asks for another version of something in the open chat: a new answer, a changed question, or an answer from one of
+   * its steps. `kept` is what stays on screen above it. Resolves to whether it was accepted.
+   */
+  async function startBranch(wanted: object, kept: Message[]): Promise<boolean> {
+    const mine = view.current;
+    const key = String(mine.chatId);
+    if (!canBranch || !chat || sendsInFlight.current.has(key)) return false;
+    const signature = JSON.stringify([key, wanted]);
+    const clientKey = failedBranch.current?.wanted === signature ? failedBranch.current.clientKey : crypto.randomUUID();
+    const before = messages;
+    sendsInFlight.current.add(key);
+    sendCount.current++;
+    stickToBottom.current = true;
+    setSending({ isPrivate });
+    setMessages(kept);
+    const { res, body } = await postRun({ ...wanted, clientKey, chatId: chat.id, model: chosenModel, isPrivate });
+    sendsInFlight.current.delete(key);
+    const isOnScreen = mine === view.current;
+
+    if (!res?.ok || !body?.runId) {
+      failedBranch.current = !res || res.status >= 500 ? { wanted: signature, clientKey } : null;
+      if (isOnScreen) {
+        setMessages(before);
+        setSending(null);
+      }
+      if (res?.status === 409 && isOnScreen) openChat(chat);
+      explainFailure(res, body);
+      return false;
+    }
+    failedBranch.current = null;
+    if (typeof body.remaining === "number") setRemaining(body.remaining);
+    if (isOnScreen) {
+      setMessages([...kept.slice(0, -1), { ...kept[kept.length - 1], id: body.questionId }]);
+      setSending(null);
+      setRunId(body.runId);
+      versionedRun.current = body.runId;
+      replyStartedAt.current = Date.now();
+    } else if (view.current.chatId === chat.id) openChat(chat);
+    return true;
+  }
+
+  /** The messages up to the question that the message at `index` is or answers. */
+  const upToQuestion = (index: number) => messages.slice(0, messages.findLastIndex((m, i) => i <= index && m.role === "user") + 1);
+
+  const branchActions = {
+    retry: (message: Message) => void startBranch({ retryOf: message.id }, upToQuestion(messages.indexOf(message))),
+    edit: (message: Message, text: string) => {
+      const { attachments } = message;
+      return startBranch({ editOf: message.id, content: text }, [...messages.slice(0, messages.indexOf(message)), { role: "user", content: text, attachments }]);
+    },
+    restart: (fromRun: string, step: number, change?: StepChange) =>
+      void startBranch({ fork: { runId: fromRun, step, ...(change ? { change } : {}) } }, upToQuestion(messages.findLastIndex((m) => m.runId === fromRun))),
+    show: async (leafId: number) => {
+      if (!canBranch || !chat) return;
+      const init = { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ leafId }) };
+      const res = await signedInFetch(`/api/chat/${chat.id}`, init).catch(() => null);
+      if (res?.ok) await refreshMessages();
+      else notify.error("Couldn't show that version. Please try again.", 3000);
+    },
+  };
+  // Memoised bubbles can hold old handlers, which must still act on what is on screen now.
+  const latestActions = useRef(branchActions);
+  useEffect(() => {
+    latestActions.current = branchActions;
+  });
 
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
@@ -293,25 +406,18 @@ export default function Chat({ models }: { models: ModelOption[] }) {
     const clientKey = failed && isSameDraft(failed.draft, sent) ? failed.clientKey : crypto.randomUUID();
     const question: Message = { content: sent.text, role: "user", ...(sent.files.length ? { attachments: sent.files.map(attachmentMeta) } : {}) };
     sendsInFlight.current.add(key);
+    sendCount.current++;
     stickToBottom.current = true;
     setSending({ isPrivate });
     setMessages((prev) => [...prev, question]);
     // What is typed from here on belongs to the same chat, so it stays private too.
     updateDraft(key, () => ({ ...EMPTY_DRAFT, isPrivate: sent.isPrivate }));
 
-    let res: Response | null = null;
-    let body: any = null;
-    try {
-      res = await signedInFetch("/api/runs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientKey, chatId, content: sent.text, attachments: sent.files, model: chosenModel, isPrivate: chatId === undefined ? sent.isPrivate : isPrivate }),
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-      });
-      body = await res.json();
-    } catch {
-      // No answer, or not one of ours: handled below as a failed send.
-    }
+    const asPrivate = chatId === undefined ? sent.isPrivate : isPrivate;
+    const { res, body } = await postRun({
+      clientKey, chatId, content: sent.text, attachments: sent.files, model: chosenModel, isPrivate: asPrivate,
+      ...(sent.isResearch && !asPrivate ? { mode: "research" } : {}),
+    });
     sendsInFlight.current.delete(key);
     const isOnScreen = mine === view.current;
 
@@ -329,10 +435,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
       if (res?.status === 409) {
         notify.info("Luno is still answering in this chat. Your message is kept in the box.", 4000);
         if (isOnScreen && selectedChat) openChat(selectedChat);
-      } else {
-        const reason = res?.status === 401 ? "Your sign-in has expired. Please sign in again." : body?.error;
-        notify.error(typeof reason === "string" ? reason : "Failed to send message. Please try again.", 4000);
-      }
+      } else explainFailure(res, body);
       return;
     }
 
@@ -495,6 +598,12 @@ export default function Chat({ models }: { models: ModelOption[] }) {
                         onCopyCode={copyCodeToClipboard}
                         onSpeak={speak}
                         onExport={exportAsPDF}
+                        canBranch={canBranch}
+                        onRetry={(message) => latestActions.current.retry(message)}
+                        onEdit={(message, text) => latestActions.current.edit(message, text)}
+                        onShowBranch={(id) => latestActions.current.show(id)}
+                        load={signedInFetch}
+                        results={results}
                       />
                     ))
                   )}
@@ -516,7 +625,7 @@ export default function Chat({ models }: { models: ModelOption[] }) {
         </main>
       </div>
 
-      <ContextPanel open={isContextPanelOpen} chat={chat} messages={messages} onClose={() => setIsContextPanelOpen(false)} />
+      <ContextPanel open={isContextPanelOpen} chat={chat} messages={messages} onClose={() => setIsContextPanelOpen(false)} load={signedInFetch} onRestart={canBranch ? branchActions.restart : undefined} />
 
       <SettingsDialog open={isSettingsOpen} preferences={preferences} onClose={() => setIsSettingsOpen(false)} onSave={savePreferences} onDeleteAccount={deleteAccount} />
 

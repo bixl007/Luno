@@ -4,16 +4,22 @@ import { ExternalLink, Globe, X } from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { hostname, sourcesIn } from "./sources";
-import type { Chat, Message } from "./types";
+import { StepList, useSteps } from "./Steps";
+import type { Chat, Message, StepChange } from "./types";
 
 type ContextPanelProps = {
   open: boolean;
   chat: Chat | null;
   messages: Message[];
   onClose: () => void;
+  load: (url: string) => Promise<Response>;
+  /** Given while an answer can be started again from one of the steps of the last one. */
+  onRestart?: (runId: string, step: number, change?: StepChange) => void;
 };
 
-export function ContextPanel({ open, chat, messages, onClose }: ContextPanelProps) {
+export function ContextPanel({ open, chat, messages, onClose, load, onRestart }: ContextPanelProps) {
+  const lastRun = messages.findLast((m) => m.role !== "user")?.runId ?? null;
+  const run = useSteps(open ? lastRun : null, load);
   const sources = useMemo(() => sourcesIn(messages), [messages]);
   const turns = messages.filter((m) => m.role === "user").length;
 
@@ -64,6 +70,17 @@ export function ContextPanel({ open, chat, messages, onClose }: ContextPanelProp
                 <p className="text-sm leading-relaxed text-muted-foreground">Start a conversation and its details will show up here.</p>
               )}
             </section>
+
+            {lastRun && (
+              <section>
+                <h3 className="mb-2 text-xs font-medium text-subtle-foreground">Steps of the last answer</h3>
+                {run ? (
+                  <StepList run={run} onRestart={onRestart && ((step, change) => onRestart(lastRun, step, change))} />
+                ) : (
+                  <p className="text-sm text-muted-foreground" role="status">{run === null ? "The steps couldn't be loaded." : "Loading…"}</p>
+                )}
+              </section>
+            )}
 
             <section>
               <h3 className="mb-2 text-xs font-medium text-subtle-foreground">Sources</h3>

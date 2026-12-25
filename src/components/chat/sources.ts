@@ -1,5 +1,4 @@
-import type { Source } from "@/lib/engine/types";
-import type { Message } from "./types";
+import type { Message, Source } from "./types";
 
 const isWebPage = (url: unknown) => typeof url === "string" && /^https?:\/\//i.test(url);
 

@@ -22,6 +22,7 @@ const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&am
 /** A complete, light-themed HTML page holding a copy of `source`, ready to print. */
 export function printableHtml(source: HTMLElement, head: string, bodyClass: string, date: string): string {
   const copy = source.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll("button[data-citation]").forEach((mark) => mark.replaceWith(`[${mark.textContent}]`));
   copy.querySelectorAll("button").forEach((button) => button.remove());
   // Code is coloured for the on-screen theme (pale on dark); on white paper it must be plain dark text.
   copy.querySelectorAll<HTMLElement>("[style]").forEach((el) => {

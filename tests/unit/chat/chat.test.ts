@@ -666,3 +666,119 @@ test("a click on Stop that comes just after the end does not send the draft; Ent
   await act(async () => void box().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   assert.equal(sends().length, 3);
 });
+
+// Versions, citations, steps, research and Python.
+
+const conversation = (over: object = {}) => ({ isPrivate: false, activeRun: null, messages: [
+  { id: 1, role: "user", content: "Which is taller?", siblings: [1] },
+  { id: 2, role: "assistant", content: "K2 is 8,611 m high [1]. Everest is 8,000 m high [2].", runId: "run-0", siblings: [2, 9], sources: [
+    { n: 1, title: "K2 page", url: "https://k2.example/", site: "k2.example", date: "2026-01-02", excerpt: "K2 rises 8,611 m", claims: [{ quote: "K2 is 8,611 m high [1].", status: "found" }] },
+    { n: 2, title: "Everest page", url: "https://everest.example/", site: "everest.example", excerpt: "8,849 m", claims: [{ quote: "Everest is 8,000 m high [2].", status: "notFound" }] },
+  ] },
+], ...over });
+const openFirst = async () => {
+  server["GET /api/message"] = () => ({ status: 200, body: conversation() });
+  await open();
+  await click("First");
+};
+
+test("a citation shows its page, and says when the figure is not in it", async () => {
+  await openFirst();
+  assert.ok(button("Source 1: K2 page"));
+  await click("Source 2: Everest page, not found in the cited page");
+  const card = document.querySelector("[role=group][data-citation]")!;
+  assert.match(card.textContent!, /Everest page.*everest\.example.*not found in the cited page.*8,849 m/);
+  await act(async () => void document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
+  assert.equal(document.querySelectorAll("[role=group][data-citation]").length, 0);
+});
+
+test("Answer again asks for another answer to the same question, then shows how many there are", async () => {
+  await openFirst();
+  await click("Answer again");
+  const { clientKey, ...body } = sends()[0].body;
+  assert.ok(clientKey);
+  assert.deepEqual(body, { retryOf: 2, chatId: 1, model: "auto", isPrivate: false });
+  assert.doesNotMatch(talk(), /K2 is/);
+  assert.equal(count("Which is taller?"), 1);
+  server["GET /api/message"] = () => ({ status: 200, body: conversation({ messages: [{ id: 1, role: "user", content: "Which is taller?", siblings: [1] }, { id: 71, role: "assistant", content: "Everest.", runId: "run-1", siblings: [2, 9, 71] }] }) });
+  await emit(end("Everest."));
+  assert.match(talk(), /3 of 3/);
+});
+
+test("an edited question replaces what came after it, and a refused one brings everything back", async () => {
+  await openFirst();
+  const edit = async (text: string) => {
+    await click("Edit question");
+    const field = document.querySelector<HTMLTextAreaElement>("textarea[aria-label='Edit your question']")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    await click("Ask again");
+  };
+  const accept = server["POST /api/runs"];
+  server["POST /api/runs"] = () => ({ status: 429, body: { error: "No replies left today." } });
+  await edit("Which is older?");
+  assert.match(talk(), /K2 is/);
+  await click("Cancel");
+  server["POST /api/runs"] = accept;
+  await edit("Which is older?");
+  assert.deepEqual([sends()[1].body.editOf, sends()[1].body.content], [1, "Which is older?"]);
+  assert.match(talk(), /Which is older\?.*Luno is thinking/);
+  assert.doesNotMatch(talk(), /Which is taller|K2 is/);
+});
+
+test("another version is shown through the server", async () => {
+  await openFirst();
+  server["PATCH /api/chat/1"] = () => ({ status: 200, body: {} });
+  server["GET /api/message"] = () => ({ status: 200, body: conversation({ messages: [{ id: 9, role: "assistant", content: "The other answer", siblings: [2, 9] }] }) });
+  await click("Next version");
+  assert.deepEqual(calls.find((c) => c.method === "PATCH")!.body, { leafId: 9 });
+  assert.match(talk(), /The other answer.*2 of 2/);
+});
+
+test("the timeline lists the steps and restarts from one of them, also without a source", async () => {
+  server["GET /api/runs/run-0/steps"] = () => ({ status: 200, body: { status: "done", seconds: 6.2, takeovers: 1, forkOf: null, steps: [
+    { index: 0, kind: "tool", name: "web_search", label: "Searching the web", state: "finished", seconds: 1.2, query: "tallest", sources: [{ n: 1, title: "K2 page", url: "https://k2.example/" }] },
+    { index: 1, kind: "model", name: "answer", label: "Thinking", state: "finished", seconds: 5 },
+  ] } });
+  await openFirst();
+  await click("Open context panel");
+  const panel = document.querySelector("aside[aria-label=Context]")!;
+  assert.match(panel.textContent!, /Searching the web “tallest”.*Another server took over once/);
+  await click("Answer again without source 1");
+  assert.deepEqual(sends()[0].body.fork, { runId: "run-0", step: 1, change: { removeSource: 1 } });
+});
+
+test("Research is sent for one message, and never in a private chat", async () => {
+  await open();
+  await click("Research");
+  await type("Compare them");
+  await click("Send message");
+  assert.equal(sends()[0].body.mode, "research");
+  await emit(end("Done"));
+  assert.equal(button("Research").getAttribute("aria-pressed"), "false");
+  await click("New chat");
+  await click("Research");
+  await click("Private");
+  assert.equal(button("Research"), undefined);
+  await type("Quietly");
+  await later(600);
+  await click("Send message");
+  assert.equal(sends()[1].body.mode, undefined);
+  assert.equal(sends()[1].body.isPrivate, true);
+});
+
+test("Python a reply waits for runs once in the page and its result goes back", async () => {
+  mock.module("@/lib/python/runPython", { exports: { runPython: async (code: string) => ({ ok: true, stdout: `ran ${code}`, stderr: "", images: [new Uint8Array([1, 2, 3])], seconds: 1 }) } });
+  server["POST /api/runs/run-1/steps/3"] = () => ({ status: 200, body: {} });
+  await open();
+  await type("Add them up");
+  await click("Send message");
+  await emit({ type: "step", data: { step: 3, kind: "tool", name: "run_python", label: "Running Python", state: "waiting", input: { code: "1+1" } } });
+  await later(100);
+  const posts = calls.filter((c) => c.url === "/api/runs/run-1/steps/3");
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].body, { ok: true, stdout: "ran 1+1", stderr: "", images: ["AQID"] });
+  assert.match(talk(), /ran 1\+1/);
+});
