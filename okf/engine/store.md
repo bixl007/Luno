@@ -5,7 +5,7 @@ description: "Each change to a run as one SQL statement: creating, claiming, wri
 resource: ../../src/lib/engine/store.ts
 tags: [engine, runs, sql, concurrency]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:30:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:37:15Z }
 ---
 
 The functions take a `Db` (`query(sql, params)`), so the same code runs on Prisma and on PGlite. Every parameter is cast in the SQL, because the two type them differently. Time is always `engine_now()`.
@@ -26,11 +26,12 @@ The functions take a `Db` (`query(sql, params)`), so the same code runs on Prism
 
 * `at` is `{ runId, epoch, seq }`: the worker's claim and the last event it knows of. A write happens only if both still match and the run is `running`. So an old worker writes nothing, and sending the same batch twice saves it once.
 * **Null means nothing was written.** The worker then reads the run: another epoch, an ended or a missing run means stop; a `seq` that moved by the size of the batch means the first try was saved; an unmoved `seq` means send the same batch again. It must be the same batch, because the first try may still be running in the database.
+* Only `finishRun` writes an `end` event, so it is always the last one.
 * A worker whose lease ran out may go on until another one claims the run.
 * A step with an output is neither started nor finished again. Only the claim that started a step can finish it.
 * `claimable` is the condition `claim` uses: `queued`, a lease that ran out, or `waiting` with a stop. When `requestStop` returns it as true, no worker will see the stop, so the caller has to execute the run to end it.
 * Text and JSON are cleaned of null characters and lone surrogates, which Postgres refuses. `finishRun` cleans `content` the same way, so events must not split a surrogate pair.
-* Statements lock rows in the order person, chat, run, the order deletes use. A run whose chat or account was deleted returns null and nothing is recreated.
+* Statements lock rows in the order person, chat, run, the order deletes use. A run whose chat or account was deleted returns null and nothing is recreated. A delete that removes the messages first and then the chat, as earlier versions did, can still meet a write in the opposite order; Postgres then cancels one of the two. `createRun` tries again by itself. The other writes throw, like any failed query, and the worker reads the run and sends the write again.
 
 # createRun
 

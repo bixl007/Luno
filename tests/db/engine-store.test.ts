@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Prisma, PrismaClient } from "@/generated/prisma";
-import { append, claim, createRun, findAbandoned, finishRun, finishStep, loadRun, loadSteps, readEvents, release, requestStop, startStep, type Position } from "@/lib/engine/store";
-import type { Db, RunEventBody } from "@/lib/engine/types";
+import { append, claim, createRun, findAbandoned, finishRun, finishStep, loadRun, loadSteps, readEvents, release, requestStop, startStep, type Position, type Progress } from "@/lib/engine/store";
+import type { Db } from "@/lib/engine/types";
 import { accepted, addPerson, everything, LIMITS, send } from "../helpers/engine";
 import { withMigratedDatabase } from "../helpers/testDatabase";
 
 // What PGlite cannot show, because it has one connection: statements that wait for each other. Also every statement
 // through Prisma, which types parameters differently.
 
-const text = (text: string): RunEventBody => ({ type: "text", data: { step: 0, text } });
-const mark = (state: "started" | "finished"): RunEventBody => ({ type: "step", data: { step: 0, kind: "model", name: "answer", label: "", state } });
+const text = (text: string): Progress => ({ type: "text", data: { step: 0, text } });
+const mark = (state: "started" | "finished"): Progress => ({ type: "step", data: { step: 0, kind: "model", name: "answer", label: "", state } });
 const count = <T>(items: T[], is: (item: T) => boolean) => items.filter(is).length;
 const times = <T>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
 

@@ -14,8 +14,9 @@ import {
   requestStop,
   startStep,
   type Position,
+  type Progress,
 } from "@/lib/engine/store";
-import type { Db, RunEventBody } from "@/lib/engine/types";
+import type { Db } from "@/lib/engine/types";
 import { createTestDb } from "../../helpers/pglite";
 import { accepted, addPerson, everything, LIMITS, send } from "../../helpers/engine";
 
@@ -40,8 +41,8 @@ beforeEach(async () => {
 after(() => db.close());
 
 const one = async <T = any>(sql: string, params?: unknown[]) => (await db.query<T>(sql, params))[0];
-const text = (step: number, text: string): RunEventBody => ({ type: "text", data: { step, text } });
-const mark = (step: number, state: "started" | "finished"): RunEventBody => ({ type: "step", data: { step, kind: "model", name: "answer", label: "", state } });
+const text = (step: number, text: string): Progress => ({ type: "text", data: { step, text } });
+const mark = (step: number, state: "started" | "finished"): Progress => ({ type: "step", data: { step, kind: "model", name: "answer", label: "", state } });
 const changesNothing = async (what: () => Promise<unknown>) => {
   const before = await everything(db);
   const result = await what();

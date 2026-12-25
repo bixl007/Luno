@@ -5,6 +5,8 @@ import type { Db, ModelOutput, RunEvent, RunEventBody, RunInput, RunRow, RunStat
 
 /** The run a worker holds and the number of the last event it knows of. A write with an old epoch or number is refused. */
 export type Position = { runId: string; epoch: number; seq: number };
+/** What a worker can add to the log. Only `finishRun` writes the `end`, so nothing can follow it. */
+export type Progress = Exclude<RunEventBody, { type: "end" }>;
 export type Written = { seq: number; stopRequested: boolean };
 
 const LEASE = `engine_now() + interval '8 seconds'`;
@@ -116,7 +118,7 @@ WITH clock AS MATERIALIZED (
   INSERT INTO "File" (id, "userId", "chatId", name, "mimeType", size, data)
   SELECT f.id, $2::text, ids.chat, f.name, f."mimeType", octet_length(f.data), f.data FROM files f, ids
 ), counted AS (
-  INSERT INTO "Usage" (day, key, "userId", count) SELECT clock.day, a.key, a."userId", 1 FROM allowance a, ids, clock
+  INSERT INTO "Usage" (day, key, "userId", count) SELECT clock.day, a.key, a."userId", 1 FROM allowance a, clock, created ORDER BY a.ord
   ON CONFLICT (day, key) DO UPDATE SET count = CASE WHEN "Usage".count < (SELECT "limit" FROM allowance WHERE key = excluded.key) THEN "Usage".count + 1 END
 )
 SELECT kind,
@@ -178,7 +180,7 @@ export async function claim(db: Db, runId: string): Promise<RunRow | null> {
  * Null when nothing was written: another worker has the run, it ended, or this batch was already saved. A worker that
  * does not know which reads the run with `loadRun`.
  */
-async function write(db: Db, at: Position, events: RunEventBody[], step?: { index: number; when: string; also: string; params: unknown[] }): Promise<Written | null> {
+async function write(db: Db, at: Position, events: Progress[], step?: { index: number; when: string; also: string; params: unknown[] }): Promise<Written | null> {
   const [written] = await db.query<Written>(
     `WITH mine AS (
        UPDATE "Run" SET seq = seq + jsonb_array_length($4::jsonb), "leaseUntil" = ${LEASE}
@@ -195,10 +197,10 @@ async function write(db: Db, at: Position, events: RunEventBody[], step?: { inde
 }
 
 /** Adds events to the log. Without events it only renews the lease. */
-export const append = (db: Db, at: Position, events: RunEventBody[]) => write(db, at, events);
+export const append = (db: Db, at: Position, events: Progress[]) => write(db, at, events);
 
 /** Starts a step, or starts one again that an earlier worker did not finish. A finished step is refused. */
-export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: RunEventBody[]) =>
+export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, events: Progress[]) =>
   write(db, at, events, {
     index: step.index,
     when: `NOT EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND output IS NOT NULL)`,
@@ -208,7 +210,7 @@ export const startStep = (db: Db, at: Position, step: Omit<StepRow, "output">, e
   });
 
 /** Saves a step's result together with its last events. Only the worker that started the step can finish it, once. */
-export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: RunEventBody[]) =>
+export const finishStep = (db: Db, at: Position, step: { index: number; output: ModelOutput | ToolOutput }, events: Progress[]) =>
   write(db, at, events, {
     index: step.index,
     when: `EXISTS (SELECT 1 FROM "RunStep" WHERE "runId" = $1::text AND index = $5::int AND epoch = $2::int AND output IS NULL)`,
@@ -223,7 +225,7 @@ export const finishStep = (db: Db, at: Position, step: { index: number; output: 
 export async function finishRun(
   db: Db,
   at: Position,
-  end: { status: "done" | "failed" | "stopped"; content: string; sources: Source[]; events: RunEventBody[] },
+  end: { status: "done" | "failed" | "stopped"; content: string; sources: Source[]; events: Progress[] },
 ): Promise<{ seq: number; message: SavedMessage } | null> {
   const [finished] = await db.query<{ seq: number; message: SavedMessage }>(
     `WITH chat AS MATERIALIZED (
