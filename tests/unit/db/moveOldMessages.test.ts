@@ -71,7 +71,10 @@ const leafOf = async (chatId: number) => (await one(`SELECT "leafId" FROM "Chat"
 const branch = async (chatId: number) => {
   const all = await parents(chatId);
   const ids: number[] = [];
-  for (let id = await leafOf(chatId); id; id = all[id]) ids.unshift(id);
+  for (let id = await leafOf(chatId); id; id = all[id]) {
+    assert.ok(!ids.includes(id), "the messages form a circle");
+    ids.unshift(id);
+  }
   return ids;
 };
 const saved = (id: number) => one(`SELECT content, sources FROM "Message" WHERE id = $1::int`, [id]);

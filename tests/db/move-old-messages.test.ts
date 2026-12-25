@@ -31,7 +31,10 @@ test("moving old messages on a real Postgres", (t) =>
     const branch = async (chatId: number) => {
       const { leafId, messages } = await client.chat.findUniqueOrThrow({ where: { id: chatId }, include: { messages: true } });
       const ids: number[] = [];
-      for (let id = leafId; id; id = messages.find((m) => m.id === id)!.parentId) ids.unshift(id);
+      for (let id = leafId; id; id = messages.find((m) => m.id === id)!.parentId) {
+        assert.ok(!ids.includes(id), "the messages form a circle");
+        ids.unshift(id);
+      }
       return ids;
     };
     const waiting = async (n: number) => {
