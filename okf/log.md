@@ -1,6 +1,8 @@
 # Luno Update Log
 
 ## 2026-12-25
+
+* **Creation**: Added CI (`.github/workflows/check.yml`: check, build and database jobs) and `npm run test:db`, which applies the migrations to an empty local Postgres and compares the result with the schema, see [testing](/operations/testing.md).
 * **Creation**: Added browser headers in `next.config.ts`, with a report-only Content-Security-Policy. See [authentication](/auth.md).
 * **Update**: Gemini requests send the API key in the `x-goog-api-key` header. See [chat model](/ai/chat-model.md).
 * **Update**: Result pages are opened through one shared fetch helper, `src/lib/ai/openPage.ts`. See [web search](/ai/web-search.md).
