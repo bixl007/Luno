@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { errorSummary } from "@/lib/errorSummary";
 
 /** Wraps a route handler: anything it throws is logged by `errorSummary` and answered with a plain 500. */
-export const route = (handler: (req: NextRequest) => Promise<Response>) => async (req: NextRequest): Promise<Response> => {
+export const route = <Rest extends unknown[]>(handler: (req: NextRequest, ...rest: Rest) => Promise<Response>) => async (req: NextRequest, ...rest: Rest): Promise<Response> => {
   try {
-    return await handler(req);
+    return await handler(req, ...rest);
   } catch (error) {
     console.error(`${req.method} ${req.nextUrl.pathname} failed:`, errorSummary(error));
     return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });

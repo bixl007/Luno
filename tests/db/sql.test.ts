@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createTestDb } from "../helpers/pglite";
+import { PrismaClient } from "@/generated/prisma";
 import { withMigratedDatabase } from "../helpers/testDatabase";
 
 test("db gives the same rows as PGlite, on which the engine is tested", () =>
@@ -29,5 +31,40 @@ test("db gives the same rows as PGlite, on which the engine is tested", () =>
     } finally {
       await pglite.close();
       await client.$disconnect();
+    }
+  }));
+
+test("one closed connection gives every user of the client a new one at once, and does not wait for a query that still runs", () =>
+  withMigratedDatabase(async (url) => {
+    const { db } = await import("@/lib/db/sql");
+    const app = await import("@/lib/db/prisma"); // `default` is read each time, as the routes do
+    await app.default.$disconnect();
+    globalThis.prismaGlobal = new PrismaClient({ datasourceUrl: url.href });
+    process.env.DATABASE_URL = url.href;
+    app.replaceClient(app.default); // from the database of the test above to this one
+    const admin = new PrismaClient({ datasourceUrl: url.href });
+    try {
+      await Promise.all(Array.from({ length: 5 }, () => db.query(`SELECT pg_sleep(0.05)::text AS slept`)));
+      const old = app.default;
+      const slow = db.query(`SELECT 'slow' AS answer, pg_sleep(4)::text AS slept`);
+      await delay(200);
+      await admin.$queryRawUnsafe(
+        `SELECT count(pg_terminate_backend(pid))::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle' AND pid <> pg_backend_pid()`,
+      );
+      await delay(100);
+
+      const from = performance.now();
+      const failed = await Promise.allSettled(Array.from({ length: 4 }, () => db.query(`SELECT 1 AS one`)));
+      assert.ok(failed.some((result) => result.status === "rejected"));
+      assert.deepEqual(await db.query(`SELECT 1 AS one`), [{ one: 1 }]);
+      assert.equal(await app.default.user.count(), 0);
+      assert.ok(performance.now() - from < 2000, "nothing waits for the slow query");
+      assert.notEqual(app.default, old);
+      assert.equal(app.default, globalThis.prismaGlobal);
+      const [{ answer }] = await slow;
+      assert.equal(answer, "slow");
+    } finally {
+      await app.default.$disconnect();
+      await admin.$disconnect();
     }
   }));

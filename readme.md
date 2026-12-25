@@ -112,6 +112,14 @@ TAVILY_API_KEY=""
 GROQ_API_KEY=""
 OPENROUTER_API_KEY=""
 
+# Limits, all optional. Days are UTC days, 0 turns something off.
+# Replies and research answers a day for one person, and research answers a day for everyone together
+# DAILY_REPLIES="20"
+# DAILY_RESEARCH="1"
+# DAILY_RESEARCH_TOTAL="6"
+# Megabytes of files one person can keep
+# FILE_STORAGE_MB="20"
+
 # Clerk (Frontend + Backend)
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="pk_test_xxxxxxxxx"
 CLERK_SECRET_KEY="sk_test_xxxxxxxxx"
@@ -203,8 +211,13 @@ npm run lint
 	- POST: create chat; with a first message the reply is streamed as newline-delimited JSON events (status, delta, done, error)
 	- DELETE: delete chat by chatId
 
+- /api/runs
+	- POST: save a message and start its reply; answers at once with the run's id
+	- GET /api/runs/:id/events: the reply as Server-Sent Events, can be resumed
+	- POST /api/runs/:id/stop: stop the reply, keeping what was written
+
 - /api/message
-	- GET: list messages for a chat
+	- GET: the messages of a chat and the reply in progress
 	- POST: add message; the AI response is streamed as newline-delimited JSON events (status, delta, done, error)
 
 - /api/webhooks/clerk

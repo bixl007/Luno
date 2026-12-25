@@ -5,14 +5,14 @@ description: List the signed-in user's chats, create a chat (optionally answerin
 resource: ../../src/app/api/chat/route.ts
 tags: [api, chat, prisma]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:38:19Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
 All methods need a Clerk session ([auth](/auth.md)); without one they return `401`.
 
 | Method | Input | Result |
 |--------|-------|--------|
-| `GET` | none | `[{ id, title }]` for the user's [chats](/data/chat.md), newest `updatedAt` first |
+| `GET` | none | `[{ id, title, isPrivate }]` for the user's [chats](/data/chat.md), newest `updatedAt` first, without private chats 24 hours past their last message |
 | `POST` | JSON `{ firstMessage? , title? }` (`title` is only used when there is no `firstMessage`; a `title` that is not text is a `400`) | With `firstMessage`: a [stream](/ai/streaming.md) whose `done` event carries the chat with its messages. Without: the empty chat as plain JSON |
 | `DELETE` | query `chatId` | `{ success: true }`; `400` if `chatId` is not a positive whole number, `404` if the chat is missing or not the user's |
 
