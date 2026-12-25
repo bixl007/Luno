@@ -22,8 +22,11 @@ export type RunRow = {
 
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> };
 export type ModelOutput = { text: string; toolCalls: ToolCall[]; model: string; raw?: unknown };
-/** `memory` is a fact to keep for the person: it is saved together with the step, so exactly once. */
-export type ToolOutput = { result: unknown; sources?: Source[]; failed?: boolean; memory?: string };
+/**
+ * `images` are base64 PNGs for the page; the model is not given them. `memory` is a fact to keep for the person: it is saved together with
+ * the step, so exactly once.
+ */
+export type ToolOutput = { result: unknown; sources?: Source[]; failed?: boolean; memory?: string; images?: string[] };
 export type Source = { title: string; url: string };
 /** A source as an answer shows it: `n` is its number in the text, `claims` are the sentences that cite it. */
 export type SavedSource = Source & { n: number; site: string; date?: string; excerpt: string; claims: { quote: string; status: "found" | "notFound" }[] };

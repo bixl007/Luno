@@ -1,7 +1,7 @@
 import { HELD_CHARACTERS, isRecognisable, joinContinuation } from "./continuation";
-import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, type Progress } from "./store";
+import { claim, finishRun, finishStep, loadSteps, readEvents, release, startStep, startWaiting, type Progress } from "./store";
 import { textOf } from "./transcript";
-import type { EngineDeps, ModelOutput, RunRow, Source, StepRow, Tool, ToolCall, ToolOutput } from "./types";
+import type { EngineDeps, ModelOutput, RunRow, SavedMessage, Source, StepRow, Tool, ToolCall, ToolOutput } from "./types";
 import { ANSWER_MS, createWriter, withTimeLimit, type Writer } from "./writer";
 
 /** The host ends a function after 300 seconds; the rest is for handing over. */
@@ -77,7 +77,11 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
       const begun = steps.find((step) => step.kind === "model" && step.index >= first);
       const wanted = calls ?? (begun ? [] : await opening());
       const missing = wanted.map((call, i) => ({ call, index: first + i })).filter(({ index }) => !steps.some((step) => step.index === index && step.output));
-      if (missing.length) await together(missing.map(({ call, index }) => runTool(call, index)));
+      const here = missing.filter(({ call }) => toolOf(call)?.effect !== "browser");
+      if (here.length) await together(here.map(({ call, index }) => runTool(call, index)));
+      else if (missing.length) {
+        if (await runInPage(missing[0].call, missing[0].index)) return; // one at a time, and the next worker goes on
+      }
       else await runModel(begun?.index ?? first + wanted.length);
     } catch (error) {
       if (writer.lost) throw error;
@@ -113,8 +117,28 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
     steps[step.index] = { ...step, output: saved };
   }
 
+  function toolOf({ name }: ToolCall): Tool | undefined {
+    return Object.hasOwn(deps.tools, name) ? deps.tools[name] : undefined;
+  }
+
+  /** Gives code to the page and leaves the run waiting: true. A step that waited already and got no answer has failed. */
+  async function runInPage(call: ToolCall, index: number): Promise<boolean> {
+    const step = { index, kind: "tool", name: call.name, input: call } as const;
+    const label = labelOf(toolOf(call), call);
+    const { code } = call.args;
+    const valid = typeof code === "string" && code.trim() !== "";
+    if (valid && !steps[index]) {
+      await writer.write([mark(step, label, "waiting", { code })], (at, events) => startWaiting(db, at, step, events));
+      return true;
+    }
+    await begin(step, label);
+    const output = failure(valid ? "The code could not be run. Answer without it and say so." : "Invalid tool call.");
+    await finish(step, label, "failed", () => output);
+    return false;
+  }
+
   async function runTool(call: ToolCall, index: number): Promise<void> {
-    const tool = Object.hasOwn(deps.tools, call.name) ? deps.tools[call.name] : undefined;
+    const tool = toolOf(call);
     const step = { index, kind: "tool", name: call.name, input: call } as const;
     const label = labelOf(tool, call);
     await begin(step, label);
@@ -132,6 +156,8 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
       deps.log?.(`Tool ${call.name} failed`, error);
       output = failure("This tool failed. Answer without it and say what you could not check.");
     }
+    // Only a tool that says it changes the person's data can, and nothing is kept from a private chat.
+    if (tool?.effect !== "own-data" || run.input.isPrivate) delete output.memory;
     await finish(step, label, output.failed ? "failed" : "finished", () => output);
   }
 
@@ -251,24 +277,39 @@ async function work(run: RunRow, deps: EngineDeps, writer: Writer): Promise<void
       }
       events.push({ type: "text", data: { step: steps.length, text: deps.describeFailure(error) } });
     }
-    const found = steps.flatMap((step) => (step.kind === "tool" && (step.output as ToolOutput | null)?.sources) || []);
-    const sources = found.filter(({ url }, i) => found.findIndex((other) => other.url === url) === i).slice(0, MAX_SOURCES);
+    const sourcesFor = (text: string): NonNullable<SavedMessage["sources"]> => {
+      if (!text) return [];
+      try {
+        if (deps.finish) return deps.finish(run, steps, text);
+      } catch (error) {
+        deps.log?.("Checking the sources failed", error);
+      }
+      return allSources();
+    };
     return writer.write(
       events,
-      (at, batch) => {
-        const answered = textOf([...writer.log, ...batch.slice(0, batch.length - events.length)]) !== "";
-        return finishRun(db, at, { status, content: textOf([...writer.log, ...batch]), sources: answered ? sources : [], events: batch });
-      },
+      (at, batch) =>
+        finishRun(db, at, {
+          status,
+          content: textOf([...writer.log, ...batch]),
+          sources: sourcesFor(textOf([...writer.log, ...batch.slice(0, batch.length - events.length)])),
+          events: batch,
+        }),
       1,
     );
+  }
+
+  function allSources(): Source[] {
+    const found = steps.flatMap((step) => (step.kind === "tool" && (step.output as ToolOutput | null)?.sources) || []);
+    return found.filter(({ url }, i) => found.findIndex((other) => other.url === url) === i).slice(0, MAX_SOURCES);
   }
 }
 
 const THINKING = "Thinking";
 
-const mark = ({ index, kind, name }: Pick<StepRow, "index" | "kind" | "name">, label: string, state: "started" | "finished" | "failed"): Progress => ({
+const mark = ({ index, kind, name }: Pick<StepRow, "index" | "kind" | "name">, label: string, state: "started" | "waiting" | "finished" | "failed", input?: { code: string }): Progress => ({
   type: "step",
-  data: { step: index, kind, name, label, state },
+  data: { step: index, kind, name, label, state, ...(input ? { input } : {}) },
 });
 
 /** What the page shows. A label is made from what the model wrote, so it can fail; the tool then decides about that. */

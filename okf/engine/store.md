@@ -5,7 +5,7 @@ description: "Each change to a run as one SQL statement: creating, claiming, wri
 resource: ../../src/lib/engine/store.ts
 tags: [engine, runs, sql, concurrency]
 status: stable
-generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T13:19:07Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T14:30:42Z }
 ---
 
 The functions take a `Db` (`query(sql, params)`), so the same code runs on Prisma and on PGlite. Every parameter is cast in the SQL, because the two type them differently. Time is always `engine_now()`.
@@ -17,6 +17,7 @@ The functions take a `Db` (`query(sql, params)`), so the same code runs on Prism
 | `append(db, at, events)` | Adds events; with none it only renews the lease | `{ seq, stopRequested }` or null |
 | `startStep`, `finishStep` | The same, together with starting a step or saving its result | the same |
 | `finishRun(db, at, end)` | Last events, the answer, the `end` event and the [chat](/data/chat.md)'s new leaf, time and [context](/data/chat-context.md) | `{ seq, message }` or null |
+| `startWaiting`, `finishWaiting(db, { runId, userId, index, output })` | Leaves a step to the page for 2 minutes; saves what it sent back | as `startStep`; true once |
 | `release(db, at)` | Hands the run over (`queued`) | whether this worker still had it |
 | `requestStop(db, runId, userId)` | Notes the stop for the owner | `{ claimable }`, or null if it is not theirs |
 | `loadRun`, `loadSteps`, `readEvents(db, runId, after)` | Read | `readEvents` adds the status and `claimable` |
@@ -34,6 +35,8 @@ The functions take a `Db` (`query(sql, params)`), so the same code runs on Prism
 * Statements lock rows in the order person, chat, run, the order deletes use. A run whose chat or account was deleted returns null and nothing is recreated. A delete that removes the messages first and then the chat, as earlier versions did, can still meet a write in the opposite order; Postgres then cancels one of the two. `createRun` tries again by itself. The other writes throw, like any failed query, and the worker reads the run and sends the write again.
 
 # createRun
+
+A send can also answer an existing question again (`questionId`), put a question after an earlier message (`parentId`, null for another first question), use stored files again (`fileIds`) and go on after copied steps of another run (`steps`, `forkOf`, `forkStep`). The statement checks that the question, the message and the run are in the person's chat (`notFound` otherwise) and leaves out files that are not. The text and marks of copied steps are written to the new run's log with epoch 0.
 
 `{ kind: "created" | "existing", run, chat, remaining }`, or a refusal that changes nothing: `noUser`, `notFound`, `busy` (with the active `runId`), `limit` (with `which`), `storage`.
 
