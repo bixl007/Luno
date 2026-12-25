@@ -111,6 +111,7 @@ model Run {
   endedAt       DateTime?  @db.Timestamptz(3)
   steps         RunStep[]
   events        RunEvent[]
+  lab           LabRun?
 
   @@unique([userId, clientKey])
   @@index([chatId])
@@ -183,4 +184,19 @@ model Usage {
   count  Int      @default(0)
 
   @@id([day, key])
+}
+
+/// What the Crash Lab knows about one of its runs. The main site has no rows here.
+model LabRun {
+  run        Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runId      String    @id
+  question   Int // which of the fixed questions
+  standIn    Boolean // written by the built-in text, not by an AI
+  crashMode  String // what a crash does on the server that started it: exit or halt
+  // The epoch of the worker that was told to crash; a run is crashed once
+  crashEpoch Int?
+  // Written by that worker as its last act
+  crashedAt  DateTime? @db.Timestamptz(3)
+  // Epoch to the process that had it, as { "1": "48213-k3x" }
+  workers    Json      @default("{}")
 }
