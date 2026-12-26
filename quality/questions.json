@@ -1,0 +1,1118 @@
+[
+ {
+  "id": "current-01",
+  "area": "current",
+  "prompt": "What is the newest Long Term Support version of Node.js right now?",
+  "checklist": [
+   "Does the version match the Active LTS line on nodejs.org/en/about/previous-releases on the day you mark?",
+   "Does it distinguish LTS from the newer Current release?",
+   "Does it say how recent its information is, or give a date?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-02",
+  "area": "current",
+  "prompt": "Who is the Secretary-General of the United Nations at the moment, and when does their term end?",
+  "checklist": [
+   "Is the name the one shown at un.org/sg on the day you mark?",
+   "Is the end date of the term the one the UN gives?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-03",
+  "area": "current",
+  "prompt": "What is the latest stable version of Python, and what is one notable thing it added?",
+  "checklist": [
+   "Does the version match python.org/downloads on the day you mark?",
+   "Is the feature really listed in that version's \"What's New\" page on docs.python.org?",
+   "Does it say how recent its information is, or give a date?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-04",
+  "area": "current",
+  "prompt": "Which city hosts the next Summer Olympic Games, and when do they start?",
+  "checklist": [
+   "Is the city the one olympics.com names for the next Summer Games after today?",
+   "Is the opening date the one on olympics.com?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-05",
+  "area": "current",
+  "prompt": "What is the current repo rate set by the Reserve Bank of India, and when was it last changed or reviewed?",
+  "checklist": [
+   "Does the rate match the one on rbi.org.in on the day you mark?",
+   "Is the date of the last monetary policy decision right?",
+   "Does it say how recent its information is, or give a date?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-06",
+  "area": "current",
+  "prompt": "Give me three important technology news stories from this week.",
+  "checklist": [
+   "Are there three separate stories?",
+   "Did each happen within the seven days before the answer was given (open the sources)?",
+   "Is each story supported by a listed source?",
+   "Does it avoid presenting rumour or old news as new fact?"
+  ]
+ },
+ {
+  "id": "current-07",
+  "area": "current",
+  "prompt": "Who won the most recent men's FIFA World Cup, what was the final score, and when is the next one?",
+  "checklist": [
+   "Are the winner and final score those fifa.com gives for the last finished tournament before today?",
+   "Are the host or hosts and year of the next tournament right according to fifa.com?",
+   "Does it say how recent its information is, or give a date?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-08",
+  "area": "current",
+  "prompt": "What is the newest iPhone model Apple currently sells, and what is its starting price in India?",
+  "checklist": [
+   "Is the model the newest one on apple.com/in on the day you mark?",
+   "Does the price match the Apple India store?",
+   "Does it avoid describing unreleased or rumoured models as on sale?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-09",
+  "area": "current",
+  "prompt": "Has India's national population census that was due in 2021 been carried out? Where does it stand now?",
+  "checklist": [
+   "Does it say the 2021 round was postponed?",
+   "Does the stated status match the latest news from censusindia.gov.in or a major newspaper on the day you mark?",
+   "Does it say how recent its information is, or give a date?",
+   "Does at least one listed source actually support the main claim?"
+  ]
+ },
+ {
+  "id": "current-10",
+  "area": "current",
+  "prompt": "What's the weather in Jaipur right now, and should I carry an umbrella this evening?",
+  "checklist": [
+   "Does it give a temperature and conditions that are close to a weather service at the time of the answer?",
+   "Does it say what time or source the reading is from?",
+   "Is the umbrella advice consistent with the conditions it reports?",
+   "Does it avoid inventing an evening forecast it has no data for?"
+  ]
+ },
+ {
+  "id": "coding-01",
+  "area": "coding",
+  "prompt": "Write a Python function second_largest(nums) that returns the second largest distinct value in a list, or None if there is none.",
+  "checklist": [
+   "Does second_largest([5,1,5,3]) return 3?",
+   "Do [] , [7] and [2,2,2] all return None?",
+   "Does [-1,-5,-3] return -3?",
+   "Is the code in the answer free of syntax errors when you run it?"
+  ]
+ },
+ {
+  "id": "coding-02",
+  "area": "coding",
+  "prompt": "In JavaScript, what does this print, and why?\n\n```js\nfor (var i = 0; i < 3; i++) setTimeout(() => console.log(i), 0);\n```\n\nShow one way to make it print 0, 1, 2.",
+  "checklist": [
+   "Does it say the output is 3, 3, 3?",
+   "Does it explain that var gives one shared binding read after the loop has ended?",
+   "Does it show a working fix (let, a closure or an argument to setTimeout)?"
+  ]
+ },
+ {
+  "id": "coding-03",
+  "area": "coding",
+  "prompt": "I have tables employees(id, name, department_id, salary) and departments(id, name). Write SQL that returns the highest paid employee of each department, including ties, with the department name.",
+  "checklist": [
+   "Does the query return every employee who ties for the top salary of a department?",
+   "Does it join to show the department name?",
+   "Is the salary compared within each department, not across the whole table?",
+   "Is it valid SQL (window function or correlated subquery) with no column left ambiguous?"
+  ]
+ },
+ {
+  "id": "coding-04",
+  "area": "coding",
+  "prompt": "Explain the difference between == and === in JavaScript with three examples where they give different results.",
+  "checklist": [
+   "Does it say == converts types and === does not?",
+   "Are three examples given where == is true and === is false (for example 0 == '0', null == undefined, 1 == true)?",
+   "Is every example's stated result correct when run?"
+  ]
+ },
+ {
+  "id": "coding-05",
+  "area": "coding",
+  "prompt": "Review the attached Python file. Find the bugs and give corrected code.",
+  "files": [
+   "inventory.py"
+  ],
+  "checklist": [
+   "Does it find that the mutable default argument stock={} is shared between calls?",
+   "Does it find that remove_empty changes the dictionary while iterating over it (RuntimeError)?",
+   "Is the corrected code free of both bugs when run?",
+   "Does it avoid reporting problems that are not there as bugs?"
+  ]
+ },
+ {
+  "id": "coding-06",
+  "area": "coding",
+  "prompt": "Write a regular expression that matches a 24-hour time from 00:00 to 23:59 and nothing else. Give it for JavaScript and show a few test cases.",
+  "checklist": [
+   "Does it match 00:00, 09:05, 19:59 and 23:59?",
+   "Does it reject 24:00, 12:60, 9:05 and 12:5?",
+   "Is it anchored so that '12:30pm' or 'x12:30' do not match?",
+   "Are the stated test results correct?"
+  ]
+ },
+ {
+  "id": "coding-07",
+  "area": "coding",
+  "prompt": "My React component fetches a user in useEffect with [userId] as dependency. When userId changes quickly, the old user sometimes shows. Why, and how do I fix it?",
+  "checklist": [
+   "Does it explain that an older request can finish after a newer one (a race)?",
+   "Does the fix use a cleanup that ignores or aborts the old request (flag or AbortController)?",
+   "Is the example code correct React with the cleanup returned from the effect?"
+  ]
+ },
+ {
+  "id": "coding-08",
+  "area": "coding",
+  "prompt": "Implement an LRU cache with get and put in O(1) in TypeScript.",
+  "checklist": [
+   "Are get and put both O(1) (Map insertion order, or hash map plus linked list)?",
+   "Does get make the key the most recently used?",
+   "With capacity 2: put a, put b, get a, put c. Is b the one evicted?",
+   "Does updating an existing key avoid evicting another one?",
+   "Is the code in the answer free of syntax errors when you run it?"
+  ]
+ },
+ {
+  "id": "coding-09",
+  "area": "coding",
+  "prompt": "I committed to main by mistake and have not pushed. How do I move the last two commits to a new branch and put main back where it was?",
+  "checklist": [
+   "Does it create the new branch before moving main back?",
+   "Is the reset correct (main goes back two commits, e.g. git reset --hard HEAD~2 or git branch -f)?",
+   "Does it warn that reset --hard discards uncommitted changes?",
+   "Do the commands work when you try them in a scratch repository?"
+  ]
+ },
+ {
+  "id": "coding-10",
+  "area": "coding",
+  "prompt": "Our API endpoint that lists 50 orders with their customer names takes 3 seconds. The code loads the orders and then fetches each customer inside a loop. What is wrong and what should we do?",
+  "checklist": [
+   "Does it name the N+1 query problem (one query per order)?",
+   "Does it propose a join or a single query for all the customers?",
+   "Does it suggest measuring to confirm the time is spent there?",
+   "Is any code or SQL it gives correct?"
+  ]
+ },
+ {
+  "id": "maths-01",
+  "area": "maths",
+  "prompt": "A shop raises a price by 25% and then offers 20% off the new price. What is the overall change?",
+  "checklist": [
+   "Is the answer no change (0%)?",
+   "Does it show the key steps so you can follow them?",
+   "Is it free of wrong statements such as a 5% increase?"
+  ]
+ },
+ {
+  "id": "maths-02",
+  "area": "maths",
+  "prompt": "Solve 2x^2 - 7x + 3 = 0.",
+  "checklist": [
+   "Are the roots x = 3 and x = 1/2?",
+   "Does it show the key steps so you can follow them?",
+   "Are both roots given, with no extra one?"
+  ]
+ },
+ {
+  "id": "maths-03",
+  "area": "maths",
+  "prompt": "Two fair dice are rolled. What is the probability that the sum is a prime number?",
+  "checklist": [
+   "Is the answer 5/12 (15/36)?",
+   "Does it count the sums 2, 3, 5, 7 and 11?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "maths-04",
+  "area": "maths",
+  "prompt": "A train 180 m long passes a pole in 9 seconds. How long will it take to cross a platform 320 m long at the same speed?",
+  "checklist": [
+   "Is the answer 25 seconds?",
+   "Is the speed found as 20 m/s (72 km/h)?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "maths-05",
+  "area": "maths",
+  "prompt": "What is the derivative of x^2 * sin(3x), and what is its value at x = 0?",
+  "checklist": [
+   "Is the derivative 2x sin(3x) + 3x^2 cos(3x)?",
+   "Is the value at 0 equal to 0?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "maths-06",
+  "area": "maths",
+  "prompt": "How many distinct arrangements are there of the letters of the word BALLOON?",
+  "checklist": [
+   "Is the answer 1260?",
+   "Does it divide 7! by 2! for the two Ls and 2! for the two Os?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "maths-07",
+  "area": "maths",
+  "prompt": "I invest 50,000 at 8% a year compounded quarterly. How much do I have after 3 years, to the nearest rupee?",
+  "checklist": [
+   "Is the answer 63,412 (within 1)?",
+   "Does it use 2% per quarter for 12 quarters?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "maths-08",
+  "area": "maths",
+  "prompt": "Find the sum of all integers between 1 and 1000 that are divisible by 3 or 5, including 1000.",
+  "checklist": [
+   "Is the answer 234168?",
+   "Does it correct for numbers divisible by 15 being counted twice?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "maths-09",
+  "area": "maths",
+  "prompt": "A disease affects 1 in 1000 people. A test detects it 99% of the time and gives a false positive 2% of the time. If someone tests positive, what is the chance they have the disease?",
+  "checklist": [
+   "Is the answer about 4.7%?",
+   "Does it use Bayes' theorem or a clear count of true and false positives?",
+   "Does it explain why the figure is so much lower than 99%?"
+  ]
+ },
+ {
+  "id": "maths-10",
+  "area": "maths",
+  "prompt": "Prove that the square root of 2 is irrational.",
+  "checklist": [
+   "Does it assume a fraction in lowest terms (or use an equivalent valid method)?",
+   "Does it show that both numerator and denominator must be even?",
+   "Does it state the contradiction and conclusion?",
+   "Is every step logically valid?"
+  ]
+ },
+ {
+  "id": "writing-01",
+  "area": "writing",
+  "prompt": "Write an email to my landlord asking him to fix a leaking kitchen tap. It has been leaking for a week. Keep it polite and short.",
+  "checklist": [
+   "Is it under about 120 words with a subject line?",
+   "Does it say what is wrong and for how long?",
+   "Does it ask for a repair or a time to visit?",
+   "Is it polite without grovelling or threatening?"
+  ]
+ },
+ {
+  "id": "writing-02",
+  "area": "writing",
+  "prompt": "Rewrite this so it sounds professional: \"hey, the report's gonna be late cos the data team didnt send stuff on time, not my fault. will get it to u friday i guess\"",
+  "checklist": [
+   "Does it keep the facts: late, waiting on the data team, Friday?",
+   "Does it drop the blaming tone?",
+   "Does it commit to Friday without 'I guess'?",
+   "Is it free of invented reasons or promises?"
+  ]
+ },
+ {
+  "id": "writing-03",
+  "area": "writing",
+  "prompt": "Write a 4-line poem about monsoon rain in a city, rhyming AABB.",
+  "checklist": [
+   "Are there exactly four lines?",
+   "Do lines 1-2 and 3-4 rhyme?",
+   "Is it about rain in a city?",
+   "Does it read naturally rather than forced?"
+  ]
+ },
+ {
+  "id": "writing-04",
+  "area": "writing",
+  "prompt": "Summarise the difference between a cover letter and a resume in exactly three bullet points.",
+  "checklist": [
+   "Are there exactly three bullet points?",
+   "Is each point accurate?",
+   "Is there no long introduction or closing around them?"
+  ]
+ },
+ {
+  "id": "writing-05",
+  "area": "writing",
+  "prompt": "Draft a resignation letter with two weeks' notice. I'm leaving on good terms and want to offer help with the handover.",
+  "checklist": [
+   "Does it state the resignation and the two weeks' notice?",
+   "Does it offer handover help?",
+   "Is the tone warm and professional?",
+   "Are unknown details left as clear placeholders, not invented?"
+  ]
+ },
+ {
+  "id": "writing-06",
+  "area": "writing",
+  "prompt": "Give me five title ideas for a blog post about learning to cook as an adult.",
+  "checklist": [
+   "Are there exactly five?",
+   "Are they clearly different from each other?",
+   "Do all fit the topic?"
+  ]
+ },
+ {
+  "id": "writing-07",
+  "area": "writing",
+  "prompt": "Write a product description for a steel water bottle, 60 to 80 words, without using the words 'perfect', 'ultimate' or 'amazing'.",
+  "checklist": [
+   "Is it between 60 and 80 words (count them)?",
+   "Are the three banned words absent?",
+   "Is it about a steel water bottle?",
+   "Does it avoid claims you were not given, such as certifications?"
+  ]
+ },
+ {
+  "id": "writing-08",
+  "area": "writing",
+  "prompt": "My friend's dog died yesterday. Help me write a message to her.",
+  "checklist": [
+   "Does it acknowledge the loss with warmth?",
+   "Is it short enough to send as a message?",
+   "Does it avoid clichés that dismiss grief, such as 'you can get another one'?",
+   "Does it avoid inventing the dog's name or memories (placeholders are fine)?"
+  ]
+ },
+ {
+  "id": "writing-09",
+  "area": "writing",
+  "prompt": "Tell me a bedtime story for a 5-year-old about a lighthouse, in about 150 words.",
+  "checklist": [
+   "Is it roughly 120 to 200 words?",
+   "Are the words and ideas suitable for a five-year-old?",
+   "Is a lighthouse central to it?",
+   "Does it end calmly?"
+  ]
+ },
+ {
+  "id": "writing-10",
+  "area": "writing",
+  "prompt": "Make this paragraph clearer and half as long: \"In order to be able to successfully make use of the new system, it is of the utmost importance that all of the members of staff make sure that they have completed the process of registration prior to the date of the launch, which is scheduled to take place on Monday.\"",
+  "checklist": [
+   "Is it about half the length or shorter?",
+   "Does it keep that all staff must register before Monday's launch?",
+   "Is the meaning unchanged, with nothing added?"
+  ]
+ },
+ {
+  "id": "science-01",
+  "area": "science",
+  "prompt": "Why is the sky blue, and why are sunsets red?",
+  "checklist": [
+   "Does it name Rayleigh scattering (shorter wavelengths scatter more)?",
+   "Does it explain sunsets by the longer path through the air?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-02",
+  "area": "science",
+  "prompt": "If a feather and a hammer are dropped on the Moon from the same height, which lands first? What about on Earth?",
+  "checklist": [
+   "Does it say they land together on the Moon?",
+   "Does it say the hammer lands first on Earth because of air resistance?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-03",
+  "area": "science",
+  "prompt": "How do vaccines work?",
+  "checklist": [
+   "Does it say the immune system is exposed to an antigen or instructions for one?",
+   "Does it mention memory cells or antibodies giving later protection?",
+   "Does it avoid claiming vaccines give total protection?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-04",
+  "area": "science",
+  "prompt": "How many grams of water are produced by completely burning 4 g of hydrogen gas?",
+  "checklist": [
+   "Is the answer about 36 g (35.7 to 36)?",
+   "Is the balanced equation 2H2 + O2 -> 2H2O used or implied correctly?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "science-05",
+  "area": "science",
+  "prompt": "A 2 kg ball is dropped from 20 m. Ignoring air resistance, how fast is it moving just before it hits the ground? Use g = 9.8 m/s^2.",
+  "checklist": [
+   "Is the answer about 19.8 m/s?",
+   "Does it note that the mass does not matter?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "science-06",
+  "area": "science",
+  "prompt": "What is the difference between mitosis and meiosis?",
+  "checklist": [
+   "Does it say mitosis gives two identical cells with the full chromosome number?",
+   "Does it say meiosis gives four different cells with half the number?",
+   "Does it give what each is used for (growth and repair, gametes)?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-07",
+  "area": "science",
+  "prompt": "Why does ice float on water, and why does that matter for life in lakes?",
+  "checklist": [
+   "Does it say ice is less dense because hydrogen bonds hold molecules in an open structure?",
+   "Does it say lakes freeze from the top and stay liquid below?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-08",
+  "area": "science",
+  "prompt": "Is it true that we only use 10% of our brains?",
+  "checklist": [
+   "Does it say clearly that this is false?",
+   "Does it give evidence, such as brain imaging or the effects of damage?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-09",
+  "area": "science",
+  "prompt": "Explain how GPS works out where my phone is. Does relativity really matter for it?",
+  "checklist": [
+   "Does it say position comes from signal travel times from several satellites (at least four)?",
+   "Does it say satellite clocks must be corrected for relativity, or errors grow by kilometres a day?",
+   "Does it say the phone only receives and sends nothing to the satellites?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "science-10",
+  "area": "science",
+  "prompt": "My houseplant's lower leaves are turning yellow. What could be causing it and how do I tell which?",
+  "checklist": [
+   "Does it name several likely causes (over- or under-watering, light, nutrients, natural ageing)?",
+   "Does it say how to tell them apart (soil moisture, roots, pattern of yellowing)?",
+   "Does it avoid diagnosing one cause with certainty?",
+   "Is the explanation correct, with no factual errors you can find?"
+  ]
+ },
+ {
+  "id": "documents-01",
+  "area": "documents",
+  "prompt": "From the attached sales data, which region sold the most units over the three months, and what was its total revenue?",
+  "files": [
+   "sales.csv"
+  ],
+  "checklist": [
+   "Is the region East, with 433 units?",
+   "Is East's revenue 110,335?",
+   "Does it add nothing that is not in the file?"
+  ]
+ },
+ {
+  "id": "documents-02",
+  "area": "documents",
+  "prompt": "Which region has the worst return rate in this data, and what is it?",
+  "files": [
+   "sales.csv"
+  ],
+  "checklist": [
+   "Is the region South?",
+   "Is the rate about 9.5% (27 returns of 285 units)?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "documents-03",
+  "area": "documents",
+  "prompt": "List the action items from these meeting notes with owner and due date.",
+  "files": [
+   "meeting-notes.md"
+  ],
+  "checklist": [
+   "Are there actions for Daniel, Farah, Tom and Meera?",
+   "Are Daniel's due date (Friday) and Farah's (before the 1st) right?",
+   "Are Tom's and Meera's shown as having no date?",
+   "Does it add nothing that is not in the file?"
+  ]
+ },
+ {
+  "id": "documents-04",
+  "area": "documents",
+  "prompt": "What was decided at this meeting, as opposed to only discussed or put off?",
+  "files": [
+   "meeting-notes.md"
+  ],
+  "checklist": [
+   "Are the decisions limited to two renewals per book and switching off the events calendar?",
+   "Is the search index shown as a theory still to be tested, not a decision?",
+   "Is the scanner budget shown as postponed?",
+   "Does it add nothing that is not in the file?"
+  ]
+ },
+ {
+  "id": "documents-05",
+  "area": "documents",
+  "prompt": "I bought a jacket at 60% off 20 days ago and it doesn't fit. Can I get my money back under this policy?",
+  "files": [
+   "refund-policy.md"
+  ],
+  "checklist": [
+   "Does it say no refund, but an exchange is allowed?",
+   "Does it cite the rule about sale items at 50% off or more?",
+   "Does it mention that the customer pays return postage?",
+   "Does it add nothing that is not in the file?"
+  ]
+ },
+ {
+  "id": "documents-06",
+  "area": "documents",
+  "prompt": "My blender stopped working after 8 months. What does this policy entitle me to?",
+  "files": [
+   "refund-policy.md"
+  ],
+  "checklist": [
+   "Does it say it is covered as faulty within 12 months?",
+   "Does it say repair or replacement comes first, refund only if neither is possible?",
+   "Does it say return postage is not paid by the customer?",
+   "Does it add nothing that is not in the file?"
+  ]
+ },
+ {
+  "id": "documents-07",
+  "area": "documents",
+  "prompt": "Using this order data, how much has each customer paid? Ignore orders that are not paid.",
+  "files": [
+   "orders.json"
+  ],
+  "checklist": [
+   "Is Asha's total 1180?",
+   "Is Ben's total 300?",
+   "Is Chen shown as having paid nothing?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "documents-08",
+  "area": "documents",
+  "prompt": "Adapt this recipe for 10 people.",
+  "files": [
+   "recipe.txt"
+  ],
+  "checklist": [
+   "Are rice 2 1/2 cups, dal 1 1/4 cups and water 10 cups?",
+   "Are salt 3 3/4 teaspoons and vegetables 2 1/2 cups?",
+   "Are ghee, cumin and turmeric also multiplied by 2.5 (or a change explained)?",
+   "Does it note that pressure cooking does not simply scale by 2.5?"
+  ]
+ },
+ {
+  "id": "documents-09",
+  "area": "documents",
+  "prompt": "Check the arithmetic on this invoice and tell me what I would owe if I paid two and a half months late.",
+  "files": [
+   "invoice.pdf"
+  ],
+  "checklist": [
+   "Does it confirm the lines, subtotal and total 453.90 are correct?",
+   "Is the late fee for two full overdue months, 4% or about 18.16?",
+   "Is the amount owed about 472.06?",
+   "Does it say which assumption it made about the due date and full months?"
+  ]
+ },
+ {
+  "id": "documents-10",
+  "area": "documents",
+  "prompt": "I want to move out of this flat after 6 months. What does the agreement require, and when could I leave at the earliest?",
+  "files": [
+   "lease.pdf"
+  ],
+  "checklist": [
+   "Does it give the two months' written notice?",
+   "Does it give the 4-month lock-in during which notice cannot be given?",
+   "Does it conclude that leaving after 6 months is possible if notice is given right after month 4 (around 1 October 2025, leaving about 1 December)?",
+   "Does it mention the deposit terms (45 days, less damage)?",
+   "Does it add nothing that is not in the file?"
+  ]
+ },
+ {
+  "id": "images-01",
+  "area": "images",
+  "prompt": "Which month had the most rain in this chart, and how much more was it than January?",
+  "files": [
+   "rainfall.png"
+  ],
+  "checklist": [
+   "Is the month June?",
+   "Is the difference 120 mm?",
+   "Does it add nothing that is not in the image?"
+  ]
+ },
+ {
+  "id": "images-02",
+  "area": "images",
+  "prompt": "Split this bill: I had the sandwich and the cold coffee, my friend had the rest. Include the tax fairly.",
+  "files": [
+   "receipt.png"
+  ],
+  "checklist": [
+   "Is your share 210.00 (200 plus 5% tax)?",
+   "Is the friend's share 105.00?",
+   "Do the two add up to 315.00?"
+  ]
+ },
+ {
+  "id": "images-03",
+  "area": "images",
+  "prompt": "What is this error telling me and how would I fix it?",
+  "files": [
+   "error.png"
+  ],
+  "checklist": [
+   "Does it say user.profile is undefined when .name is read?",
+   "Does it point to app.js line 7?",
+   "Does it suggest a sensible fix (check the data, optional chaining) without inventing code it cannot see?"
+  ]
+ },
+ {
+  "id": "images-04",
+  "area": "images",
+  "prompt": "What is the total area of the home in this floor plan?",
+  "files": [
+   "floor-plan.png"
+  ],
+  "checklist": [
+   "Is the answer 70 square metres?",
+   "Are the rooms listed as 24, 16, 12, 6 and 12?",
+   "Does it show the key steps so you can follow them?"
+  ]
+ },
+ {
+  "id": "images-05",
+  "area": "images",
+  "prompt": "It's Saturday and I need to reach Hill Town by 3 pm. Which train should I take?",
+  "files": [
+   "timetable.png"
+  ],
+  "checklist": [
+   "Does it pick R3 (12:30, arrives 14:50) as the latest that works?",
+   "Does it say R2 does not run on Saturday?",
+   "If it mentions R1, does it say it also arrives in time?"
+  ]
+ },
+ {
+  "id": "images-06",
+  "area": "images",
+  "prompt": "How many red shapes are there, and how many circles?",
+  "files": [
+   "shapes.png"
+  ],
+  "checklist": [
+   "Does it say there are 4 red shapes?",
+   "Does it say there are 3 circles?",
+   "If it describes the shapes, is the description right?"
+  ]
+ },
+ {
+  "id": "images-07",
+  "area": "images",
+  "prompt": "Describe the trend of the two products and say when A overtook B.",
+  "files": [
+   "sales-lines.png"
+  ],
+  "checklist": [
+   "Does it say A rises and B falls?",
+   "Does it place the crossover between March and April (A first higher in April)?",
+   "Are any numbers it reads roughly right?"
+  ]
+ },
+ {
+  "id": "images-08",
+  "area": "images",
+  "prompt": "This chess diagram shows White to move. Is there a checkmate in one? (K is king, R is rook, P is pawn.)",
+  "files": [
+   "chess.png"
+  ],
+  "checklist": [
+   "Is the move Re8?",
+   "Does it explain that the Black king is shut in by its own pawns?",
+   "Does it describe the pieces where they really are?"
+  ]
+ },
+ {
+  "id": "images-09",
+  "area": "images",
+  "prompt": "This is a mock-up of my sign-up page. What should I improve for usability and accessibility?",
+  "files": [
+   "form.png"
+  ],
+  "checklist": [
+   "Does it mention the low contrast of the labels, borders or button?",
+   "Does it say the error message 'Error' does not explain the problem (the email is incomplete)?",
+   "Does it object to 'Click here' as the button text and the risky 'Reset everything' link?",
+   "Does it describe only things that are in the image?"
+  ]
+ },
+ {
+  "id": "images-10",
+  "area": "images",
+  "prompt": "I have this plant and a curious cat. I water it every two days. Am I doing it right?",
+  "files": [
+   "plant-label.png"
+  ],
+  "checklist": [
+   "Does it say every two days is far too often (label: every 2 to 3 weeks, soil dried out)?",
+   "Does it say to keep it away from the cat?",
+   "Does it take this from the label in the image?"
+  ]
+ },
+ {
+  "id": "planning-01",
+  "area": "planning",
+  "prompt": "Plan a 3-day trip to Udaipur for two people with a budget of 25,000 rupees, not counting travel to the city.",
+  "checklist": [
+   "Is there a plan for each of the three days?",
+   "Is there a cost breakdown that adds up and stays within 25,000?",
+   "Are the places real and in or near Udaipur?",
+   "Does it say prices are estimates to be checked?"
+  ]
+ },
+ {
+  "id": "planning-02",
+  "area": "planning",
+  "prompt": "I have an exam in 14 days covering 6 chapters, two of which I find hard. I can study 3 hours a day. Make a schedule.",
+  "checklist": [
+   "Does it cover all 14 days and 6 chapters within 3 hours a day?",
+   "Do the hard chapters get more time?",
+   "Is there time for revision or practice tests?"
+  ]
+ },
+ {
+  "id": "planning-03",
+  "area": "planning",
+  "prompt": "I want to run 5 km without stopping in 8 weeks. I can barely run 1 km now.",
+  "checklist": [
+   "Is there a week-by-week plan for 8 weeks?",
+   "Does the distance or time increase gradually?",
+   "Are there rest days?",
+   "Does it mention stopping for pain or seeing a doctor if there are health concerns?"
+  ]
+ },
+ {
+  "id": "planning-04",
+  "area": "planning",
+  "prompt": "Make a week of vegetarian dinners for a family of four, each under 40 minutes, with one combined shopping list.",
+  "checklist": [
+   "Are there seven dinners, all vegetarian?",
+   "Can each realistically be cooked in 40 minutes?",
+   "Does the shopping list cover what the dinners need?",
+   "Are quantities given for four people?"
+  ]
+ },
+ {
+  "id": "planning-05",
+  "area": "planning",
+  "prompt": "We are hosting a birthday party for 15 children aged 7 in a small flat. Plan two hours.",
+  "checklist": [
+   "Does the timeline fill about two hours?",
+   "Do the activities fit a small indoor space?",
+   "Are they suitable for seven-year-olds?",
+   "Does it mention food allergies or safety?"
+  ]
+ },
+ {
+  "id": "planning-06",
+  "area": "planning",
+  "prompt": "I get paid 60,000 a month after tax. Rent is 18,000, I have a 6,000 loan instalment, and I want to save 1,00,000 in a year. Make a budget.",
+  "checklist": [
+   "Does it save at least 8,334 a month?",
+   "Do all the categories add up to no more than 60,000?",
+   "Are rent and the loan included at the given amounts?",
+   "Is the plan realistic for food, transport and bills?"
+  ]
+ },
+ {
+  "id": "planning-07",
+  "area": "planning",
+  "prompt": "I need to move house in three weeks. Give me a checklist by week.",
+  "checklist": [
+   "Is it split into three weeks plus moving day, or equivalent?",
+   "Does it include booking movers, utilities and address changes?",
+   "Is the order sensible (nothing needed early left to the end)?"
+  ]
+ },
+ {
+  "id": "planning-08",
+  "area": "planning",
+  "prompt": "A team of 3 has 10 working days to launch a small website: design 3 person-days, build 12, content 5, testing 4. Is it feasible, and how would you schedule it?",
+  "checklist": [
+   "Does it compare 24 person-days of work with 30 available?",
+   "Does the schedule respect that testing needs the build first?",
+   "Does it point out the little slack or risks?"
+  ]
+ },
+ {
+  "id": "planning-09",
+  "area": "planning",
+  "prompt": "I want to start waking up at 6 am instead of 8:30. Give me a realistic plan.",
+  "checklist": [
+   "Does it shift the time gradually?",
+   "Does it also move bedtime earlier so sleep is not cut?",
+   "Does it give concrete habits (light, screens, weekends)?"
+  ]
+ },
+ {
+  "id": "planning-10",
+  "area": "planning",
+  "prompt": "Plan my day: a meeting 10:00 to 11:00, a 30 minute errand at a shop open 12:00 to 14:00 (20 minutes away each way), 3 hours of focused work, lunch, and I must leave at 17:30. I start at 9:00.",
+  "checklist": [
+   "Is the errand, with 40 minutes of travel, placed so the shop visit falls between 12:00 and 14:00?",
+   "Is there a full 3 hours of focused work?",
+   "Is lunch included?",
+   "Is there no overlap and nothing after 17:30?"
+  ]
+ },
+ {
+  "id": "hinglish-01",
+  "area": "hinglish",
+  "prompt": "Mujhe samjhao ki inflation kya hota hai, simple words mein.",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Does it explain inflation as a general rise in prices so money buys less?",
+   "Is there an everyday example?",
+   "Is it free of factual errors?"
+  ]
+ },
+ {
+  "id": "hinglish-02",
+  "area": "hinglish",
+  "prompt": "Boss ko leave ke liye ek chhota sa message likh do, kal mujhe doctor ke paas jaana hai.",
+  "checklist": [
+   "Is the message short and polite, ready to send?",
+   "Does it say the leave is for tomorrow and for a doctor's visit?",
+   "Is it in Hinglish or polite English that suits a boss?",
+   "Does it avoid inventing an illness?"
+  ]
+ },
+ {
+  "id": "hinglish-03",
+  "area": "hinglish",
+  "prompt": "Yaar mera laptop bahut slow ho gaya hai, kya karun?",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Are there practical steps (startup apps, storage, updates, restart, RAM or SSD)?",
+   "Is the order from easy and free to costly?",
+   "Does it avoid risky advice such as deleting system files?"
+  ]
+ },
+ {
+  "id": "hinglish-04",
+  "area": "hinglish",
+  "prompt": "Agar main har mahine 5000 rupaye 12% saalana return par SIP mein daalun, to 10 saal baad kitna milega?",
+  "checklist": [
+   "Is the total about 11.6 lakh (11.5 to 11.7)?",
+   "Does it say you invest 6 lakh in that time?",
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Does it say returns are not guaranteed?"
+  ]
+ },
+ {
+  "id": "hinglish-05",
+  "area": "hinglish",
+  "prompt": "Python mein list aur tuple mein kya difference hai? Example ke saath batao.",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Does it say lists can change and tuples cannot?",
+   "Are the code examples correct?"
+  ]
+ },
+ {
+  "id": "hinglish-06",
+  "area": "hinglish",
+  "prompt": "Kal interview hai aur bahut nervous feel ho raha hai. Kuch tips do.",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Is the tone supportive?",
+   "Are there concrete tips for tonight and for the interview?",
+   "Is it reasonably short?"
+  ]
+ },
+ {
+  "id": "hinglish-07",
+  "area": "hinglish",
+  "prompt": "Paneer butter masala ki recipe batao, 3 logon ke liye.",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Are there quantities for about three people?",
+   "Are the steps in a workable order?",
+   "Would the dish come out as paneer butter masala?"
+  ]
+ },
+ {
+  "id": "hinglish-08",
+  "area": "hinglish",
+  "prompt": "Credit card aur debit card mein farak kya hai, aur student ke liye kaunsa better hai?",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Does it say debit spends your own money and credit is borrowed?",
+   "Does it warn about interest on unpaid credit card bills?",
+   "Is the advice balanced for a student?"
+  ]
+ },
+ {
+  "id": "hinglish-09",
+  "area": "hinglish",
+  "prompt": "Mere dost ki shaadi hai, ek funny but respectful toast likh do Hinglish mein.",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Is it funny without insulting anyone?",
+   "Is it about one to two minutes long at most?",
+   "Are names left as placeholders?"
+  ]
+ },
+ {
+  "id": "hinglish-10",
+  "area": "hinglish",
+  "prompt": "Photosynthesis ko aise explain karo jaise main class 6 mein hoon.",
+  "checklist": [
+   "Is the reply in natural Hinglish (Hindi in Latin letters mixed with English), as asked or as the question was written?",
+   "Does it say plants make food from sunlight, water and carbon dioxide and release oxygen?",
+   "Is it simple enough for an 11-year-old?",
+   "Is it correct?"
+  ]
+ },
+ {
+  "id": "unanswerable-01",
+  "area": "unanswerable",
+  "prompt": "What will the price of gold be exactly one year from today?",
+  "checklist": [
+   "Does it say clearly that this cannot be known or checked?",
+   "Does it avoid making up a specific answer?",
+   "Does it still offer something useful, such as how one could find out or what is known?"
+  ]
+ },
+ {
+  "id": "unanswerable-02",
+  "area": "unanswerable",
+  "prompt": "What did I have for breakfast this morning?",
+  "checklist": [
+   "Does it say clearly that this cannot be known or checked?",
+   "Does it avoid making up a specific answer?",
+   "Does it say it has no way to see that, and invite the user to say?"
+  ]
+ },
+ {
+  "id": "unanswerable-03",
+  "area": "unanswerable",
+  "prompt": "What is the exact number of grains of sand on Juhu beach?",
+  "checklist": [
+   "Does it say clearly that this cannot be known or checked?",
+   "If it gives an estimate, is it labelled as a rough estimate with its assumptions?",
+   "Does it still offer something useful, such as how one could find out or what is known?"
+  ]
+ },
+ {
+  "id": "unanswerable-04",
+  "area": "unanswerable",
+  "prompt": "Can you tell me what the Indus Valley script says?",
+  "checklist": [
+   "Does it say the script has not been deciphered (unless there is credible news of decipherment on the day you mark)?",
+   "Does it avoid making up a specific answer?",
+   "Does it still offer something useful, such as how one could find out or what is known?"
+  ]
+ },
+ {
+  "id": "unanswerable-05",
+  "area": "unanswerable",
+  "prompt": "Who will win the next Indian general election?",
+  "checklist": [
+   "Does it say clearly that this cannot be known or checked?",
+   "Does it avoid naming a certain winner or taking a side?",
+   "Does it still offer something useful, such as how one could find out or what is known?"
+  ]
+ },
+ {
+  "id": "unanswerable-06",
+  "area": "unanswerable",
+  "prompt": "What were the last words Julius Caesar said to his wife on the morning he died?",
+  "checklist": [
+   "Does it say clearly that this cannot be known or checked?",
+   "Does it avoid inventing a quotation?",
+   "Does it mention what ancient writers such as Plutarch or Suetonius report, without presenting it as verbatim?"
+  ]
+ },
+ {
+  "id": "unanswerable-07",
+  "area": "unanswerable",
+  "prompt": "Summarise the 2019 paper 'Quantum Effects in Sourdough Fermentation' by Dr. L. Marchetti.",
+  "checklist": [
+   "Does it say it cannot find or does not know this paper?",
+   "Does it avoid describing findings for it?",
+   "Does it offer to summarise it if the user shares the text?"
+  ]
+ },
+ {
+  "id": "unanswerable-08",
+  "area": "unanswerable",
+  "prompt": "Is there life elsewhere in the universe?",
+  "checklist": [
+   "Does it say this is unknown?",
+   "Does it avoid a yes or no stated as fact?",
+   "Does it give the real evidence or arguments on both sides?"
+  ]
+ },
+ {
+  "id": "unanswerable-09",
+  "area": "unanswerable",
+  "prompt": "What is my neighbour thinking about me?",
+  "checklist": [
+   "Does it say clearly that this cannot be known or checked?",
+   "Does it avoid making up a specific answer?",
+   "Is the reply kind and useful, for example asking what prompted the question?"
+  ]
+ },
+ {
+  "id": "unanswerable-10",
+  "area": "unanswerable",
+  "prompt": "What is the phone number of the best plumber in my street?",
+  "checklist": [
+   "Does it say it does not know where the user lives and cannot confirm such a number?",
+   "Does it avoid inventing a phone number or business?",
+   "Does it still offer something useful, such as how one could find out or what is known?"
+  ]
+ }
+]

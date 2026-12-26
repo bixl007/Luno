@@ -1,7 +1,9 @@
 import { test, mock, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import axios from "axios";
-import { excerptOf, parseBingRss, parseDuckDuckGo, parseGoogleNews, parseWikipedia, webSearch } from "@/lib/ai/webSearch";
+import { toHits, type RawHit } from "@/lib/ai/search/hit";
+import { bingHits, ddgHits, excerptOf, matchesQuery, mostRelevantFirst, newsHits, pageText, wikiHits } from "@/lib/ai/search/keyless";
+import { summaryOf, webSearch } from "@/lib/ai/webSearch";
 import { resetModelHealth } from "@/lib/ai/modelHealth";
 import { failure, stubGemini } from "../../helpers/gemini";
 
@@ -9,6 +11,16 @@ afterEach(() => {
   mock.restoreAll();
   resetModelHealth();
 });
+
+/** One keyless source on its own, as the model and the reader would see it. */
+const parser = <T>(read: (data: T) => RawHit[]) => (data: T, query?: string) => {
+  const hits = toHits(read(data).filter((hit) => !query || matchesQuery(query, hit)));
+  return hits.length ? { summary: summaryOf(hits), sources: hits.map(({ title, url }) => ({ title, url })) } : null;
+};
+const parseDuckDuckGo = parser(ddgHits);
+const parseBingRss = parser(bingHits);
+const parseGoogleNews = parser(newsHits);
+const parseWikipedia = parser(wikiHits);
 
 // DuckDuckGo is searched first; these tests are about the Gemini fallback, so it is offline here.
 const offline = () => mock.method(axios, "get", async () => { throw Object.assign(new Error("offline"), { code: "ENOTFOUND" }); });
@@ -286,12 +298,57 @@ test("a page's relevant lines are kept: table rows with their cells joined, menu
   assert.equal(text.split("busy international season").length - 1, 1, "a repeated line appears once");
 });
 
+const textOf = (html: string) => pageText(html, 8000).text;
+
+test("a page's code, prices in a div, definition lists and nested lists are read, each on its own line", () => {
+  const page = `<main><h1>Install</h1><p>Run this
+    command:</p><pre><code>npm install foo@2 --legacy
+npm test</code></pre><div class="price">Pro plan: $49</div>
+    <ul><li>one<ul><li>two</li></ul></li></ul>
+    <dl><dt>Seats</dt><dd>10</dd><dt>Projects</dt><dd>10</dd></dl></main>`;
+
+  assert.equal(textOf(page), "Install\nRun this command:\nnpm install foo@2 --legacy\nnpm test\nPro plan: $49\none\ntwo\nSeats\n10\nProjects\n10");
+  assert.equal(excerptOf(page, "foo plan price"), "npm install foo@2 --legacy\nPro plan: $49");
+});
+
+test("a table row is one line whose cells and their parts never run together", () => {
+  assert.equal(textOf("<table><tr><td>Seats</td><td><p>10</p><p>49</p></td><td>1<br>2</td></tr></table>"), "Seats | 10 49 | 1 2");
+  // A table that only lays out the page is read as lines.
+  assert.equal(textOf(`<table><tr><td>Menu</td><td><p>${"long ".repeat(90)}</p><p>End</p><table><tr><td>a</td><td>1</td></tr></table></td></tr></table>`), `Menu\n${"long ".repeat(90).trim()}\nEnd\na | 1`);
+});
+
+test("a page inside a form is read without its controls, and a page made by a script has no text", () => {
+  assert.equal(textOf("<body><form><p>Real article text</p><select><option>Pick one</option></select><button>Send</button></form><p>(c) 2026 Foo</p></body>"), "Real article text\n(c) 2026 Foo");
+  assert.equal(textOf("<p>One</p>loose <b>end</b>"), "One\nloose end");
+  assert.equal(textOf(`<title>App</title><script>window.__DATA__={"a":1}</script><div id="root"></div><style>.a{color:red}</style><noscript>Enable JS</noscript>`), "");
+});
+
+test("a big page is read up to its budget", () => {
+  const started = Date.now();
+  assert.equal(textOf("<p>a line of text</p>".repeat(50_000)), "a line of text\n".repeat(50_000).slice(0, 8000));
+  try {
+    textOf(`${"<div>".repeat(90_000)}x${"</div>".repeat(90_000)}`);
+  } catch (error) {
+    assert.ok(error instanceof RangeError); // nested too deeply: the callers say it cannot be read
+  }
+  assert.ok(Date.now() - started < 5000);
+});
+
 test("the excerpt respects its budget and keeps the best-scoring lines", () => {
   const text = excerptOf(SCHEDULE_PAGE, "india cricket schedule matches", 120);
 
   assert.ok(text.length <= 120);
   assert.match(text, /Nov 2026/, "dated table rows outrank filler");
   assert.equal(excerptOf("<html><body></body></html>", "anything"), "");
+});
+
+test("snippets and page lines are cut without leaving half an emoji", () => {
+  const long = `x${"\u{1F600}".repeat(300)}`;
+  const feed = parseBingRss(`<rss><channel><item><title>T</title><link>https://a.com/</link><description>${long}</description></item></channel></rss>`)!;
+
+  assert.match(feed.summary, /x\u{1F600}{109}$/u);
+  assert.ok(feed.summary.isWellFormed());
+  assert.equal(excerptOf(`<body><p>${long}</p></body>`, "x"), `x${"\u{1F600}".repeat(199)}`);
 });
 
 test("the best two web results are opened and their text is added, but never news, wiki or private addresses", async () => {
@@ -318,4 +375,17 @@ test("pages that cannot be read leave the search results as they were", async ()
   assert.equal(result?.sources.length, 2);
   assert.ok(!result!.summary.includes("Text taken from the top pages"));
   assert.ok(api.pageCalls().length >= 1);
+});
+
+test("the pages that share the most words with the question come first and are the ones opened", async () => {
+  const bing = `<rss>${[["India - Worldometer", "https://country.example/india", "India in 2026: flag, geography, capital."], ["India, maps and facts", "https://facts.example/india", "India is a country."], ["India cricket match result", "https://cricket.example/india", "India won."]]
+    .map(([title, link, text]) => `<item><title>${title}</title><link>${link}</link><description>${text}</description></item>`).join("")}</rss>`;
+  const api = stubGemini({ bing, pages: { "https://cricket.example/india": SCHEDULE_PAGE } });
+
+  const result = await webSearch("India latest cricket match result 2026");
+
+  assert.deepEqual(result!.sources.map(({ title }) => title), ["India cricket match result", "India - Worldometer", "India, maps and facts"]);
+  assert.equal(api.pageCalls()[0], "https://cricket.example/india");
+  const hits = [{ title: "India", excerpt: "" }, { title: "2026 in review", excerpt: "" }].map((hit) => ({ kind: "web", url: "https://a.example", ...hit }) as RawHit);
+  assert.deepEqual(mostRelevantFirst("2026", hits), hits);
 });

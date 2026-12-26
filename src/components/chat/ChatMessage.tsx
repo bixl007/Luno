@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext } from "react";
+import React, { createContext, useContext, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -8,17 +8,18 @@ import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/pris
 import { HTMLAttributes } from "react";
 import { Check, Copy } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
+import { Citation, Cited } from "./Citation";
+import { remarkCitations } from "./citations";
+import type { Source } from "./types";
 
 interface ChatMessageProps {
   message: string;
+  /** Those with a number can be cited in the text. */
+  sources?: Source[];
   onCopyCode?: (code: string, language?: string) => Promise<void>;
 }
 
-interface CodeComponentProps extends HTMLAttributes<HTMLElement> {
-  inline?: boolean;
-}
-
-function CopyCodeButton({ code, language, onCopy }: { code: string; language: string; onCopy: NonNullable<ChatMessageProps["onCopyCode"]> }) {
+function CopyCodeButton({ code, language, onCopy }: { code: string; language?: string; onCopy: NonNullable<ChatMessageProps["onCopyCode"]> }) {
   const [copied, setCopied] = React.useState(false);
   return (
     <button
@@ -60,26 +61,37 @@ function ImageLink({ src, alt }: React.ComponentProps<"img">) {
   return insideLink || typeof src !== "string" || !src ? label : <ExternalLink href={src}>{label}</ExternalLink>;
 }
 
-const ChatMessage: React.FC<ChatMessageProps> = ({ message, onCopyCode }) => {
+const NO_SOURCES: Source[] = [];
+
+const ChatMessage: React.FC<ChatMessageProps> = ({ message, sources = NO_SOURCES, onCopyCode }) => {
+  const cited = useMemo(() => ({ sources, content: message }), [sources, message]);
   const { resolvedTheme } = useTheme();
   return (
     <div className="max-w-none text-[15px] leading-7 text-foreground [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+      <Cited.Provider value={cited}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={[remarkGfm, [remarkCitations, cited]]}
         components={{
-          code({ className, children, inline, ...props }: CodeComponentProps) {
-            const match = /language-(\w+)/.exec(className || "");
-            const codeContent = String(children).replace(/\n$/, "");
+          cite: ({ children, ...props }) => {
+            const { "data-n": n, "data-at": at } = props as { "data-n"?: string; "data-at"?: string };
+            return n === undefined ? <cite>{children}</cite> : <Citation n={Number(n)} at={Number(at)} />;
+          },
+          code({ className, children, ...props }: HTMLAttributes<HTMLElement>) {
+            const text = String(children ?? "");
+            const language = /language-(\w+)/.exec(className || "")?.[1];
+            // Only a block ends with a line break, whether it names its language or not.
+            const isBlock = language !== undefined || text.endsWith("\n");
+            const codeContent = text.replace(/\n$/, "");
 
-            return !inline && match ? (
+            return isBlock ? (
               <div className="my-4 overflow-hidden rounded-xl border border-border bg-code">
                 <div className="flex items-center justify-between border-b border-border px-3.5 py-1.5">
-                  <span className="font-mono text-xs text-muted-foreground">{match[1]}</span>
-                  {onCopyCode && <CopyCodeButton code={codeContent} language={match[1]} onCopy={onCopyCode} />}
+                  <span className="font-mono text-xs text-muted-foreground">{language ?? "text"}</span>
+                  {onCopyCode && <CopyCodeButton code={codeContent} language={language} onCopy={onCopyCode} />}
                 </div>
                 <SyntaxHighlighter
                   style={(resolvedTheme === "dark" ? oneDark : oneLight) as any}
-                  language={match[1]}
+                  language={language ?? "text"}
                   PreTag="div"
                   customStyle={{
                     margin: 0,
@@ -162,6 +174,7 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, onCopyCode }) => {
       >
         {message}
       </ReactMarkdown>
+      </Cited.Provider>
     </div>
   );
 };

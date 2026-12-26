@@ -5,7 +5,7 @@ description: One conversation owned by a user, holding its messages and a runnin
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, chat]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T16:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:53:51Z }
 ---
 
 # Schema
@@ -18,6 +18,9 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T16:00:00Z }
 | `createdAt` | DateTime | Default now |
 | `updatedAt` | DateTime | Auto-updated; chats are listed by it, newest first |
 | `userId` | String | Owner, see [User](/data/user.md) |
+| `leafId` | Int? | The last [message](/data/message.md) of the branch on screen; emptied if that message is deleted. Written for [runs](/api/runs.md) only |
+| `pinned` | Boolean, false | Not used yet |
+| `isPrivate` | Boolean, false | Set when the chat is made through [/api/runs](/api/runs.md). Its replies use Groq only ([models in a run](/ai/run-model.md)). 24 hours after its last message it is no longer listed or opened, and a later send deletes it |
 | `messages` | [Message](/data/message.md)[] | |
 
-Created and deleted through [/api/chat](/api/chat.md). Deleting removes the messages first.
+Created and deleted through [/api/chat](/api/chat.md). The database deletes its messages, [runs](/data/run.md) and [files](/data/file.md) with it.

@@ -25,8 +25,8 @@ Facts about how the system works live in the knowledge bundle in [okf/](okf/inde
 ## 3. Code
 
 * TypeScript. Keep types honest: avoid `any` in new code except for caught errors, where the repo already does it.
-* Follow [okf/operations/repository-structure.md](okf/operations/repository-structure.md) for where files go: `src/app` holds routes only, UI lives in `src/components/`, logic in `src/lib/{ai,db,http}/`. Do not add a catch-all `utils` folder.
-* Routes stay thin: authenticate, validate, store, call, return. Wrap every handler in `route()` and read JSON with `readBody()`, both from `src/lib/http/route.ts`. Model and search logic stays in `src/lib/ai/`.
+* Follow [okf/operations/repository-structure.md](okf/operations/repository-structure.md) for where files go: `src/app` holds routes only, UI lives in `src/components/`, logic in `src/lib/{ai,db,engine,http,runs}/`. Do not add a catch-all `utils` folder.
+* Routes stay thin: authenticate, validate, store, call, return. Wrap every handler in `route()`, read JSON with `readBody()` and row ids with `readId()`, all from `src/lib/http/route.ts`. Model and search logic stays in `src/lib/ai/`.
 * Imports use the `@/` alias, not `../../`. Server-only code (`lib/ai`, `lib/db`) is never imported by a client component.
 * Call Gemini through `src/lib/ai/gemini.ts`, which builds the URL (`geminiEndpoint(model)`) and sends the key in the `x-goog-api-key` header. Do not copy the base URL or read `BOT_API` elsewhere.
 * Database access goes through the Prisma client from `src/lib/db/prisma.ts`. Do not edit `src/generated/prisma` (git-ignored, produced by `prisma generate`).
@@ -37,14 +37,14 @@ Facts about how the system works live in the knowledge bundle in [okf/](okf/inde
 
 These exist because of real constraints, see [okf/operations/limits-and-quotas.md](okf/operations/limits-and-quotas.md).
 
-* **MUST** keep `generateGeminiResponse` from throwing. It returns a friendly fallback message on every failure, so the user always gets a reply.
-* **MUST** echo the model's function-call turn back unchanged in the tool loop. Gemini 3 thought signatures depend on it.
-* **MUST NOT** raise the search caps (`MAX_TOOL_ROUNDS`, `MAX_SEARCHES_PER_ROUND`) or add timeouts without checking the 60 second route limit and the shared daily search quota.
+* **MUST** end every run with an `end` event, whatever fails. A failed reply is saved with a friendly sentence, never with upstream detail, so the user always gets a reply.
+* **MUST** echo the model's function-call turn back unchanged after a tool round. Gemini 3 thought signatures depend on it.
+* **MUST NOT** raise the search caps (`maxToolRounds`, `MAX_CALLS_PER_ROUND`) or add timeouts without checking the route limit (300 seconds, with a hand-over at 270) and the shared daily search quota.
 * Every function call needs a response, even one that is only an error.
-* The POST endpoints stream newline-delimited JSON events (`status`, `delta`, `done`, `error`, defined in `src/lib/http/ndjson.ts`). Validate and authenticate **before** starting the stream so failures still return real HTTP status codes. Save the reply to the database before sending `done`. If you change an event, change the client (`readReply` in `Chat.tsx`), the tests and [okf/ai/streaming.md](okf/ai/streaming.md) together.
+* `POST /api/runs` saves the question and its run and answers with the run's id; `GET /api/runs/:id/events` streams the reply as Server-Sent Events. Validate and authenticate first, so failures return real HTTP status codes. Save an event before anyone sees it, and take the text of a reply only from `textOf` (`src/lib/engine/transcript.ts`). If you change an event, change `src/lib/engine/types.ts`, `src/lib/http/runFollower.ts`, the tests and [okf/api/runs.md](okf/api/runs.md) together.
 * Once text has streamed to the user, never switch models or replace it with an error; keep what was sent.
 * Fallback models **MUST** be free-tier models, and a model that does not support `thinkingLevel` **MUST NOT** be sent one.
-* The display-only source list **MUST** be removed (`withoutSources`) before a reply is saved into `Chat.context`.
+* Sources are stored in `Message.sources`, apart from the text. Do not add them to the text.
 * Keep the web-search section of the system prompt consistent with what the code really does. If you change one, change the other.
 * **Verify model availability against the real API, not only the docs.** Docs said `gemini-2.5-flash` had free grounding, but a real key got `404` for it. Probe a model with a tiny request before making it a default, and keep failover for `404`.
 * **Check Google's docs before changing a model name, quota or tool.** Free-tier terms change often. Never rely on memory or third-party blogs, and record what you checked and when in the okf concept.

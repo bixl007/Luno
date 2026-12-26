@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Python sandbox</title>
+<!--
+  Runs Python that a model wrote, for src/lib/python/runPython.ts. Its headers are in next.config.ts.
+  The worker below is where that code runs: once it has started, nothing the worker says can be trusted.
+-->
+<script type="text/plain" id="worker">
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+const start = Promise.withResolvers();
+// Chrome does not start a module worker in a frame without an origin. Pyodide asks for one because it uses import(), which
+// a classic worker also has, and it tells the two apart by this function.
+self.importScripts = undefined;
+
+/** Collects printed bytes up to a limit and drops the rest. */
+function collect(limit) {
+  const bytes = new Uint8Array(limit * 4); // UTF-8 needs at most 4 bytes for a character
+  let used = 0, dropped = false;
+  return {
+    write(chunk) {
+      const part = chunk.subarray(0, bytes.length - used);
+      bytes.set(part, used);
+      used += part.length;
+      dropped ||= part.length < chunk.length;
+      return chunk.length;
+    },
+    text() {
+      const text = new TextDecoder().decode(bytes.subarray(0, used));
+      const note = "\n[The rest was cut]";
+      return dropped || text.length > limit ? text.slice(0, limit - note.length) + note : text;
+    },
+  };
+}
+
+const CHARTS = `
+import sys
+def _charts():
+    import io
+    plt = sys.modules.get("matplotlib.pyplot")
+    files = []
+    for number in plt.get_fignums()[:LIMIT] if plt else []:
+        file = io.BytesIO()
+        plt.figure(number).savefig(file, format="png", bbox_inches="tight")
+        files.append(file.getvalue())
+    return files
+_charts()`;
+
+async function run({ code, limits }) {
+  const stdout = collect(limits.text), stderr = collect(limits.text);
+  let python;
+  try {
+    postMessage({ type: "progress", text: "Loading Python" });
+    const { loadPyodide } = await import(PYODIDE + "pyodide.mjs");
+    python = await loadPyodide({ indexURL: PYODIDE, env: { HOME: "/home/pyodide", MPLBACKEND: "Agg", PYTHONWARNINGS: "ignore:FigureCanvasAgg is non-interactive" } });
+    // Only reads the import lines; the code itself does not run yet.
+    await python.loadPackagesFromImports(code, { messageCallback: (text) => postMessage({ type: "progress", text }), errorCallback() {} });
+    python.setStdin({ error: true });
+    python.setStdout({ write: stdout.write });
+    python.setStderr({ write: stderr.write });
+  } catch (e) {
+    console.error("Python did not load:", e);
+    return postMessage({ type: "failed" });
+  }
+  postMessage({ type: "ready" });
+  await start.promise;
+
+  let error, images = [];
+  try {
+    await python.runPythonAsync(code);
+    const files = python.runPython(CHARTS.replace("LIMIT", limits.images), { globals: python.toPy({}) });
+    images = files.toJs();
+  } catch (e) {
+    const text = String(e?.message ?? e);
+    // Leaves out the lines about Pyodide's own files. exit() and exit(0) are not mistakes.
+    if (!/^SystemExit(: (0|None))?\s*$/m.test(text)) error = text.slice(Math.max(0, text.indexOf('  File "<exec>"')));
+  }
+  postMessage({ ok: error === undefined, stdout: stdout.text(), stderr: stderr.text(), images, error });
+}
+onmessage = ({ data }) => (data === "start" ? start.resolve() : run(data));
+</script>
+<script>
+"use strict";
+addEventListener("message", function begin({ source, origin, data }) {
+  if (source !== parent || parent === window || origin !== location.origin) return;
+  removeEventListener("message", begin);
+  const { token, code, limits } = data;
+  const tell = (message) => parent.postMessage({ token, ...message }, location.origin);
+  const text = (value, limit) => (typeof value === "string" ? value.slice(0, limit) : "");
+  let running = false;
+
+  const worker = new Worker(URL.createObjectURL(new Blob([document.getElementById("worker").textContent], { type: "text/javascript" })));
+  // From the start of the code on, the worker gets one message through, cut to size here so that the page never holds more.
+  const finish = (message) => {
+    worker.terminate();
+    const { ok, stdout, stderr, images, error } = Object(message);
+    tell({
+      type: "result",
+      ok: ok === true,
+      stdout: text(stdout, limits.text),
+      stderr: text(stderr, limits.text),
+      // slice() copies: sending a small view would send the whole buffer behind it.
+      images: (Array.isArray(images) ? images.slice(0, limits.images) : []).filter((i) => i instanceof Uint8Array && i.byteLength <= limits.imageBytes).map((i) => i.slice()),
+      ...(ok !== true && { error: text(typeof error === "string" ? error.slice(-limits.error) : "", limits.error) || "Python stopped unexpectedly." }),
+    });
+  };
+  worker.onmessage = ({ data }) => {
+    if (running) return finish(data);
+    if (data.type === "ready") {
+      running = true;
+      tell({ type: "running" }); // first, so that the page's clock is running before the code is
+      worker.postMessage("start");
+    } else tell(data.type === "progress" ? { type: "progress", text: text(data.text, 200) } : { type: "failed" });
+  };
+  worker.onerror = (event) => {
+    event.preventDefault();
+    if (running) finish(null);
+    else tell({ type: "failed" });
+  };
+  worker.postMessage({ code, limits });
+});
+</script>

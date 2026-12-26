@@ -1,3 +1,5 @@
+import { createTestDb } from "./pglite";
+
 type Row = Record<string, any>;
 
 /**
@@ -15,21 +17,36 @@ export function createFakeDb() {
 
   const withMessages = (chat: Row, include?: { messages?: boolean }): Row =>
     include?.messages ? { ...chat, messages: messages.filter((m) => m.chatId === chat.id) } : { ...chat };
+  const failure = (code: string) => Object.assign(new Error("Fake database error"), { name: "PrismaClientKnownRequestError", code });
   const findChat = (id: number) => chats.find((c) => c.id === id);
   const removeWhere = (rows: Row[], matches: (row: Row) => boolean) => {
     for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i])) rows.splice(i, 1);
   };
-  /** The database refuses to delete a row that others still point to. */
-  const refuseIf = (inUse: boolean) => {
-    if (inUse) throw Object.assign(new Error("Foreign key constraint violated"), { name: "PrismaClientKnownRequestError", code: "P2003" });
+  /** Deleting a row also deletes the rows that belong to it, as the database does. */
+  const removeChats = (matches: (chat: Row) => boolean) => {
+    removeWhere(messages, (m) => matches(findChat(m.chatId)!));
+    removeWhere(chats, matches);
   };
 
+  let postgres: ReturnType<typeof createTestDb> | undefined;
+
   const prisma = {
-    $transaction: async (operations: Promise<unknown>[]) => Promise.all(operations),
+    /** Runs SQL that only reads, on a real database that is given these rows first. */
+    $queryRawUnsafe: async (sql: string, ...params: unknown[]) => {
+      const db = await (postgres ??= createTestDb());
+      await db.reset();
+      const people = new Set([...users.keys(), ...chats.map((c) => c.userId), ...messages.map((m) => m.userId)]);
+      await db.query(`INSERT INTO "User" (id, email) SELECT id, id FROM jsonb_array_elements_text($1::jsonb) id`, [JSON.stringify([...people])]);
+      const copy = (table: string, columns: string, rows: Row[]) =>
+        db.query(`INSERT INTO "${table}" (${columns}) SELECT ${columns} FROM jsonb_populate_recordset(NULL::"${table}", $1::jsonb)`, [JSON.stringify(rows)]);
+      await copy("Chat", `id, "userId", title, "createdAt", "updatedAt"`, chats);
+      await copy("Message", `id, "chatId", "userId", role, content, attachments, "createdAt"`, messages);
+      return db.query(sql, params);
+    },
     user: {
       findUnique: async ({ where }: Row) => users.get(where.id) ?? null,
       findUniqueOrThrow: async ({ where }: Row) => {
-        if (!users.has(where.id)) throw Object.assign(new Error("Not found"), { name: "PrismaClientKnownRequestError", code: "P2025" });
+        if (!users.has(where.id)) throw failure("P2025");
         return users.get(where.id)!;
       },
       create: async ({ data }: Row) => {
@@ -37,10 +54,11 @@ export function createFakeDb() {
         users.set(data.id, row);
         return row;
       },
-      /** As with `skipDuplicates`: a row whose id or email is taken is left out. */
-      createMany: async ({ data }: Row) => {
+      createMany: async ({ data, skipDuplicates }: Row) => {
         for (const row of data) {
-          if (![...users.values()].some((user) => user.id === row.id || user.email === row.email)) users.set(row.id, { createdAt: now(), ...row });
+          const taken = [...users.values()].some((user) => user.id === row.id || user.email === row.email);
+          if (taken && !skipDuplicates) throw failure("P2002");
+          if (!taken) users.set(row.id, { createdAt: now(), ...row });
         }
       },
       upsert: async ({ where, update, create }: Row) => {
@@ -50,21 +68,18 @@ export function createFakeDb() {
         return row;
       },
       update: async ({ where, data }: Row) => {
+        if (!users.has(where.id)) throw failure("P2025");
         const row = { ...users.get(where.id)!, ...data };
         users.set(where.id, row);
         return row;
       },
       deleteMany: async ({ where }: Row) => {
-        refuseIf(users.has(where.id) && [...chats, ...messages].some((row) => row.userId === where.id));
+        removeChats((c) => c.userId === where.id);
+        removeWhere(messages, (m) => m.userId === where.id);
         users.delete(where.id);
       },
     },
     chat: {
-      findMany: async ({ where, orderBy }: Row) => {
-        const rows = chats.filter((c) => c.userId === where.userId);
-        if (orderBy?.updatedAt === "desc") rows.sort((a, b) => b.updatedAt - a.updatedAt);
-        return rows.map(({ id, title }) => ({ id, title }));
-      },
       findUnique: async ({ where, include }: Row) => {
         const chat = findChat(where.id);
         return chat ? withMessages(chat, include) : null;
@@ -84,11 +99,7 @@ export function createFakeDb() {
         return { ...chat };
       },
       delete: async ({ where }: Row) => {
-        chats.splice(chats.findIndex((c) => c.id === where.id), 1);
-      },
-      deleteMany: async ({ where }: Row) => {
-        refuseIf(messages.some((m) => findChat(m.chatId)?.userId === where.userId));
-        removeWhere(chats, (c) => c.userId === where.userId);
+        removeChats((c) => c.id === where.id);
       },
     },
     message: {
@@ -96,16 +107,6 @@ export function createFakeDb() {
         const row = { id: messageSeq++, createdAt: now(), ...data };
         messages.push(row);
         return row;
-      },
-      findMany: async ({ where, orderBy }: Row) => {
-        const rows = messages.filter((m) => m.chatId === where.chatId);
-        if (orderBy?.createdAt === "asc") rows.sort((a, b) => a.createdAt - b.createdAt);
-        return rows;
-      },
-      deleteMany: async ({ where }: Row) => {
-        const matches = (m: Row, w: Row): boolean =>
-          w.OR ? w.OR.some((part: Row) => matches(m, part)) : w.chat ? findChat(m.chatId)?.userId === w.chat.userId : w.userId ? m.userId === w.userId : m.chatId === w.chatId;
-        removeWhere(messages, (m) => matches(m, where));
       },
     },
   };

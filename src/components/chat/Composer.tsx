@@ -1,14 +1,18 @@
 "use client";
 
-import { ArrowUp, ChevronDown, FileText, ImageIcon, Paperclip, X } from "lucide-react";
+import { ArrowUp, ChevronDown, FileText, ImageIcon, Lock, Paperclip, Square, Telescope, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { kindOf, MAX_ATTACHMENTS, type Attachment } from "@/lib/attachments";
 import type { ModelOption } from "@/lib/ai/models";
 import { cn } from "@/lib/utils";
 import { Companion } from "./Companion";
+import { FileNote } from "./FileNote";
 
 const ACCEPT =
   "image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf,text/*,.md,.csv,.json,.yml,.yaml,.xml,.py,.ts,.tsx,.js,.jsx,.go,.rs,.java,.sql,.sh";
+
+const toolStyle = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
+const toolOnStyle = "bg-brand-soft text-brand hover:bg-brand-soft hover:text-brand";
 
 /** Everything the message box needs besides the text itself: files, the model picker and Chopper. */
 export type ComposerExtras = {
@@ -21,24 +25,36 @@ export type ComposerExtras = {
   companion: boolean;
   /** Luno is answering, so Chopper says something different. */
   busy: boolean;
+  /** Given while a reply can be stopped: the send button is then a Stop button. */
+  onStop?: () => void;
+  stopping: boolean;
+  /** The button was Stop a moment ago, so it does not send yet. */
+  justEnded: boolean;
+  /** Given where a new chat can be made private. */
+  privacy?: { isPrivate: boolean; onChange: (isPrivate: boolean) => void };
+  /** Given where Luno may search: for this message it then searches longer and reads more pages. */
+  research?: { isOn: boolean; onChange: (isOn: boolean) => void };
 };
 
 type ComposerProps = {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (e: React.FormEvent) => void;
+  /** Nothing can be sent now; typing stays possible. */
   disabled: boolean;
   placeholder: string;
   extras: ComposerExtras;
   autoFocus?: boolean;
+  /** A conversation scrolls above the box: Chopper floats over it and is quiet. */
+  overConversation?: boolean;
   className?: string;
 };
 
 /** Auto-growing message box with file attachments and a model picker. Enter sends, Shift+Enter adds a line. */
-export function Composer({ value, onChange, onSubmit, disabled, placeholder, extras, autoFocus, className }: ComposerProps) {
+export function Composer({ value, onChange, onSubmit, disabled, placeholder, extras, autoFocus, overConversation = false, className }: ComposerProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy } = extras;
+  const { attachments, onAttach, onRemoveAttachment, models, model, onModelChange, companion, busy, onStop, stopping, justEnded, privacy, research } = extras;
 
   useEffect(() => {
     const el = ref.current;
@@ -53,6 +69,8 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
   return (
     <form
       onSubmit={onSubmit}
+      // Some browsers fill boxes in again after a refresh, but not the Private switch, which is not a form field.
+      autoComplete="off"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         if (e.dataTransfer.files.length === 0) return;
@@ -61,7 +79,7 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
       }}
       className={cn("relative w-full", className)}
     >
-      {companion && <Companion busy={busy} />}
+      {companion && <Companion busy={busy} isOverText={overConversation} />}
       <div className={cn("rounded-2xl border border-border-strong bg-card shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:shadow-md", companion && "pt-6")}>
         {attachments.length > 0 && (
           <ul className="flex flex-wrap gap-1.5 px-3 pt-3" aria-label="Attached files">
@@ -125,12 +143,12 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
             <Paperclip className="size-4" aria-hidden />
           </button>
           {models.length > 1 && (
-            <div className="relative">
+            <div className="relative min-w-0">
               <select
                 value={model}
                 onChange={(e) => onModelChange(e.target.value)}
                 aria-label="Model"
-                className="h-8 max-w-44 cursor-pointer appearance-none truncate rounded-lg bg-transparent py-0 pr-7 pl-2.5 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-8 w-full max-w-44 cursor-pointer appearance-none truncate rounded-lg bg-transparent py-0 pr-7 pl-2.5 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {models.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -141,15 +159,44 @@ export function Composer({ value, onChange, onSubmit, disabled, placeholder, ext
               <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-subtle-foreground" aria-hidden />
             </div>
           )}
+          {research && (
+            <button
+              type="button"
+              aria-pressed={research.isOn}
+              aria-label="Research"
+              title="Research: takes longer, searches more and reads more pages"
+              onClick={() => research.onChange(!research.isOn)}
+              className={cn(toolStyle, research.isOn && toolOnStyle)}
+            >
+              <Telescope className="size-3.5" aria-hidden />
+              <span className="max-sm:hidden">Research</span>
+            </button>
+          )}
+          {privacy && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={privacy.isPrivate}
+              onClick={() => privacy.onChange(!privacy.isPrivate)}
+              className={cn(toolStyle, privacy.isPrivate && toolOnStyle)}
+            >
+              <Lock className="size-3.5" aria-hidden />
+              Private
+            </button>
+          )}
+          {/* One element for both, and never `disabled`, so that keyboard focus survives the change. */}
           <button
-            type="submit"
-            disabled={!canSend}
-            aria-label="Send message"
-            className="ml-auto grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition-[opacity,transform] hover:opacity-90 active:scale-95 disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-100"
+            type={onStop ? "button" : "submit"}
+            onClick={onStop}
+            aria-disabled={onStop ? stopping : !canSend || justEnded}
+            aria-label={onStop ? (stopping ? "Stopping the reply" : "Stop the reply") : "Send message"}
+            title={onStop ? "Stop the reply" : undefined}
+            className="ml-auto grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition-[opacity,transform] hover:opacity-90 active:scale-95 aria-disabled:cursor-default aria-disabled:bg-muted aria-disabled:text-subtle-foreground aria-disabled:opacity-100"
           >
-            <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />
+            {onStop ? <Square className="size-3.5" fill="currentColor" aria-hidden /> : <ArrowUp className="size-4" strokeWidth={2.25} aria-hidden />}
           </button>
         </div>
+        <FileNote />
       </div>
     </form>
   );

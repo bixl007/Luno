@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import axios from "axios";
 import { placeConditions } from "@/lib/ai/conditions";
-import { generateGeminiResponse } from "@/lib/ai/reply";
+import { createModel, describeFailure } from "@/lib/ai/model";
 import { generateChatTitle } from "@/lib/ai/title";
 import { webSearch } from "@/lib/ai/webSearch";
-import { ndjsonResponse } from "@/lib/http/ndjson";
 import { failure, outage, stubGemini } from "../../helpers/gemini";
+import { runFor } from "../../helpers/runs";
 
 const MARKER = "zebra-7731";
 let lines: string[];
@@ -55,15 +55,18 @@ test("a search that fails everywhere logs status codes only", async () => {
   assert.ok(lines.some((line) => line.includes("403")));
 });
 
-test("failed model calls log status codes only", async () => {
+test("a failed run logs status codes only", async () => {
   process.env.GROQ_API_KEY = "test";
-  for (const status of [400, 429, 503]) {
-    stubGemini({ compatReplies: [echo(status)], replies: [...outage().map(() => echo(status)), echo(status)] });
-    await generateGeminiResponse(`Tell me about ${MARKER}`, `User: ${MARKER}`, () => {}, { attachments: [{ name: `${MARKER}.txt`, mimeType: "text/plain", data: btoa(MARKER) }] });
+  const run = runFor("ann", 1, 1);
+  const db = { query: async <T>(sql: string) => (sql.includes(`"Memory"`) ? [{ text: MARKER }] : [{ role: "user", content: MARKER, attachments: null, fileIds: [] }]) as T[] };
+  for (const isPrivate of [false, true]) {
+    stubGemini({ compatReplies: [echo(429)], replies: outage().map(() => echo(400)) });
+    const request = { run: { ...run, input: { ...run.input, isPrivate } }, steps: [], soFar: "", toolsAllowed: true, signal: new AbortController().signal };
+    await assert.rejects(createModel({ db }).stream(request, () => {}), (error) => !describeFailure(error).includes(MARKER));
   }
 
   assertClean();
-  for (const status of ["400", "429", "503"]) assert.ok(lines.some((line) => line.includes(status)), status);
+  for (const status of ["400", "429"]) assert.ok(lines.some((line) => line.includes(status)), status);
 });
 
 test("a failed title logs the status code only", async () => {
@@ -72,14 +75,4 @@ test("a failed title logs the status code only", async () => {
   await generateChatTitle(MARKER);
 
   assertClean();
-});
-
-test("a stream that fails logs the error's name and code only", async () => {
-  const response = ndjsonResponse(async () => {
-    throw Object.assign(new Error(`Invalid create({ content: "${MARKER}" })`), { name: "PrismaClientKnownRequestError", code: "P2003" });
-  });
-  await response.text();
-
-  assertClean();
-  assert.ok(lines.some((line) => line.includes("P2003")));
 });

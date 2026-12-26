@@ -1,14 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { test, mock, before, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { Webhook } from "svix";
-import { mockServerDeps, request } from "../helpers/routes";
+import { mockServerDeps, request, signedWebhook } from "../helpers/routes";
 
 const MARKER = "zebra-7731";
-const SECRET = `whsec_${Buffer.from("test-secret-key-0123456789").toString("base64")}`;
 const { db, signInAs, clerk } = mockServerDeps();
 let chat: typeof import("@/app/api/chat/route");
 let message: typeof import("@/app/api/message/route");
+let runs: typeof import("@/app/api/runs/route");
 let preferences: typeof import("@/app/api/preferences/route");
 let account: typeof import("@/app/api/account/route");
 let webhook: typeof import("@/app/api/webhooks/clerk/route");
@@ -17,6 +17,7 @@ let output: string[];
 before(async () => {
   chat = await import("@/app/api/chat/route");
   message = await import("@/app/api/message/route");
+  runs = await import("@/app/api/runs/route");
   preferences = await import("@/app/api/preferences/route");
   account = await import("@/app/api/account/route");
   webhook = await import("@/app/api/webhooks/clerk/route");
@@ -26,7 +27,6 @@ beforeEach(async () => {
   clerk.failWith = null;
   signInAs("user_1");
   await db.seedPerson("user_1");
-  process.env.CLERK_WEBHOOK_SECRET = SECRET;
   output = [];
   for (const method of ["log", "info", "warn", "error", "debug"] as const) {
     mock.method(console, method, (...args: unknown[]) => void output.push(args.map((a) => inspect(a, { depth: 9, showHidden: true })).join(" ")));
@@ -37,10 +37,7 @@ beforeEach(async () => {
     mock.method(stream, "write", (...args: unknown[]) => (output.push(String(args[0])), write(...args)));
   }
 });
-afterEach(() => {
-  mock.restoreAll();
-  delete process.env.CLERK_WEBHOOK_SECRET;
-});
+afterEach(() => mock.restoreAll());
 
 const failure = () => Object.assign(new Error(`Invalid create({ title: "${MARKER}" })`), { name: "PrismaClientValidationError", meta: { value: MARKER } });
 /** Makes every database call fail with an error that holds the marker. */
@@ -48,41 +45,58 @@ function breakDatabase() {
   for (const model of [db.prisma.user, db.prisma.chat, db.prisma.message]) {
     for (const method of Object.keys(model)) mock.method(model as any, method, async () => { throw failure(); });
   }
+  mock.method(db.prisma, "$queryRawUnsafe", async () => { throw failure(); });
 }
-function signed(type: string) {
-  const payload = JSON.stringify({ type, data: { id: "user_1", username: MARKER, email_addresses: [{ email_address: `${MARKER}@example.com` }] } });
-  const now = new Date();
-  return request("POST", "/api/webhooks/clerk", payload, {
-    "svix-id": "msg_1", "svix-timestamp": String(Math.floor(now.getTime() / 1000)), "svix-signature": new Webhook(SECRET).sign("msg_1", now, payload),
-  });
-}
+const signed = (type: string) =>
+  signedWebhook({ type, data: { id: "user_1", username: MARKER, email_addresses: [{ email_address: `${MARKER}@example.com` }] } });
+const send = (body: object) => runs.POST(request("POST", "/api/runs", { clientKey: randomUUID(), content: "Hi", ...body }));
 const assertClean = (label: string) => assert.deepEqual(output.filter((line) => line.includes(MARKER)), [], label);
 
 test("a body that is not a JSON object is answered 400", async () => {
-  for (const body of [`${MARKER} not json`, "null", `"${MARKER}"`]) {
-    assert.equal((await chat.POST(request("POST", "/api/chat", body))).status, 400, `chat ${body}`);
-    assert.equal((await message.POST(request("POST", "/api/message", body))).status, 400, `message ${body}`);
+  for (const body of [`${MARKER} not json`, "null", `"${MARKER}"`, "[]", `[{"content":"${MARKER}"}]`]) {
+    assert.equal((await runs.POST(request("POST", "/api/runs", body))).status, 400, `runs ${body}`);
     assert.equal((await preferences.PUT(request("PUT", "/api/preferences", body))).status, 400, `preferences ${body}`);
   }
   assertClean("bad body");
 });
 
-test("a title that is not text is answered 400 and no chat is made", async () => {
-  const res = await chat.POST(request("POST", "/api/chat", { title: { text: MARKER } }));
-
-  assert.equal(res.status, 400);
+test("text the database cannot store is answered 400 and nothing is saved", async () => {
+  const broken = [`${MARKER}\0`, `${MARKER}\ud83d`, `\ude00${MARKER}`];
+  for (const text of broken) {
+    for (const body of [{ content: text }, { chatId: 1, content: text }, { attachments: [{ name: text, mimeType: "text/plain", data: "aGk=" }] }]) {
+      assert.equal((await send(body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal((await preferences.PUT(request("PUT", "/api/preferences", { nickname: text }))).status, 400);
+  }
   assert.equal(db.chats.length, 1);
-  assertClean("title");
+  assert.equal(db.messages.length, 2);
+  assertClean("broken text");
+});
+
+test("an emoji and a written-out escape are ordinary text", async () => {
+  const nickname = "\ud83d\ude00 \\u0000";
+
+  assert.equal((await preferences.PUT(request("PUT", "/api/preferences", { nickname }))).status, 200);
+  assert.equal(db.users.get("user_1")!.preferences.nickname, nickname);
+});
+
+test("a chat id that no chat can have is answered 400 without asking the database", async () => {
+  breakDatabase();
+  for (const id of ["abc", "1.5", "-1", "2147483648", "1e99", "NaN"]) {
+    assert.equal((await chat.DELETE(request("DELETE", `/api/chat?chatId=${id}`))).status, 400, `DELETE ${id}`);
+    assert.equal((await message.GET(request("GET", `/api/message?chatId=${id}`))).status, 400, `GET ${id}`);
+    assert.equal((await send({ chatId: id })).status, 400, `POST ${id}`);
+  }
+  assert.equal((await send({ chatId: { id: 1 } })).status, 400);
 });
 
 test("a database failure in any route is answered 500 and logged by name", async () => {
   breakDatabase();
   const calls: [string, () => Promise<Response>][] = [
     ["GET chat", () => chat.GET(request("GET", "/api/chat"))],
-    ["POST chat", () => chat.POST(request("POST", "/api/chat", { firstMessage: MARKER }))],
     ["DELETE chat", () => chat.DELETE(request("DELETE", "/api/chat?chatId=1"))],
     ["GET message", () => message.GET(request("GET", "/api/message?chatId=1"))],
-    ["POST message", () => message.POST(request("POST", "/api/message", { chatId: 1, content: MARKER }))],
+    ["POST run", () => send({ content: MARKER })],
     ["GET preferences", () => preferences.GET(request("GET", "/api/preferences"))],
     ["PUT preferences", () => preferences.PUT(request("PUT", "/api/preferences", { nickname: MARKER }))],
     ["DELETE account", () => account.DELETE(request("DELETE", "/api/account"))],
@@ -97,6 +111,16 @@ test("a database failure in any route is answered 500 and logged by name", async
     assert.ok(output.some((line) => line.includes("PrismaClientValidationError")), label);
     assertClean(label);
   }
+});
+
+test("a Clerk failure while looking a new person up is logged by its status", async () => {
+  db.reset();
+  clerk.failWith = Object.assign(new Error(MARKER), { status: 503, errors: [{ message: MARKER }] });
+
+  assert.equal((await preferences.PUT(request("PUT", "/api/preferences", {}))).status, 503);
+  assert.equal((await webhook.POST(signed("user.created"))).status, 500);
+  assert.equal(output.filter((line) => line.includes("503")).length, 2);
+  assertClean("lookup");
 });
 
 test("a Clerk failure while deleting an account is logged by its status", async () => {

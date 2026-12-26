@@ -3,10 +3,11 @@
 import { ChevronDown, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Chopper } from "@/components/brand/Chopper";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ACCENTS, LIMITS, STYLES, type Preferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { MemorySettings } from "./MemorySettings";
 import { pickVoice, VOICE_KEY } from "./speech";
 
 type SettingsDialogProps = {
@@ -165,7 +166,7 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
         <header className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
           <div>
             <h2 id="settings-title" className="text-base font-semibold">Personalise Luno</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">Used in every chat and saved to your account.</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Saved to your account and, in every chat, sent to the AI services that answer you.</p>
           </div>
           <button
             type="button"
@@ -178,7 +179,8 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
           </button>
         </header>
 
-        <div className="scrollbar-quiet space-y-8 overflow-y-auto px-6 py-5">
+        {/* `relative` keeps the hidden radio inputs in this box; otherwise focusing one scrolls the whole dialog. */}
+        <div className="scrollbar-quiet relative space-y-8 overflow-y-auto px-6 py-5">
           <Section title="About you">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="What should Luno call you?">
@@ -215,6 +217,18 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
             <Field label="Custom instructions" hint={`${draft.instructions.length}/${LIMITS.instructions}`}>
               <textarea className={textarea} value={draft.instructions} maxLength={LIMITS.instructions} onChange={(e) => set("instructions", e.target.value)} placeholder="Always show code in TypeScript. Explain like I'm new to it." />
             </Field>
+          </Section>
+
+          <Section title="Memory">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-accent/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Remember what I ask</span>
+                <span className="block text-xs leading-snug text-muted-foreground">Luno saves a fact when you ask it to, and sends what it remembers to the AI in every chat that is not private.</span>
+              </span>
+              <input type="checkbox" role="switch" checked={draft.memory} onChange={(e) => set("memory", e.target.checked)} className="peer sr-only" />
+              <span aria-hidden className="relative h-6 w-10 shrink-0 rounded-full bg-border-strong transition-colors peer-checked:bg-brand after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-card after:shadow-xs after:transition-transform peer-checked:after:translate-x-4" />
+            </label>
+            <MemorySettings open={open} />
           </Section>
 
           <Section title="Look and feel">
@@ -268,9 +282,16 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
           )}
 
           <Section title="Your account">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                Your chats, files, settings and what Luno remembers, in one file.{" "}
+                <a href="/privacy" target="_blank" className="rounded-sm underline underline-offset-4 hover:text-foreground">How Luno uses your data</a>
+              </p>
+              <a href="/api/account/export" download className={buttonVariants({ variant: "outline", size: "sm" })}>Download my data</a>
+            </div>
             {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 flex-1 text-sm text-muted-foreground">Deletes your account, chats and settings for good.</p>
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">Deletes your account and everything in it for good.</p>
               <Button type="button" variant="destructive" size="sm" disabled={deleting} onClick={() => setConfirmingDelete(true)}>Delete my account</Button>
             </div>
           </Section>
@@ -286,7 +307,7 @@ export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAcc
       <ConfirmDialog
         open={confirmingDelete}
         title="Delete your account?"
-        description="Your chats, their messages, your settings and your sign-in will be deleted. This can't be undone."
+        description="Your chats, their messages and files, your settings, what Luno remembers and your sign-in will be deleted. This can't be undone."
         confirmLabel={deleting ? "Deleting…" : "Delete account"}
         busy={deleting}
         onCancel={() => setConfirmingDelete(false)}

@@ -2,7 +2,7 @@ import { test, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mockServerDeps, request } from "../helpers/routes";
 
-const { db, signInAs, deletedAccounts, clerk } = mockServerDeps();
+const { db, signInAs, deletedAccounts, clerk, clerkUsers } = mockServerDeps();
 let route: typeof import("@/app/api/account/route");
 let deleteUserData: typeof import("@/lib/db/deleteUser").deleteUserData;
 
@@ -41,6 +41,35 @@ test("deletes the signed-in person's data and Clerk account, and nobody else's",
   assert.deepEqual(deletedAccounts, ["user_1"]);
 });
 
+test("a row that another request made while the account was being deleted is deleted too", async (t) => {
+  for (const status of [200, 404]) {
+    await t.test(`Clerk answers ${status}`, async (t) => {
+      t.mock.method(clerkUsers, "deleteUser", async () => {
+        await db.prisma.user.upsert({ where: { id: "user_1" }, update: {}, create: { id: "user_1", email: "user_1@noemail.local" } });
+        if (status === 404) throw clerkError(404);
+      });
+
+      assert.equal((await remove()).status, 200);
+      assert.ok(!db.users.has("user_1"));
+    });
+  }
+});
+
+test("a database failure after the Clerk account is gone is logged, and the person is not asked to try again", async (t) => {
+  let calls = 0;
+  const { deleteMany } = db.prisma.user;
+  t.mock.method(db.prisma.user, "deleteMany", async (args: any) => {
+    if (++calls === 2) throw new Error("db down");
+    return deleteMany(args);
+  });
+  const errors = t.mock.method(console, "error", () => {});
+
+  assert.equal((await remove()).status, 200);
+  assert.equal(calls, 2);
+  assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [["Deleting leftover account data failed:", "Error"]]);
+  assert.deepEqual(deletedAccounts, ["user_1"]);
+});
+
 test("messages the person wrote in someone else's chat are deleted, and that chat stays", async () => {
   const theirs = db.chats.find((c) => c.userId === "user_2")!;
   await db.prisma.message.create({ data: { chatId: theirs.id, userId: "user_1", content: "Hi", role: "user" } });
@@ -70,7 +99,7 @@ test("an account Clerk no longer has counts as deleted", async () => {
 });
 
 test("when the database fails the Clerk account is kept, so the person can try again", async (t) => {
-  t.mock.method(db.prisma, "$transaction", async () => {
+  t.mock.method(db.prisma.user, "deleteMany", async () => {
     throw new Error("db down");
   });
 

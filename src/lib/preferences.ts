@@ -30,6 +30,8 @@ export type Preferences = {
   accent: AccentId;
   /** Chopper, the reindeer who sits on the message box. */
   companion: boolean;
+  /** Whether Luno may save facts when asked and use the saved ones in its answers. */
+  memory: boolean;
 };
 
 export const LIMITS = { nickname: 40, occupation: 80, about: 600, instructions: 800 } as const;
@@ -42,6 +44,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   style: "default",
   accent: "indigo",
   companion: true,
+  memory: true,
 };
 
 const TEXT_FIELDS = ["nickname", "occupation", "about", "instructions"] as const;
@@ -65,8 +68,11 @@ export function parsePreferences(input: unknown): Preferences | null {
   const accent = raw.accent ?? "indigo";
   if (!ACCENTS.some((a) => a.id === accent)) return null;
   result.accent = accent as AccentId;
-  if (raw.companion !== undefined && typeof raw.companion !== "boolean") return null;
-  result.companion = raw.companion ?? true;
+  for (const field of ["companion", "memory"] as const) {
+    const value = raw[field] === undefined ? true : raw[field];
+    if (typeof value !== "boolean") return null;
+    result[field] = value;
+  }
   return result;
 }
 

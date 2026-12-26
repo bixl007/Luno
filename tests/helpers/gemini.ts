@@ -1,15 +1,44 @@
 import { mock } from "node:test";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import axios from "axios";
 import { GEMINI_MODELS } from "@/lib/ai/gemini";
 import { resetModelHealth } from "@/lib/ai/modelHealth";
 
 /** One server-sent event holding the given parts, as Gemini's streaming API sends them. */
-export const sseEvent = (parts: object[]) =>
-  `data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts } }] })}\r\n\r\n`;
+export const sseEvent = (parts: object[], finishReason?: string) =>
+  `data: ${JSON.stringify({ candidates: [{ content: { role: "model", parts }, finishReason }] })}\r\n\r\n`;
 
-/** A streamed Gemini reply: each argument is one event holding the given parts. */
-export const stream = (...events: object[][]) => ({ data: Readable.from(events.map(sseEvent)) });
+/** A streamed Gemini reply: each argument is one event holding the given parts. The last one says the reply is complete. */
+export const stream = (...events: object[][]) => ({ data: Readable.from(events.map((parts, i) => sseEvent(parts, i === events.length - 1 ? "STOP" : undefined))) });
+
+/** The body of any streamed reply, as the raw text the provider sends. */
+export const raw = (...chunks: string[]) => ({ data: Readable.from(chunks) });
+
+/** One event of an OpenAI-compatible provider. */
+export const compatEvent = (event: object) => `data: ${JSON.stringify(event)}\n\n`;
+
+const realPost = axios.post.bind(axios);
+
+/**
+ * Sends every axios.post to a real server on this machine, which writes `chunks` and then keeps the connection open.
+ * `closed` resolves when the client hangs up. For what a stub cannot show: that cancelling really ends the request.
+ */
+export async function openEndedServer(...chunks: string[]) {
+  let hungUp = () => {};
+  const closed = new Promise<void>((resolve) => (hungUp = resolve));
+  const server = createServer((_, response) => {
+    response.on("close", hungUp);
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    for (const chunk of chunks) response.write(chunk);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  mock.method(axios, "post", (_url: string, body: unknown, config: object) =>
+    realPost(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, body, { ...config, headers: {} })
+  );
+  return { closed, stop: () => { server.close(); server.closeAllConnections(); } };
+}
 
 export const searchCall = (query: string) => ({ functionCall: { name: "web_search", args: { query } } });
 
@@ -47,12 +76,12 @@ export const compatStream = (...deltas: string[]) => ({
 });
 
 /** A streamed reply in which the model asks for a web search, as OpenAI-compatible providers send it (arguments in pieces). */
-export const compatToolStream = (query: string) => {
-  const args = JSON.stringify({ query });
+export const compatToolStream = (input: string, { name, argument } = { name: "web_search", argument: "query" }) => {
+  const args = JSON.stringify({ [argument]: input });
   const piece = (tool_calls: object[]) => `data: ${JSON.stringify({ choices: [{ delta: { tool_calls } }] })}\n\n`;
   return {
     data: Readable.from([
-      piece([{ index: 0, id: "call_1", function: { name: "web_search", arguments: "" } }]),
+      piece([{ index: 0, id: "call_1", function: { name, arguments: "" } }]),
       piece([{ index: 0, function: { arguments: args.slice(0, 8) } }]),
       piece([{ index: 0, function: { arguments: args.slice(8) } }]),
       "data: [DONE]\n\n",
@@ -78,6 +107,7 @@ export type Call = { kind: Kind; model: string; body: Body; signal?: AbortSignal
  * a non-streaming call to a 2.5 model is the search model, any other non-streaming call is the title model.
  */
 export function stubGemini(options: { replies?: unknown[]; compatReplies?: unknown[]; title?: string | Error; ddg?: string; bing?: string; news?: string; wiki?: unknown; pages?: Record<string, string>; meteo?: { geo: unknown; forecast: unknown } } = {}) {
+  restoreGemini(); // a stub on top of a stub could not be taken away again
   resetModelHealth(); // models that failed in an earlier test must not be skipped in this one
   const replies = [...(options.replies ?? [])];
   const compatReplies = [...(options.compatReplies ?? [])];
@@ -120,6 +150,7 @@ export function stubGemini(options: { replies?: unknown[]; compatReplies?: unkno
       calls.push({ kind: "compat", model: body.model!, body, signal: config.signal, url, headers: config.headers });
       const next = compatReplies.shift();
       if (next instanceof Error) throw next;
+      if (typeof next === "function") return next(config);
       return next;
     }
     const model = /models\/([^:]+):/.exec(url)![1];

@@ -1,0 +1,98 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main, luno-next]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run; runs on main and luno-next always finish.
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Made-up values: the build only needs them to be present and well formed.
+    env:
+      DATABASE_URL: postgresql://luno:luno@127.0.0.1:5432/none
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /signin
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /signup
+      CLERK_SECRET_KEY: sk_test_madeup
+      CLERK_WEBHOOK_SECRET: whsec_bWFkZXVwbWFkZXVwbWFkZXVw
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:check
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: luno
+          POSTGRES_PASSWORD: luno
+          POSTGRES_DB: luno
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U luno" --health-interval 2s --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgresql://luno:luno@127.0.0.1:5432/luno
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:db
+      - name: Tests of the challenge's chatbot
+        working-directory: challenge/start
+        env:
+          DATABASE_URL: postgresql://luno:luno@127.0.0.1:5432/luno
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
+
+  simulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The branch itself, so that the result names a commit that everyone can find.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run sim -- --seeds 10000 --out sim-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-results
+          path: sim-results.json
