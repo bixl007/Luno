@@ -5,7 +5,7 @@ description: Install, run, check and commit in Luno locally, including the Node 
 resource: ../../package.json
 tags: [dev, setup, quality, husky]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T20:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T11:50:00Z }
 ---
 
 # Setup
@@ -16,7 +16,7 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T20:00:00Z }
 4. Copy `.env.example` to `.env`, see [environment](/operations/environment.md).
 5. `npx prisma migrate deploy` for an existing database, or `npx prisma migrate dev` while changing the schema ([data](/data/index.md)).
 6. `npm run dev`, then open http://localhost:3000.
-7. Point a Clerk `user.created` webhook at `/api/webhooks/clerk` ([webhook](/api/clerk-webhook.md)).
+7. Point a Clerk webhook for `user.created` and `user.deleted` at `/api/webhooks/clerk` ([webhook](/api/clerk-webhook.md)).
 
 # Scripts
 

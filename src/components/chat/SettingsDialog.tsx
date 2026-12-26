@@ -4,6 +4,7 @@ import { ChevronDown, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Chopper } from "@/components/brand/Chopper";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ACCENTS, LIMITS, STYLES, type Preferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 import { pickVoice, VOICE_KEY } from "./speech";
@@ -14,6 +15,8 @@ type SettingsDialogProps = {
   onClose: () => void;
   /** Resolves once saved; rejects if saving failed. */
   onSave: (preferences: Preferences) => Promise<void>;
+  /** Rejects with a message for the person if the account could not be deleted. */
+  onDeleteAccount: () => Promise<void>;
 };
 
 const control =
@@ -54,10 +57,13 @@ function Select({ className, children, ...props }: React.ComponentProps<"select"
 }
 
 /** Profile, personalisation and voice settings in one modal, built on the native <dialog> like ConfirmDialog. */
-export function SettingsDialog({ open, preferences, onClose, onSave }: SettingsDialogProps) {
+export function SettingsDialog({ open, preferences, onClose, onSave, onDeleteAccount }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(preferences);
   const [saving, setSaving] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voice, setVoice] = useState("");
 
@@ -66,6 +72,7 @@ export function SettingsDialog({ open, preferences, onClose, onSave }: SettingsD
     if (!dialog) return;
     if (open && !dialog.open) {
       setDraft(preferences);
+      setDeleteError("");
       dialog.showModal();
       // Otherwise the browser focuses the close button and draws a ring around it.
       dialog.querySelector("input")?.focus();
@@ -126,6 +133,18 @@ export function SettingsDialog({ open, preferences, onClose, onSave }: SettingsD
     setSaving(false);
   }
 
+  async function deleteAccount() {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await onDeleteAccount();
+    } catch (error: any) {
+      setDeleteError(error.message);
+    }
+    setDeleting(false);
+    setConfirmingDelete(false);
+  }
+
   const english = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
 
   return (
@@ -133,7 +152,7 @@ export function SettingsDialog({ open, preferences, onClose, onSave }: SettingsD
       ref={ref}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        if (e.target === ref.current) onClose(); // not when the confirmation inside is the one closing
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
@@ -247,6 +266,14 @@ export function SettingsDialog({ open, preferences, onClose, onSave }: SettingsD
               </Field>
             </Section>
           )}
+
+          <Section title="Your account">
+            {deleteError && <p role="alert" className="text-sm text-destructive">{deleteError}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">Deletes your account, chats and settings for good.</p>
+              <Button type="button" variant="destructive" size="sm" disabled={deleting} onClick={() => setConfirmingDelete(true)}>Delete my account</Button>
+            </div>
+          </Section>
         </div>
 
         <footer className="flex items-center justify-end gap-2 border-t border-border bg-popover px-6 py-4">
@@ -254,6 +281,17 @@ export function SettingsDialog({ open, preferences, onClose, onSave }: SettingsD
           <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
         </footer>
       </form>
+
+      {/* Outside the form, so that its buttons do not save the settings. */}
+      <ConfirmDialog
+        open={confirmingDelete}
+        title="Delete your account?"
+        description="Your chats, their messages, your settings and your sign-in will be deleted. This can't be undone."
+        confirmLabel={deleting ? "Deleting…" : "Delete account"}
+        busy={deleting}
+        onCancel={() => setConfirmingDelete(false)}
+        onConfirm={deleteAccount}
+      />
     </dialog>
   );
 }

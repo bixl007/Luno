@@ -1,5 +1,16 @@
 # Luno Update Log
 
+## 2026-12-25
+* **Update**: Generated titles, provisional titles and long file names are cut without splitting an emoji (`src/lib/cutText.ts`). See [chat titles](/ai/chat-title.md).
+* **Update**: User rows are found or created through one helper, `ensureUser`, which asks Clerk before creating one. See [authentication](/auth.md).
+* **Update**: Every API route is wrapped in `route()` (`src/lib/http/route.ts`), which logs and answers failures the same way everywhere. See [API](/api/index.md).
+* **Creation**: Added browser headers in `next.config.ts`, with a report-only Content-Security-Policy. See [authentication](/auth.md).
+* **Update**: Gemini requests send the API key in the `x-goog-api-key` header. See [chat model](/ai/chat-model.md).
+* **Update**: Result pages are opened through one shared fetch helper, `src/lib/ai/openPage.ts`. See [web search](/ai/web-search.md).
+* **Update**: Images in replies are shown as links, in the [chat interface](/ui/chat-ui.md) and so in the PDF export.
+* **Creation**: Added [/api/account](/api/account.md) and "Delete my account" in the settings dialog. The [Clerk webhook](/api/clerk-webhook.md) now also handles `user.deleted`, which has to be subscribed in the Clerk dashboard.
+* **Update**: Log lines now hold ids, counts, timings, status codes and error codes, through one helper (`src/lib/errorSummary.ts`). See [chat model](/ai/chat-model.md) and [web search](/ai/web-search.md).
+
 ## 2026-11-03
 * **Update**: Fixed "list the upcoming Indian cricket matches" failing with "I couldn't find dates": search now opens the best two result pages and adds their relevant lines (table rows, dated lines) to what the model reads, and the prompt says to list only events after today. See [web search](/ai/web-search.md).
 * **Update**: Stopped the model guessing on live questions. Search now asks DuckDuckGo, Bing, Google News and Wikipedia at once and merges tagged results (Vercel's logs showed DuckDuckGo blocked and Bing weak), the system prompt forbids stating a current fact the results do not contain, and time and weather questions use a new live [place_conditions tool](/ai/place-conditions.md) (Open-Meteo) instead of search. See [web search](/ai/web-search.md).

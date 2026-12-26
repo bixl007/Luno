@@ -2,18 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { GEMINI_MODELS, errorDetail, geminiEndpoint, shouldFailOver, streamWithFailover, textOf, thinkingConfigFor } from "@/lib/ai/gemini";
+import { generateChatTitle } from "@/lib/ai/title";
+import { webSearch } from "@/lib/ai/webSearch";
 import { failure, restoreGemini, stream, stubGemini } from "../../helpers/gemini";
 
-test("endpoints differ for streaming and carry the model and key", () => {
-  process.env.BOT_API = "test-key";
-
+test("endpoints differ for streaming and carry the model", () => {
   assert.equal(
     geminiEndpoint("gemini-3.8-flash"),
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=test-key"
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
   );
   assert.equal(
     geminiEndpoint("gemini-3.8-flash", true),
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse&key=test-key"
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
   );
 });
 
@@ -79,4 +79,22 @@ test("a model that hit its daily quota is not retried on the next reply", async 
 
   assert.equal(api.chatCalls().filter((call) => call.model === GEMINI_MODELS[0]).length, 1);
   restoreGemini();
+});
+
+test("every Gemini request sends the key in the x-goog-api-key header", async () => {
+  process.env.BOT_API = "test-key";
+  const api = stubGemini({ replies: [stream([{ text: "ok" }])] });
+
+  await streamWithFailover(GEMINI_MODELS, [{ role: "user", parts: [{ text: "hi" }] }], { system: "s", thinking: false }, () => {});
+  await generateChatTitle("hi");
+  await webSearch("hi");
+
+  const calls = [...api.chatCalls(), ...api.titleCalls(), ...api.searchCalls()];
+  assert.deepEqual(calls.map((call) => call.kind), ["chat", "title", "search"]);
+  for (const call of calls) {
+    assert.equal(call.headers?.["x-goog-api-key"], "test-key", call.kind);
+    assert.ok(!call.url.includes("test-key"), call.kind);
+  }
+  restoreGemini();
+  delete process.env.BOT_API;
 });

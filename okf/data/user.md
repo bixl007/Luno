@@ -5,7 +5,7 @@ description: "A person (Clerk user id as primary key) or the synthetic assistant
 resource: ../../prisma/schema.prisma
 tags: [data, prisma, auth]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:14:20Z }
 ---
 
 # Schema
@@ -22,5 +22,5 @@ generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T15:10:00Z }
 
 # Notes
 
-* Rows are created by the [Clerk webhook](/api/clerk-webhook.md) or on demand by [/api/chat](/api/chat.md).
+* Rows are created by the [Clerk webhook](/api/clerk-webhook.md) or on demand by [/api/chat](/api/chat.md) and [/api/preferences](/api/preferences.md), always through `ensureUser`, and deleted with everything the person owns by the webhook or [/api/account](/api/account.md).
 * The assistant is stored as a user with id `luno-ai`, email `luno-ai@local` and username `Luno`, upserted before each assistant message so that every [message](/data/message.md) has an author.

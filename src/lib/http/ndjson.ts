@@ -1,3 +1,5 @@
+import { errorSummary } from "@/lib/errorSummary";
+
 export type StreamEvent =
   | { type: "status"; text: string }
   | { type: "delta"; text: string }
@@ -19,7 +21,7 @@ export function ndjsonResponse(run: (send: (event: StreamEvent) => void) => Prom
       try {
         await run(send);
       } catch (error) {
-        console.error("Stream failed:", error);
+        console.error("Stream failed:", errorSummary(error));
         send({ type: "error", message: "Something went wrong. Please try again." });
       }
       try {

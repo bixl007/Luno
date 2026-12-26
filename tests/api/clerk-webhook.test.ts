@@ -67,7 +67,7 @@ test("rejects a payload that was changed after signing", async () => {
   assert.equal(db.users.size, 0);
 });
 
-test("ignores events other than user.created", async () => {
+test("ignores events it does not handle", async () => {
   const res = await route.POST(signed({ type: "user.updated", data: { id: "user_1" } }));
 
   assert.deepEqual(await res.json(), { status: "ignored" });
@@ -101,4 +101,51 @@ test("user.created without an email is rejected", async () => {
 
   assert.equal(res.status, 400);
   assert.equal(db.users.size, 0);
+});
+
+const userDeleted = (data: object) => ({ type: "user.deleted", data });
+
+test("user.deleted removes that person's chats, messages and row, and nobody else's", async () => {
+  await db.seedPerson("user_1");
+  await db.seedPerson("user_2");
+
+  const res = await route.POST(signed(userDeleted({ id: "user_1", deleted: true })));
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { status: "deleted" });
+  assert.deepEqual([...db.users.keys()], ["luno-ai", "user_2"]);
+  assert.deepEqual(db.chats.map((c) => c.userId), ["user_2"]);
+  assert.deepEqual(db.messages.map((m) => m.userId), ["user_2", "luno-ai"]);
+});
+
+test("user.deleted for an unknown person, or delivered twice, still answers 200", async () => {
+  await db.seedPerson("user_1");
+
+  for (const id of ["user_1", "user_1", "nobody"]) {
+    assert.equal((await route.POST(signed(userDeleted({ id })))).status, 200);
+  }
+  assert.deepEqual([...db.users.keys()], ["luno-ai"]);
+});
+
+test("user.deleted without an id is rejected", async () => {
+  assert.equal((await route.POST(signed(userDeleted({ deleted: true })))).status, 400);
+});
+
+test("an unverified user.deleted changes nothing", async () => {
+  await db.seedPerson("user_1");
+
+  const res = await route.POST(signed(userDeleted({ id: "user_1" }), { "svix-signature": "v1,aW52YWxpZA==" }));
+
+  assert.equal(res.status, 400);
+  assert.equal(db.chats.length, 1);
+  assert.equal(db.messages.length, 2);
+  assert.ok(db.users.has("user_1"));
+});
+
+test("a database failure during user.deleted answers 500, so Clerk sends the event again", async (t) => {
+  t.mock.method(db.prisma, "$transaction", async () => {
+    throw new Error("db down");
+  });
+
+  assert.equal((await route.POST(signed(userDeleted({ id: "user_1" })))).status, 500);
 });

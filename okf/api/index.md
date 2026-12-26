@@ -1,8 +1,9 @@
 # API
 
-All routes live under `src/app/api/` and set `maxDuration = 60` where they call the model.
+All routes live under `src/app/api/`, are wrapped in `route()` from `src/lib/http/route.ts` (anything thrown is logged by `errorSummary` and answered with a plain `500`), read JSON bodies with `readBody` (a body that is not an object is a `400`), and set `maxDuration = 60` where they call the model.
 
 * [/api/chat](chat.md) - List, create (optionally with a first message) and delete chats.
 * [/api/message](message.md) - List a chat's messages and send a new one.
 * [/api/preferences](preferences.md) - Read and save profile and personalisation settings.
-* [/api/webhooks/clerk](clerk-webhook.md) - Mirrors new Clerk users into the database.
+* [/api/account](account.md) - Delete the signed-in user's data and account.
+* [/api/webhooks/clerk](clerk-webhook.md) - Mirrors new and deleted Clerk users in the database.

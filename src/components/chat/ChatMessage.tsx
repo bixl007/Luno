@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { createContext, useContext } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -35,6 +35,29 @@ function CopyCodeButton({ code, language, onCopy }: { code: string; language: st
       {copied ? "Copied" : "Copy"}
     </button>
   );
+}
+
+const InsideLink = createContext(false);
+
+function ExternalLink({ children, href, ...props }: React.ComponentProps<"a">) {
+  return (
+    <a
+      href={href}
+      className="font-medium text-brand underline decoration-brand/35 underline-offset-[3px] transition-colors hover:decoration-brand"
+      target="_blank"
+      rel="noopener noreferrer"
+      {...props}
+    >
+      <InsideLink.Provider value={true}>{children}</InsideLink.Provider>
+    </a>
+  );
+}
+
+/** Images in an answer are shown as links to them; inside a link only the alt text is left, since links cannot nest. */
+function ImageLink({ src, alt }: React.ComponentProps<"img">) {
+  const label = alt?.trim() || "Image";
+  const insideLink = useContext(InsideLink);
+  return insideLink || typeof src !== "string" || !src ? label : <ExternalLink href={src}>{label}</ExternalLink>;
 }
 
 const ChatMessage: React.FC<ChatMessageProps> = ({ message, onCopyCode }) => {
@@ -121,17 +144,8 @@ const ChatMessage: React.FC<ChatMessageProps> = ({ message, onCopyCode }) => {
             <td className="border-b border-border px-3 py-2" {...props}>{children}</td>
           ),
 
-          a: ({ children, href, ...props }) => (
-            <a
-              href={href}
-              className="font-medium text-brand underline decoration-brand/35 underline-offset-[3px] transition-colors hover:decoration-brand"
-              target="_blank"
-              rel="noopener noreferrer"
-              {...props}
-            >
-              {children}
-            </a>
-          ),
+          a: ExternalLink,
+          img: ImageLink,
 
           strong: ({ children, ...props }) => (
             <strong className="font-semibold text-foreground" {...props}>{children}</strong>

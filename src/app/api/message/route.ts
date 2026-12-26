@@ -1,16 +1,17 @@
 import { getAuth } from '@clerk/nextjs/server';
 import prisma from '@/lib/db/prisma';
-import { NextResponse, NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { generateGeminiResponse, withoutSources } from '@/lib/ai/reply';
 import { attachmentNote } from '@/lib/ai/prompt';
 import { attachmentMeta, parseAttachments } from '@/lib/attachments';
 import { ndjsonResponse } from '@/lib/http/ndjson';
 import { readPreferences } from '@/lib/preferences';
+import { readBody, route } from '@/lib/http/route';
 
 // Replies that run a web search take several sequential model calls.
 export const maxDuration = 60;
 
-export async function GET(req: NextRequest) {
+export const GET = route(async (req) => {
   const { searchParams } = req.nextUrl;
   const chatId = searchParams.get('chatId');
   const { userId } = getAuth(req);
@@ -22,12 +23,14 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: 'asc' }
   });
   return NextResponse.json(messages);
-}
+});
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   const { userId } = getAuth(req);
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const { chatId, content, model, attachments: rawAttachments } = await req.json();
+  const body = await readBody(req);
+  if (!body) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+  const { chatId, content, model, attachments: rawAttachments } = body;
   const parsed = parseAttachments(rawAttachments);
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
   const { attachments } = parsed;
@@ -80,4 +83,4 @@ export async function POST(req: NextRequest) {
 
     send({ type: 'done', data: { user: message, assistant: aiMessage } });
   });
-}
+});

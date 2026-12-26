@@ -1,8 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server'
-import prisma from '@/lib/db/prisma'
+import { NextResponse } from 'next/server'
+import { deleteUserData } from '@/lib/db/deleteUser'
+import { ensureUser } from '@/lib/db/ensureUser'
 import { Webhook } from 'svix'
+import { route } from '@/lib/http/route'
 
-export async function POST(req: NextRequest) {
+export const POST = route(async (req) => {
   const svix_id = req.headers.get('svix-id')
   const svix_timestamp = req.headers.get('svix-timestamp')
   const svix_signature = req.headers.get('svix-signature')
@@ -23,16 +25,19 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 })
   }
+  if (evt.type === 'user.deleted') {
+    if (!evt.data?.id) return NextResponse.json({ error: 'Missing user id' }, { status: 400 })
+    await deleteUserData(evt.data.id) // a failure answers 500, and Clerk sends the event again
+    return NextResponse.json({ status: 'deleted' })
+  }
   if (evt.type !== 'user.created') return NextResponse.json({ status: 'ignored' })
   const user = evt.data
   const id = user.id
   const email = user.email_addresses?.[0]?.email_address || null
   const username = user.username || null
   if (!id || !email) return NextResponse.json({ error: 'Missing user id or email' }, { status: 400 })
-  const existing = await prisma.user.findUnique({ where: { id } })
-  if (existing) return NextResponse.json(existing)
-  const dbUser = await prisma.user.create({
-    data: { id, username, email },
-  })
-  return NextResponse.json(dbUser)
-}
+  const found = await ensureUser(id, { username, email })
+  if ('user' in found) return NextResponse.json(found.user)
+  if (found.status === 401) return NextResponse.json({ status: 'ignored' })
+  return NextResponse.json({ error: found.error }, { status: 500 }) // Clerk sends the event again
+})

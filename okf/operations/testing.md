@@ -5,7 +5,7 @@ description: The four test layers, what each one proves, how to run them, the sh
 resource: ../../tests
 tags: [testing, quality, ci]
 status: stable
-generated: { by: claude-code/claude-sonnet-5-5, at: 2026-11-03T21:00:00Z }
+generated: { by: claude-code/claude-opus-5-6, at: 2026-12-25T12:18:14Z }
 ---
 
 Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and the `@/` alias work without a build step. There is no Jest or Vitest.
@@ -15,6 +15,7 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 | Folder | Proves | Uses |
 |--------|--------|------|
 | `tests/unit/ai/` | One module at a time: [reply loop](/ai/reply-loop.md), failover, prompt building, [titles](/ai/chat-title.md), [auto search](/ai/auto-search.md), [web search](/ai/web-search.md), the Gemini transport | stubbed `axios.post` |
+| `tests/unit/lib/`, `tests/unit/chat/` | Shared helpers, and pieces of the chat UI | jsdom where a component is rendered |
 | `tests/unit/http/` | The [streaming](/ai/streaming.md) format, both directions | nothing |
 | `tests/api/` | Each route handler: auth, validation, status codes, streaming, what gets stored | fake DB, fake Clerk, stubbed Gemini |
 | `tests/integration/` | A whole user journey across routes: sign up by webhook, create a chat, follow up, delete; user isolation; search and citations; outage recovery | the same fakes, state carried between steps |
@@ -47,4 +48,4 @@ Tests use Node's built-in runner (`node:test`) through `tsx`, so TypeScript and 
 
 # What the tests do not cover
 
-The browser UI (`Chat.tsx` rendering and `readReply`) has no automated tests, and the live tests are not run automatically.
+The browser UI has few automated tests (deleting the account, and how messages render; `readReply` and sending have none), and the live tests are not run automatically.
